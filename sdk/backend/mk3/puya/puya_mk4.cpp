@@ -949,7 +949,7 @@ private:
 
     static constexpr uint32_t RGB_LED_COUNT = 8;
 
-    static inline mkIV::RGBEffect rgbEffects_[RGB_LED_COUNT];
+    static inline RGBEffect rgbEffects_[RGB_LED_COUNT];
     static inline platform::Color rgb_[RGB_LED_COUNT];
     static inline uint32_t rgbRaw_[RGB_LED_COUNT * 3];// 4 bits per bit, 
 
@@ -1008,7 +1008,7 @@ private:
     static void rgbOff() {
         // clear all effects and set all rgbs to black
         for (uint32_t i = 0; i < RGB_LED_COUNT; ++i) {
-            rgbEffects_[i] = mkIV::RGBEffect::Off();
+            rgbEffects_[i] = RGBEffect::Off();
             rgb_[i] = platform::Color::RGB(0, 0, 0);
         }
         updateRGB();
