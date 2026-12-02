@@ -2,6 +2,9 @@
 
 > This document describes the third iteration of the remote brick that uses Puya PY32F030 (the same MCU that powers the IO of kidDo itself) as the brick MCU. The goal of this revision is to cut costs, simplify manufacturing and to focus on what is essential for the remote brick.
 
+> for RP2040 - ditch the usb because there is no point in reflashing the chip often with firmware, instead the firmware can update its parts when needed, this frees up the USB lanes and might even mean we can use rp2350. But do we want to? 
+> not enough ADC lines, maybe make the peripherals only digital, cheap puas can be added for the analog necessary inputs and convert them to PDM etc. But what are the really analog sensors we need?
+
 ## Power Domain
 
 The hub is powered by 18650 li-ion batteries. One cell or two cells in parallel can be used. The cells are connected to [IP5306](), which is a very cheap chip intended for power banks that provides the following:
