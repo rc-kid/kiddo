@@ -4,27 +4,6 @@
 #include <platform/tinydate.h>
 #include <config.h>
 
-namespace kiddo {
-
-    class TransferrableState {
-    public:
-
-        DeviceState state;
-        uint32_t wakeupReason = 0;
-        uint32_t wakeupCounter = 0;
-        TinyDateTime time;
-        uint32_t uptime = 0;
-        int16_t temp = 0;
-        uint32_t const version = KIDDO_MCU_FIRMWARE_VERSION;
-        bool debugUart = true;
-        uint8_t storage[1024];
-    } __attribute__((packed));
-
-    constexpr uint32_t TS_SIZE = sizeof(TransferrableState) - 1024;
-
-
-} // namespace kiddo
-
 namespace kiddo::cmd {
     #define COMMAND(MSG_ID, NAME, ...)                               \
         PACKED(class NAME  {                                         \

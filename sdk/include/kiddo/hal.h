@@ -44,6 +44,12 @@ namespace kiddo::hal {
         */
         [[noreturn]] void powerOff();
 
+        /** Acknowledges that the SDK has noticed the device entering the PowerDown state and is now shutting down. 
+         
+            The IO MCU uses this to give the SDK more time to perform its cleanup before the power is cut. Should be called once, when the PowerDown state is first observed.
+         */
+        void acknowledgePowerDown();
+
         /** Puts the device to sleep. 
          
             When in sleep mode, the cartridge and all peripherals remain powered, but the CPU is put to sleep to save power. The only way to wake the device up is either via scheduled wakeup, or via home button press. When sleep is over, the function returns so that normal execution can continue.
@@ -199,6 +205,10 @@ namespace kiddo::hal {
         bool isRecording();
 
         bool isPaused();
+
+        /** Returns true if headphones are connected.
+         */
+        bool headphonesConnected();
 
     } // namespace kiddo::hal::audio
 

@@ -65,6 +65,10 @@ namespace kiddo::internal {
         DeviceState state;
     }
 
+    namespace audio {
+        bool headphonesConnected = false;
+    }
+
     namespace display {
         bool noWindow = false;
         hal::display::RefreshDirection direction;
@@ -201,6 +205,8 @@ namespace kiddo::hal {
         void initializeNoWindow() {
             cpu::initialize(); // platform initialization
             internal::display::noWindow = true;
+            // the fantasy device is always on
+            internal::io::state.setState(DeviceState::State::On);
 #ifndef KIDDO_NO_RODATA_BOUNDARIES            
             LOG(LL_INFO, "Immutable memory: " << hex(& __start_rodata) << " - " << hex(& __stop_rodata));
 #endif
@@ -265,6 +271,10 @@ namespace kiddo::hal {
             // no power management on fantasy console
         }
 
+        void acknowledgePowerDown() {
+            // nothing to acknowledge, there is no IO MCU cutting the power
+        }
+
         void powerOff() {
             LOG(LL_INFO, "Shutting down");
             std::exit(0);
@@ -281,7 +291,7 @@ namespace kiddo::hal {
         void onTick() {
             internal::memory::SystemMallocGuard g;
             if (WindowShouldClose())
-                internal::io::state.setPowerOffInterrupt(true);
+                internal::io::state.setState(DeviceState::State::PowerDown);
         }
 
         void onYield() {
@@ -379,17 +389,14 @@ namespace kiddo::hal {
                 LOG(LL_INFO, "VCC: " << internal::io::state.vcc());
             }
             if (IsKeyPressed(KEY_THREE)) {
-                internal::io::state.setHeadphonesConnected(!internal::io::state.headphonesConnected());
-                LOG(LL_INFO, "Headphones: " << (internal::io::state.headphonesConnected() ? "connected" : "disconnected"));
+                internal::audio::headphonesConnected = !internal::audio::headphonesConnected;
+                LOG(LL_INFO, "Headphones: " << (internal::audio::headphonesConnected ? "connected" : "disconnected"));
             }
             if (IsKeyPressed(KEY_FOUR)) {
                 internal::io::state.setCharging(!internal::io::state.charging());
                 LOG(LL_INFO, "Charging: " << (internal::io::state.charging() ? "on" : "off"));
             }
-            // and return
-            auto result = internal::io::state;
-            internal::io::state.clearInterrupts();
-            return result;
+            return internal::io::state;
         }
 
         Point3D accelerometerState() {
@@ -550,6 +557,10 @@ namespace kiddo::hal {
             if (isPlaying())
                 return IsAudioStreamPlaying(internal::audio::stream) == false;
             return false;
+        }
+
+        bool headphonesConnected() {
+            return internal::audio::headphonesConnected;
         }
 
 

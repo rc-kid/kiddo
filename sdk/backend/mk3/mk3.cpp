@@ -75,12 +75,10 @@ namespace kiddo::internal {
             if (ts.version != KIDDO_MCU_FIRMWARE_VERSION)
                 FATAL_ERROR("AVR VERSION", ts.version);
             // the data received is correct, initialize own structures
-            state = ts.state;
+            state = ts;
             LOG(LL_INFO, "AVR version:    " << ts.version);
-            LOG(LL_INFO, "Device uptime:  " << ts.uptime);
-            LOG(LL_INFO, "Wakeup reason:  " << ts.wakeupReason);
-            LOG(LL_INFO, "Wakeup counter: " << ts.wakeupCounter);
-            LOG(LL_INFO, "AVR temp:       " << ts.temp);
+            LOG(LL_INFO, "Device uptime:  " << ts.uptime());
+            LOG(LL_INFO, "AVR temp:       " << ts.temp());
             
             // initialize I2C devices
             LOG(LL_INFO, "Detecting I2C devices...");
@@ -112,11 +110,7 @@ namespace kiddo::internal {
                 LOG(LL_ERROR, "Corrupted AVR state: " << numBytes);
                 return;
             }
-            DeviceState ds;
-            i2c::getTransactionResponse(reinterpret_cast<uint8_t*>(&ds), sizeof(DeviceState));
-            state.updateWith(ds);
-            // determine the headphones
-            state.setHeadphonesConnected(gpio::read(RP_PIN_HEADSET_DETECT) == true);
+            i2c::getTransactionResponse(reinterpret_cast<uint8_t*>(&state), sizeof(DeviceState));
         }
 
         void updateAccelStatus(int32_t numBytes) {
@@ -452,6 +446,10 @@ namespace kiddo::hal {
 
         /** Sends the immediate power off to AVR every 50ms waiting in between. This is to ensure that if the command is lost, it will be re-issued.
          */
+        void acknowledgePowerDown() {
+            i2c::sendAvrCommand(cmd::PowerOffAck());
+        }
+
         void powerOff() {
             while (true) {
                 i2c::sendAvrCommand(cmd::PowerOff{});
@@ -570,12 +568,7 @@ namespace kiddo::hal {
     namespace io {
 
         DeviceState state() {
-            DeviceState result = internal::io::state;
-            internal::io::state.clearInterrupts();
-            // acknowledge the power off iterrupt when the state has been requested. We do this on state request, not state read, to ensure that it's reset only when the user code running, not the core driver is inspecting the state
-            if (result.powerOffInterrupt())
-                i2c::sendAvrCommand(cmd::PowerOffAck());
-            return result;
+            return internal::io::state;
         }
 
         Point3D accelerometerState() {
@@ -764,6 +757,10 @@ namespace kiddo::hal {
 
         bool isPaused() {
             return Codec::isPaused();
+        }
+
+        bool headphonesConnected() {
+            return gpio::read(RP_PIN_HEADSET_DETECT) == true;
         }
 
 

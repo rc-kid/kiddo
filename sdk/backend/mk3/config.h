@@ -8,11 +8,7 @@
  */
 #define KIDDO_RP_SERIAL_SPEED 115200
 
-/** Firmware version of the AVR chip. 
- 
-    NOTE this number must be bumped for every feature update to the AVR firmware that changes the communication protocol between the RP2350 and the AVR. This is used by the RP2350 firmware to determine if the AVR firmware is compatible with it or not.
- */
-#define KIDDO_MCU_FIRMWARE_VERSION 1
+// KIDDO_MCU_FIRMWARE_VERSION (IO MCU protocol version) is defined in kiddo/device.h together with the transferred state types
 
 /** Default brightess. This is also the brightness that will be set by debug mode.
  */

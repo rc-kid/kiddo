@@ -208,10 +208,26 @@ namespace kiddo {
             App::run<Unlock>(settings.pim.password);
     }
 
+    /** Called from tick() whenever the power state of the device changes. 
+     
+        This is always called from the main loop (never from an interrupt) so that the handlers can perform full cleanup (save settings, exit apps, etc.).
+     */
+    void onPowerStateChange([[maybe_unused]] DeviceState::State from, DeviceState::State to) {
+        switch (to) {
+            case DeviceState::State::PowerDown:
+                LOG(LL_INFO, "Power off requested");
+                hal::device::acknowledgePowerDown();
+                power::powerOff();
+                break;
+            default:
+                break;
+        }
+    }
+
     void tick() {
         // move to next state
         lastState_ = state_;
-        state_.updateWith(hal::io::state());
+        state_ = hal::io::state();
         bool buttonPressed = false;
         // update button repeat intervals
         for (uint32_t i = 0; i < 11; ++i) {
@@ -225,15 +241,9 @@ namespace kiddo {
         // if we have new button press (any button), nudge
         if (buttonPressed && settings.rumbler.keyPress)
             rumbler::nudge();
-        // check state interrupts
-        if (state_.powerOffInterrupt()) {
-            LOG(LL_INFO, "Power off requested");
-            // TODO acknowledge power off request
-            power::powerOff();
-        }
-        // TODO wakeup interrupt
-        // TODO accel interrupt
-        state_.clearInterrupts();
+        // react to power state changes
+        if (state_.state() != lastState_.state())
+            onPowerStateChange(lastState_.state(), state_.state());
         // run hal's on tick & yield (this likely requests new state to be gathered as well)
         hal::device::onTick();
         hal::device::onYield();
@@ -445,7 +455,7 @@ namespace kiddo {
         bool headphonesConnected() {
             if (settings.audio.muteSpeaker)
                 return true;
-            return state_.headphonesConnected();
+            return hal::audio::headphonesConnected();
         }
 
         uint8_t volume() {

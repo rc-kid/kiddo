@@ -107,9 +107,9 @@ public:
             gpio::outputLow(PUYA_PIN_IOVDD_EN);
             enableSystemTick(false);
             if (gpio::read(PUYA_PIN_VUSB_SENSE))
-                setState(mkIV::DeviceState::State::OffDC);
+                setState(DeviceState::State::OffDC);
         } else {
-            setState(mkIV::DeviceState::State::On);
+            setState(DeviceState::State::On);
             // TODO remove this when ready testing on the device
             ts_.setDebugMode(true);
         }
@@ -154,7 +154,7 @@ private:
     /** \name DeviceState, power management and system ticks
      */
     //@{
-    static inline mkIV::TransferrableState ts_;
+    static inline TransferrableState ts_;
     static inline volatile bool systemTick_ = false;
     static inline uint32_t systemTickId_ = 0;
 
@@ -162,21 +162,21 @@ private:
     static inline bool powerDownAck_ = false;
 
     //@}
-    static void setState(mkIV::DeviceState::State s) {
+    static void setState(DeviceState::State s) {
         LOG("State: " << static_cast<uint32_t>(ts_.state()) << " -> " << static_cast<uint32_t>(s));
         // ensure this is indeed a transition
         ASSERT(ts_.state() != s);
         // ifthe current state is Off, we must be moving to a state that requires the system ticks and therefore must enable them
-        if (ts_.state() == mkIV::DeviceState::State::Off)
+        if (ts_.state() == DeviceState::State::Off)
             enableSystemTick();
         // if we are leaving alarm state, clear the alarm interrupt
-        if (ts_.state() == mkIV::DeviceState::State::Alarm) {
+        if (ts_.state() == DeviceState::State::Alarm) {
             ts_.setAlarmInterrupt(false);
             // TODO we might want to schedule some default alarm for next here, if not set by the rp to deal with daily allowances, etc? Or deal with this on the PUYA on its own? 
         }
         // switch what we do based on the desired state
         switch (s) {
-            case mkIV::DeviceState::State::Off:
+            case DeviceState::State::Off:
                 // when going to the power off state, we must ensure that everything is truly off, as the next loop cycle will enter the sleep method and put the device to sleep.
                 ASSERT(! poweredOn());
                 ASSERT(ts_.dcPower() == false);
@@ -185,10 +185,10 @@ private:
                 // if we have pending alarm interrupt, ener the alarm state instead
                 if (ts_.alarmInterrupt()) {
                     ts_.setState(s);
-                    setState(mkIV::DeviceState::State::Alarm);
+                    setState(DeviceState::State::Alarm);
                 }
                 return; // we already set the state above
-            case mkIV::DeviceState::State::OffDC:
+            case DeviceState::State::OffDC:
                 ASSERT(! poweredOn());
                 // force the DC power flag to true - it will be updated by the ADCs later, but we need to set it now so that the state is consistent with the actual power state
                 ts_.setDcPower(true);
@@ -196,23 +196,23 @@ private:
                 // if we have pending alarm interrupt, ener the alarm state instead
                 if (ts_.alarmInterrupt()) {
                     ts_.setState(s);
-                    setState(mkIV::DeviceState::State::Alarm);
+                    setState(DeviceState::State::Alarm);
                     return;
                 }
                 break;
-            case mkIV::DeviceState::State::Wake:
+            case DeviceState::State::Wake:
                 // when waking up, ensure that the Btn::Home is considered pressed and reset the long press counter 
                 ts_.setButton(Btn::Home, true);
                 homeBtnLongPressCounter_ = KIDDO_HOME_BUTTON_LONG_PRESS_MS / (1000 / PUYA_SYSTEM_TICK_HZ);
                 break;
-            case mkIV::DeviceState::State::Alarm:
+            case DeviceState::State::Alarm:
                 // power the device on (we canonly reach alarm state if the device is off)
-                ASSERT(ts_.state() == mkIV::DeviceState::State::Off || ts_.state() == mkIV::DeviceState::State::OffDC);
+                ASSERT(ts_.state() == DeviceState::State::Off || ts_.state() == DeviceState::State::OffDC);
                 powerOn();
                 // reload the watchdog state to the alarm timeout
                 reloadRpWatchdogCounter(KIDDO_ALARM_TIMEOUT_MS);
                 break;
-            case mkIV::DeviceState::State::PowerDown:
+            case DeviceState::State::PowerDown:
                 // the power down state is a hint for the rp2350 to power itself down. We reset the rp watchog to the power down timeout to ensure timely compliance. In the power down mode the watchdog counter is not reset on I2C transactions and can only be explicitly extended via the power down acknowledge message 
                 ASSERT(poweredOn());
                 // no need for debug mode anymore
@@ -223,9 +223,9 @@ private:
                 powerDownAck_ = false;
                 // we altready set the state above, return immediately, no need to set again at the end
                 return;
-            case mkIV::DeviceState::State::On:
+            case DeviceState::State::On:
                 // power on RP2350 if we are not coming from the Alarm state
-                if (ts_.state() != mkIV::DeviceState::State::Alarm)
+                if (ts_.state() != DeviceState::State::Alarm)
                     powerOn();
                 reloadRpWatchdogCounter(KIDDO_RP2350_WATCHDOG_TIMEOUT_MS);
                 // if the RGB lights are doing anything go to black (they are controlled by the device when powered on)
@@ -264,22 +264,22 @@ private:
         gpio::outputLow(PUYA_PIN_IOVDD_EN);
         // set the counter to 0 so that it stops firing
         rpWatchdogCounter_ = 0;
-        setState(ts_.dcPower() ? mkIV::DeviceState::State::OffDC : mkIV::DeviceState::State::Off);
+        setState(ts_.dcPower() ? DeviceState::State::OffDC : DeviceState::State::Off);
     }
 
     static void dcPowerConnected(bool value = true) {
         if (value) {
             // if enabling DC power, we should not be in the Off or OffDC state - here the VUSB_SENSE pin interrupt should trigger the transition to OffDC first, which also enables the DC power flag
-            ASSERT(ts_.state() != mkIV::DeviceState::State::Off);
-            ASSERT(ts_.state() != mkIV::DeviceState::State::OffDC);
+            ASSERT(ts_.state() != DeviceState::State::Off);
+            ASSERT(ts_.state() != DeviceState::State::OffDC);
             ts_.setDcPower(true);
         } else {
             // change the state, without USB power we can't be charging (the CHARGING pin reads low without VUSB)
             ts_.setDcPower(false);
             ts_.setCharging(false);
             // if we are in the OffDC state, go to off state instead, in all other states the DC power flag is enough
-            if (ts_.state() == mkIV::DeviceState::State::OffDC)
-                setState(mkIV::DeviceState::State::Off);
+            if (ts_.state() == DeviceState::State::OffDC)
+                setState(DeviceState::State::Off);
         }
     }
 
@@ -359,7 +359,7 @@ private:
             LOG("USB: " << usb);
             dcPowerConnected(usb);
             // USB removed in the OffDC state takes us to the Off state, where the rest of the system tick should not happen
-            if (ts_.state() == mkIV::DeviceState::State::Off)
+            if (ts_.state() == DeviceState::State::Off)
                 return;
         }
         bool charging = usb && ! gpio::read(PUYA_PIN_CHARGING);
@@ -398,19 +398,19 @@ private:
         // TODO deal with charging checks
 
         // TODO if we are *not* in the On state, we should display charging notification if DC is on 
-        // if (ts_.state() != mkIV::DeviceState::State::On && ts_.state() != mkIV::DeviceState::State::Off)
+        // if (ts_.state() != DeviceState::State::On && ts_.state() != DeviceState::State::Off)
             
     }
 
     static void trySleep() {
         cpu::DisableInterruptsGuard g_;
-        if (ts_.state() != mkIV::DeviceState::State::Off)
+        if (ts_.state() != DeviceState::State::Off)
             return;
         // if USB was connected after the last system tick, but before we entered the Off state, the EXTI edge was ignored, so check the level before going to sleep
         // the log below (sleep) will make this more flaky for debugs but that is ok
         if (gpio::read(PUYA_PIN_VUSB_SENSE)) {
             g_.release();
-            setState(mkIV::DeviceState::State::OffDC);
+            setState(DeviceState::State::OffDC);
             return;
         }
         LOG("sleep");
@@ -463,8 +463,8 @@ private:
             return;
         secondTick_ = false;
         ts_.time.inc();
-        ++ts_.uptime_;
-        if (ts_.state() != mkIV::DeviceState::State::Off) {
+        ts_.setUptime(ts_.uptime() + 1);
+        if (ts_.state() != DeviceState::State::Off) {
             adcPrime(); // prime the ADC for a conversion start
         }
     }
@@ -532,19 +532,19 @@ private:
                 break;
             case cmd::PowerOff::ID:
                 switch (ts_.state()) {
-                    case mkIV::DeviceState::State::PowerDown:
-                    case mkIV::DeviceState::State::Alarm:
+                    case DeviceState::State::PowerDown:
+                    case DeviceState::State::Alarm:
                         powerOff();
                         break;
-                    case mkIV::DeviceState::State::On:
-                        setState(mkIV::DeviceState::State::PowerDown);
+                    case DeviceState::State::On:
+                        setState(DeviceState::State::PowerDown);
                         break;
                     default:
                         break;
                 }
                 break;
             case cmd::PowerDownAck::ID:
-                if (ts_.state() == mkIV::DeviceState::State::PowerDown) {
+                if (ts_.state() == DeviceState::State::PowerDown) {
                     if (! powerDownAck_) {
                         powerDownAck_ = true;
                         reloadRpWatchdogCounter(KIDDO_POWERDOWN_EXTENDED_TIMEOUT_MS);
@@ -552,15 +552,15 @@ private:
                 }
                 break;
             case cmd::PowerOn::ID:
-                if (ts_.state() == mkIV::DeviceState::State::Alarm)
-                    setState(mkIV::DeviceState::State::On);
+                if (ts_.state() == DeviceState::State::Alarm)
+                    setState(DeviceState::State::On);
                 break;
             case cmd::RebootRP::ID:
-                if (ts_.state() == mkIV::DeviceState::State::On)
+                if (ts_.state() == DeviceState::State::On)
                     reboot();
                 break;
             case cmd::BootloaderRP::ID:
-                if (ts_.state() == mkIV::DeviceState::State::On)
+                if (ts_.state() == DeviceState::State::On)
                     rebootToBootloader();
                 break;
             case cmd::SetAlarm::ID:
@@ -667,7 +667,7 @@ private:
             // reset the I2C peripheral for the next transaction (also gets rid of any stale byte in the DR)
             i2cReset();
             // if we are in the on state, reading a state resets the watchdog timeout automatically
-            if (ts_.state() == mkIV::DeviceState::State::On)
+            if (ts_.state() == DeviceState::State::On)
                 reloadRpWatchdogCounter(KIDDO_RP2350_WATCHDOG_TIMEOUT_MS);
         }
         // master write finished, master sent STOP. Note how many bytes we received
@@ -749,7 +749,7 @@ private:
 
         // if we are in debug mode, volume up & down button presses are interpreted as reboot and reboot to bootloader respctively
         if (ts_.debugMode()) {
-            ASSERT(ts_.state() == mkIV::DeviceState::State::On);
+            ASSERT(ts_.state() == DeviceState::State::On);
             if (! ts_.button(Btn::VolumeUp) && btnVolumeUp)
                 reboot();
             if (! ts_.button(Btn::VolumeDown) && btnVolumeDown)
@@ -759,10 +759,10 @@ private:
         // if the home button is released, reset the long press counter and if we are in wake state go to off/offDC immediately (it was a false wakeup)
         if (! btnHome) {
             homeBtnLongPressCounter_ = 0;
-            if (ts_.state() == mkIV::DeviceState::State::Wake) {
-                setState(ts_.dcPower() ? mkIV::DeviceState::State::OffDC : mkIV::DeviceState::State::Off);
+            if (ts_.state() == DeviceState::State::Wake) {
+                setState(ts_.dcPower() ? DeviceState::State::OffDC : DeviceState::State::Off);
                 // return early so that we do not hit the assert that we are not off below when switching the button matrix for next group read
-                if (ts_.state() == mkIV::DeviceState::State::Off)
+                if (ts_.state() == DeviceState::State::Off)
                     return;
             }
         }
@@ -773,15 +773,15 @@ private:
         if (changed &&  btnHome) {
             homeBtnLongPressCounter_ = KIDDO_HOME_BUTTON_LONG_PRESS_MS / (1000 / PUYA_SYSTEM_TICK_HZ);
             // if we are off, detecting home button press should wake us up
-            if (ts_.state() == mkIV::DeviceState::State::OffDC)
-                setState(mkIV::DeviceState::State::Wake);
+            if (ts_.state() == DeviceState::State::OffDC)
+                setState(DeviceState::State::Wake);
         }
 
         changed = ts_.setButton(Btn::VolumeUp, btnVolumeUp) || changed;
         changed = ts_.setButton(Btn::VolumeDown, btnVolumeDown) || changed;
 
         // move to the next group immediately to maximize the time between group mode & button read, print state change id debugging enabled. Note that this function is only expected to be called when we are not powered down (i.e. we have running ticks)
-        ASSERT(ts_.state() != mkIV::DeviceState::State::Off);
+        ASSERT(ts_.state() != DeviceState::State::Off);
         gpio::high(PUYA_PIN_BTN_CTRL);
         gpio::low(PUYA_PIN_BTN_ABXY);
 
@@ -800,7 +800,7 @@ private:
              changed = ts_.setButton(Btn::Start, btnStart) || changed;
 
         // move to the next group immediately to maximize the time between group mode & button read, print state change id debugging enabled. Note that this function is only expected to be called when we are not powered down (i.e. we have running ticks)
-        ASSERT(ts_.state() != mkIV::DeviceState::State::Off);
+        ASSERT(ts_.state() != DeviceState::State::Off);
         gpio::high(PUYA_PIN_BTN_ABXY);
         gpio::low(PUYA_PIN_BTN_DPAD);
 
@@ -819,7 +819,7 @@ private:
              changed = ts_.setButton(Btn::Down, btnDown) || changed;
 
         // move to the next group immediately to maximize the time between group mode & button read, print state change id debugging enabled. Note that this function is only expected to be called when we are not powered down (i.e. we have running ticks)
-        ASSERT(ts_.state() != mkIV::DeviceState::State::Off);
+        ASSERT(ts_.state() != DeviceState::State::Off);
         gpio::high(PUYA_PIN_BTN_DPAD);
         gpio::low(PUYA_PIN_BTN_CTRL);
 
@@ -829,13 +829,13 @@ private:
 
     static void btnHomeLongPress() {
         // if we are in the wakeup state, we should exit the wakeup state and enter the on state
-        if (ts_.state() == mkIV::DeviceState::State::Wake || ts_.state() == mkIV::DeviceState::State::Alarm) {
-            setState(mkIV::DeviceState::State::On);
+        if (ts_.state() == DeviceState::State::Wake || ts_.state() == DeviceState::State::Alarm) {
+            setState(DeviceState::State::On);
             // set debug mode according to the state of the volume down
             setDebugMode(ts_.button(Btn::VolumeDown));
-        } else if (ts_.state() == mkIV::DeviceState::State::On) {
+        } else if (ts_.state() == DeviceState::State::On) {
             // if we are in the on state, we should enter the power down state
-            setState(mkIV::DeviceState::State::PowerDown);
+            setState(DeviceState::State::PowerDown);
         }
     }
 
@@ -913,7 +913,7 @@ private:
             // store in ts_
             ts_.setVcc(vbatt);
             // the battery is only critical when we are running from it. On USB, the device runs from VUSB and the charger takes care of the battery
-            if (vbatt < KIDDO_POWER_ON_THRESHOLD && ! ts_.dcPower() && ts_.state() == mkIV::DeviceState::State::On)
+            if (vbatt < KIDDO_POWER_ON_THRESHOLD && ! ts_.dcPower() && ts_.state() == DeviceState::State::On)
                 criticalBattery();
         }
         // process the temperature
@@ -1136,7 +1136,7 @@ extern "C" {
     void EXTI2_3_IRQHandler() {
         if (LL_EXTI_IsActiveFlag(LL_EXTI_LINE_2)) {
             LL_EXTI_ClearFlag(LL_EXTI_LINE_2);
-            KidDo::setState(mkIV::DeviceState::State::Wake);
+            KidDo::setState(DeviceState::State::Wake);
         }
     }
 
@@ -1145,8 +1145,8 @@ extern "C" {
     void EXTI4_15_IRQHandler() {
         if (LL_EXTI_IsActiveFlag(LL_EXTI_LINE_6)) {
             LL_EXTI_ClearFlag(LL_EXTI_LINE_6);
-            if (KidDo::ts_.state() == mkIV::DeviceState::State::Off)
-                KidDo::setState(mkIV::DeviceState::State::OffDC);
+            if (KidDo::ts_.state() == DeviceState::State::Off)
+                KidDo::setState(DeviceState::State::OffDC);
         }
     }
 

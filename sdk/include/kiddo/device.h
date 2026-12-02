@@ -4,6 +4,13 @@
 #include <platform.h>
 #include <platform/writer.h>
 #include <platform/color_strip.h>
+#include <platform/tinydate.h>
+
+/** Version of the IO MCU firmware protocol (the types in this file plus the commands).
+
+    NOTE this number must be bumped for every feature update to the IO MCU firmware that changes the communication protocol between the RP2350 and the IO MCU. This is used by the RP2350 firmware to determine if the IO MCU firmware is compatible with it or not.
+ */
+#define KIDDO_MCU_FIRMWARE_VERSION 2
 
 class KidDo;
 
@@ -48,162 +55,151 @@ namespace kiddo {
 
     [[noreturn]] void onFatalError(char const * file, uint32_t line, char const * msg, uint32_t payload);
 
-    /** Represents the basic device state. 
+    /** State of the device. 
      
-        The state holds information about buttons and power state. This is a short value that is expected to be read very often (every tick) and contains all of the information needed to drive the basic functionality. 
+        Contains information about the power state, button states, interrupts, accelerometer, voltages, etc. It is expected to be read every tick so tailored to preserve necessary information and often changing values. 
 
-        The first byte corresponds to the current state of the 8 control buttons (dpad, a, b, sel and start). 
-
-        The second byte corresponds to side buttons (home, vol up and down) and device states (debug mode, parent mode, chargingm headphones, etc.)
-
-        Third byte is current voltage. 
-
-        Fourth byte is interrupts and is cleared specifically
-
-        - 8 bits for dpad, a, b, sel, start buttons
-        
-        - 3 bits for home, vol up & down buttons
-        - 1 bit wakeup interrupt
-        - 1 bit accel interrupt
-        - 1 bit poweroff interrupt
-        - 1 bit second interrupt
-        - 
-
-        - 1 bit debug mode
-        - 1 bit parent mode
-        - 1 bit bootloader mode
-        - 1 bit charging
-        - 
-        -
-        -
-        - 1 bit headphones connected
-
-        - 7 bits for battery voltage level
-        - 1 bit for usb power connected
+        The state is plain data that is produced by the IO MCU (or emulated by the fantasy backend) and transferred to the SDK, hence all setters are public.
      */
     class DeviceState {
     public:
+        enum class State : uint8_t {
+            Off = 0,
+            OffDC = 1,
+            Wake = 2,
+            Alarm = 3,
+            PowerDown = 4,
+            On = 7,
+        };
 
-        /** Updates the device state with new state value. The operation is slightly more involved as the interrupt flags must be ORed in. 
+        /** Returns the power state of the device.
          */
-        void updateWith(DeviceState const & other) {
-            a_ = other.a_;
-            b_ = other.b_;
-            c_ |= other.c_;
-            d_ = other.d_;
-        }
+        State state() const { return static_cast<State>(device_ & STATE_MASK); }
 
-        void clearInterrupts() {
-            c_ = 0;
-        }
-
-        bool button(Btn btn) {
-            uint8_t btnId = static_cast<uint8_t>(btn);
-            if (btnId >= 8)
-                return (b_ & (1 << (btnId - 8))) != 0;
-            else
-                return (a_ & (1 << btnId)) != 0;
-        }
-
-        /** Sets the value of given button. Returns true if the state changed, false otherwise.
-         */
-        bool setButton(Btn btn, bool state) {
-            uint8_t btnId = static_cast<uint8_t>(btn);
-            if (button(btn) == state)
-                return false;
-            if (btnId >= 8) {
-                btnId -= 8;
-                state ? (b_ |= (1 << btnId)) : (b_ &= ~(1 << btnId));
-            } else {
-                state ? (a_ |= (1 << btnId)) : (a_ &= ~(1 << btnId));
-            }
-            return true;
-        }
-
-        bool headphonesConnected() const { return (b_ & HEADPHONES_MASK) != 0; }
-        bool charging() const { return (b_ & CHARGING_MASK) != 0; }
-        bool debugMode() const { return (b_ & DEBUG_MODE_MASK) != 0; }
-
-
-        void setHeadphonesConnected(bool connected) { connected ? (b_ |= HEADPHONES_MASK) : (b_ &= ~HEADPHONES_MASK); }
-        void setCharging(bool charging) { charging ? (b_ |= CHARGING_MASK) : (b_ &= ~CHARGING_MASK); }
-        void setDebugMode(bool debugMode) { debugMode ? (b_ |= DEBUG_MODE_MASK) : (b_ &= ~DEBUG_MODE_MASK); }
-
-        bool wakeUpInterrupt() const { return (c_ & WAKEUP_INTERRUPT_MASK) != 0; }
-        void setWakeUpInterrupt(bool requested) { requested ? (c_ |= WAKEUP_INTERRUPT_MASK) : (c_ &= ~WAKEUP_INTERRUPT_MASK); }
-        
-        bool accelInterrupt() const { return (c_ & ACCEL_INTERRUPT_MASK) != 0; }
-        void setAccelInterrupt(bool requested) { requested ? (c_ |= ACCEL_INTERRUPT_MASK) : (c_ &= ~ACCEL_INTERRUPT_MASK); }
-
-        bool powerOffInterrupt() const { return (c_ & POWER_OFF_INTERRUPT_MASK) != 0; }
-        void setPowerOffInterrupt(bool requested) { requested ? (c_ |= POWER_OFF_INTERRUPT_MASK) : (c_ &= ~POWER_OFF_INTERRUPT_MASK); }
-
+        bool debugMode() const { return (device_ & DEBUG_MODE_MASK) != 0; }
+        bool alarmInterrupt() const { return (device_ & ALARM_INTERRUPT_MASK) != 0; }
+        bool dcPower() const { return (device_ & DC_POWER_MASK) != 0; }
+        bool charging() const { return (device_ & CHARGING_MASK) != 0; }
 
         /** Returns the current voltage in 100mV units (i.e. volts * 10). 
 
             The available range is 2.45V (250) to 5V (500). Anything higher than 5V will still read as 5V and anything below 2.45V will read as 0V. This is fine as the range is only used to determine li-ion batter levels (3.00V - 4.30V), or USB power plugged in (5.00V).
          */
-        uint32_t vcc() const { return (d_ == 0) ? 0 : (d_ + 245); }
-
-        void setVcc(uint16_t vx100) {
-            if (vx100 < 245)
-                d_ = 0;
-            else if (vx100 > 500)
-                d_ = 255;
+        uint32_t vcc() const { 
+            if (vcc_ == 0)
+                return 0;
             else
-                d_ = static_cast<uint8_t>(vx100 - 245);
+                return 245 + vcc_;
+        }
+
+        bool button(Btn b) const { return (buttons_ & (1 << static_cast<uint32_t>(b))) != 0; }
+
+        void setState(State s) { device_ = (device_ & ~STATE_MASK) | static_cast<uint8_t>(s); }
+
+        void setDebugMode(bool enabled) {
+            if (enabled)
+                device_ |= DEBUG_MODE_MASK;
+            else
+                device_ &= ~DEBUG_MODE_MASK;
+        }
+
+        void setAlarmInterrupt(bool enabled) {
+            if (enabled)
+                device_ |= ALARM_INTERRUPT_MASK;
+            else
+                device_ &= ~ALARM_INTERRUPT_MASK;
+        }
+
+        void setDcPower(bool enabled) {
+            if (enabled)
+                device_ |= DC_POWER_MASK;
+            else
+                device_ &= ~DC_POWER_MASK;
+        }
+
+        void setCharging(bool enabled) {
+            if (enabled)
+                device_ |= CHARGING_MASK;
+            else
+                device_ &= ~CHARGING_MASK;
+        }
+
+        /** Sets the value of given button. Returns true if the state changed, false otherwise.
+         */
+        bool setButton(Btn b, bool pressed) {
+            uint32_t btnId = static_cast<uint32_t>(b);
+            if (button(b) == pressed)
+                return false;
+            pressed ? (buttons_ |= (1 << btnId)) : (buttons_ &= ~(1 << btnId));
+            return true;
+        }
+
+        void setVcc(uint32_t value) {
+            if (value <= 245)
+                vcc_ = 0;
+            else if (value >= 500)
+                vcc_ = 255;
+            else
+                vcc_ = value - 245;
         }
 
     private:
-        /** MSB ....... LSB
-            | | | | | | | |
-            | | | | | | | --- dpad left
-            | | | | | | ----- dpad right
-            | | | | | ------- dpad up
-            | | | | --------- dpad down
-            | | | ----------- a
-            | | ------------- b
-            | --------------- select
-            ----------------- start 
-         */
-        uint8_t a_ = 0; 
-        /** MSB ....... LSB
-            | | | | | | | |
-            | | | | | | | --- home
-            | | | | | | ----- volume up
-            | | | | | ------- volume down
-            | | | | --------- headphones connected
-            | | | ----------- charging
-            | | ------------- debug mode
-            | --------------- 
-            -----------------  
-         */
-        uint8_t b_ = 0; 
-        static constexpr uint8_t HEADPHONES_MASK = 1 << 3;
-        static constexpr uint8_t CHARGING_MASK = 1 << 4;
-        static constexpr uint8_t DEBUG_MODE_MASK = 1 << 5;
-        /** MSB ....... LSB (interrupts)
-            | | | | | | | |
-            | | | | | | | --- 
-            | | | | | | ----- 
-            | | | | | ------- 
-            | | | | --------- 
-            | | | ----------- 
-            | | ------------- wakeup interrupt
-            | --------------- accel interrupt
-            ----------------- power off interrupt 
-         */
-        uint8_t c_ = 0;
-        static constexpr uint8_t WAKEUP_INTERRUPT_MASK = 1 << 5;
-        static constexpr uint8_t ACCEL_INTERRUPT_MASK = 1 << 6;
-        static constexpr uint8_t POWER_OFF_INTERRUPT_MASK = 1 << 7;
-        /** Voltage 
-         */
-        uint8_t d_ = 0;
+        static constexpr uint8_t STATE_MASK           = 0x07;
+        static constexpr uint8_t DEBUG_MODE_MASK      = 0x08;
+        static constexpr uint8_t ALARM_INTERRUPT_MASK = 0x10;
+        static constexpr uint8_t DC_POWER_MASK        = 0x20;
+        static constexpr uint8_t CHARGING_MASK        = 0x40;
 
-    } __attribute__((packed)); // kiddo::hal::State
+        uint8_t device_ = 0;
+        uint8_t vcc_ = 0;
 
-    static_assert(sizeof(DeviceState) == 4, "Required so that State can be read/written as a single 32bit value");
+        // button state (button indices correspond to the Btn enum values)
+        uint16_t buttons_ = 0;
+        // accelerometer readings 8bit precision
+        uint8_t accelX_ = 0;
+        uint8_t accelY_ = 0;
+        uint8_t accelZ_ = 0;
+
+    } __attribute__((packed)); // kiddo::DeviceState
+
+    static_assert(sizeof(DeviceState) == 7, "DeviceState is part of the IO MCU protocol, changing its size requires bumping KIDDO_MCU_FIRMWARE_VERSION");
+
+    /** Extension of device state with less frequently required/updated information. 
+     */
+    class ExtendedState : public DeviceState {
+    public:
+        uint32_t const version = KIDDO_MCU_FIRMWARE_VERSION;
+
+        TinyDateTime time;
+
+        uint32_t uptime() const { return uptime_; }
+
+        int16_t temp() const { return temp_; }
+
+        void setUptime(uint32_t value) { uptime_ = value; }
+
+        void setTemp(int16_t value) { temp_ = value; }
+
+    private:
+        uint32_t uptime_ = 0;
+        int16_t temp_ = 0;
+
+    } __attribute__((packed)); // kiddo::ExtendedState 
+
+    /** Transferrable state is the full device state held in the IO MCU RAM that can be transferred as a continuous block of data.
+     
+        This also includes the communication buffers.
+     */
+    class TransferrableState : public ExtendedState {
+    public:
+        bool debugUart = true;
+        uint16_t bufferUsed = 0;
+        uint8_t buffer[256];
+    } __attribute__((packed)); // kiddo::TransferrableState
+
+    /** Size of the transferrable state without the communication buffer, i.e. the part of the state that is read by the SDK in one go.
+     */
+    constexpr uint32_t TS_SIZE = sizeof(TransferrableState) - sizeof(TransferrableState::bufferUsed) - sizeof(TransferrableState::buffer);
 
 
     /** Neopixel RGB Effect 
