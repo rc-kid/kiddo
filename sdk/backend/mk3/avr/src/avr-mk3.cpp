@@ -52,7 +52,7 @@ public:
         set_sleep_mode(SLEEP_MODE_PWR_DOWN);
 
         // turn the device on after powerup
-        ts_.state.setDebugMode(false);
+        ts_.setDebugMode(false);
         setPowerMode(POWER_MODE_ON);
     }
 
@@ -134,6 +134,35 @@ public:
     static bool isPowerModeWakeup() { return powerMode_ & POWER_MODE_WAKEUP; }
     static bool isPowerModeOn() { return powerMode_ & POWER_MODE_ON; }
 
+    /** Updates the power state reported in the device state from the current power modes. 
+     
+        The PowerDown state (power off requested, waiting for the RP2350 to shut down) is preserved for as long as the device remains powered on.
+     */
+    static void updateDeviceState() {
+        DeviceState::State s;
+        if (powerMode_ & POWER_MODE_ON)
+            s = (ts_.state() == DeviceState::State::PowerDown) ? DeviceState::State::PowerDown : DeviceState::State::On;
+        else if (powerMode_ & POWER_MODE_WAKEUP)
+            s = DeviceState::State::Wake;
+        else if (powerMode_ & POWER_MODE_DC)
+            s = DeviceState::State::OffDC;
+        else
+            s = DeviceState::State::Off;
+        NO_ISR(
+            ts_.setState(s);
+            ts_.setDcPower(powerMode_ & POWER_MODE_DC);
+        );
+    }
+
+    /** Requests the RP2350 to power off by entering the PowerDown state. The RP2350 then has the given timeout to acknowledge, or power off.
+     */
+    static void requestPowerDown() {
+        powerOffTimeout_ = KIDDO_POWEROFF_ACK_TIMEOUT_TICKS;
+        NO_ISR(
+            ts_.setState(DeviceState::State::PowerDown);
+        );
+    }
+
     static void setPowerMode(uint8_t mode) {
         if (powerMode_ & mode)
             return;
@@ -159,7 +188,7 @@ public:
                 homeBtnLongPress_ = 0;
                 powerOffTimeout_ = 0;
                 // if we are in debug mode at this point, re-enable it again now that we have powered the IOVDD rail. This will turn on the LEDs and set backlight as well 
-                if (ts_.state.debugMode())
+                if (ts_.debugMode())
                     enterDebugMode();
                 // reset the RGB effects
                 rgbSetEffectForAll(RGBEffect::Off());
@@ -171,7 +200,7 @@ public:
             // wakeup power mode - reset the home button long press detection and enable debug mode tentatively, which allows us to disable debug mode if we detect volume button not pressed in the wakeup power mode
             case POWER_MODE_WAKEUP:
                 startHomeButtonLongPress();
-                ts_.state.setDebugMode(true);
+                ts_.setDebugMode(true);
                 break;
             // clear the critical battery flag when DC power is connected, flash RGB LEDs if the device is not on (when on, the RGBs are controlled by the applications). No need to update state (the VCC value alone determines the DC mode as it did when calling this function)
             case POWER_MODE_DC:
@@ -181,7 +210,7 @@ public:
                 break;
             // update the state to indicate charging, flash the RGBs if not powered on
             case POWER_MODE_CHARGING:
-                ts_.state.setCharging(true);
+                ts_.setCharging(true);
                 if (! (powerMode_ & POWER_MODE_ON)) 
                     rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Orange().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(KIDDO_RGB_NOTIFICATION_SPEED));
                 break;
@@ -189,6 +218,7 @@ public:
                 // no action
                 break;
         }
+        updateDeviceState();
     }
 
     static void clearPowerMode(uint8_t mode) {
@@ -201,7 +231,7 @@ public:
             case POWER_MODE_ON:
                 NO_ISR(
                     powerIOVDD(false);
-                    ts_.state.setDebugMode(false);
+                    ts_.setDebugMode(false);
                     enablePWM(false);
                 );
 
@@ -212,8 +242,8 @@ public:
                     rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Green().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(KIDDO_RGB_NOTIFICATION_SPEED));
                 // reset the poweroff timeout
                 powerOffTimeout_ = 0;
-                // and reset the power off interrupt (it may not have been cleared by status read)
-                ts_.state.clearInterrupts();
+                // and reset the alarm interrupt (it may not have been cleared by status read)
+                ts_.setAlarmInterrupt(false);
                 break;
             // when leaving DC mode, no need to do anything special
             case POWER_MODE_DC:
@@ -223,7 +253,7 @@ public:
                 break;
             // when leaving charging mode, update the chatging status. If we the DC mode is enabled, we should transition the notification to it (charging notification takes precedence over DC when both enabled)
             case POWER_MODE_CHARGING:
-                ts_.state.setCharging(false);
+                ts_.setCharging(false);
                 if (! (powerMode_ & POWER_MODE_ON)) 
                     rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Green().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(KIDDO_RGB_NOTIFICATION_SPEED));
                 break;
@@ -231,6 +261,7 @@ public:
             default:
                 break;  
         }
+        updateDeviceState();
         // if we have transitioned to complete off, stop system ticks and set sleep mode to power down
         if (powerMode_ == 0) {
             LOG("systick stop, sleep pwrdown");
@@ -359,7 +390,7 @@ public:
 
     static void enterDebugMode() {
         LOG("Debug mode on");
-        ts_.state.setDebugMode(true);
+        ts_.setDebugMode(true);
         if (isPowerModeOn()) {
             setBacklightPWM(KIDDO_DEFAULT_BRIGHTNESS);
             rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Purple().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(KIDDO_RGB_NOTIFICATION_SPEED));
@@ -461,11 +492,11 @@ public:
         if (! secondTick_)
             return;
         secondTick_ = false;
-        ++ts_.uptime;
+        ts_.setUptime(ts_.uptime() + 1);
         ts_.time.inc();
         // read either battery voltage, or temperature every other second using ADC0 (but only do so when in power on mode
         if (isPowerModeOn()) {
-            if ((ts_.uptime & 1) == 0) {
+            if ((ts_.uptime() & 1) == 0) {
                 static_assert(AVR_PIN_VCC_SENSE == gpio::A2);
                 startADC(ADC_MUXPOS_AIN2_gc);
             } else {
@@ -477,11 +508,11 @@ public:
             startADC(ADC_MUXPOS_AIN2_gc);
         }
         // see if we should wake up the device via the wakeup irq
-        if (ts_.wakeupCounter > 0 && --ts_.wakeupCounter == 0) {
+        if (wakeupCounter_ > 0 && --wakeupCounter_ == 0) {
             NO_ISR(
-                ts_.state.setWakeUpInterrupt(true);
+                ts_.setAlarmInterrupt(true);
             );
-            ts_.state.setDebugMode(false);
+            ts_.setDebugMode(false);
             setPowerMode(POWER_MODE_ON);
         }
     }
@@ -521,7 +552,7 @@ public:
         #define I2C_STOP_TX (TWI_APIF_bm | TWI_DIR_bm)
         #define I2C_STOP_RX (TWI_APIF_bm)
         uint8_t status = TWI0.SSTATUS;
-        // sending data to accepting master simply starts sending the ts_.state buffer. Thereis no memory protection and AVR will happily leak its entire memory - this is intentional.
+        // sending data to accepting master simply starts sending the ts_ buffer (device state first). Thereis no memory protection and AVR will happily leak its entire memory - this is intentional.
         if ((status & I2C_DATA_MASK) == I2C_DATA_TX) {
             TWI0.SDATA = i2cTxAddr_[i2cTxBytes_++];
             TWI0.SCTRLB = TWI_SCMD_RESPONSE_gc;
@@ -544,8 +575,8 @@ public:
         // sending finished, reset the tx address, clear interrupts if we have succesfully sent at least device state
         } else if ((status & I2C_STOP_MASK) == I2C_STOP_TX) {
             TWI0.SCTRLB = TWI_SCMD_COMPTRANS_gc;
-            if (i2cTxAddr_ == reinterpret_cast<uint8_t *>(& ts_) && i2cTxBytes_ >= 4)
-                ts_.state.clearInterrupts();
+            if (i2cTxAddr_ == reinterpret_cast<uint8_t *>(& ts_) && i2cTxBytes_ >= sizeof(DeviceState))
+                ts_.setAlarmInterrupt(false);
             else 
                 i2cTxAddr_ = reinterpret_cast<uint8_t *>(& ts_);
         // receiving finished, inform main loop we have message waiting if we have received at laast one byte (0 bytes received is just I2C ping)
@@ -587,13 +618,13 @@ public:
                 ts_.time = cmd::SetTime::fromBuffer(i2cBuffer_).value;
                 break;
             case cmd::ReadStorage::ID:
-                i2cTxAddr_ = ts_.storage + cmd::ReadStorage::fromBuffer(i2cBuffer_).offset;
+                i2cTxAddr_ = storage_ + cmd::ReadStorage::fromBuffer(i2cBuffer_).offset;
                 break;
             case cmd::WriteStorage::ID: {
                 auto & c = cmd::WriteStorage::fromBuffer(i2cBuffer_);
                 if (c.numBytes <= sizeof(c.data)) {
-                    if (c.offset + c.numBytes <= sizeof(ts_.storage))
-                        memcpy(ts_.storage + c.offset, c.data, c.numBytes);
+                    if (c.offset + c.numBytes <= sizeof(storage_))
+                        memcpy(storage_ + c.offset, c.data, c.numBytes);
                     else 
                         // since we have no error notion mechanism, just go unreachable if the bounds check fails so that in product builds it will just be ignored
                         UNREACHABLE;
@@ -620,8 +651,8 @@ public:
                 break;
             case cmd::WakeUp::ID: {
                 auto & c = cmd::WakeUp::fromBuffer(i2cBuffer_);
-                ts_.wakeupCounter = c.countdownSeconds;
-                ts_.wakeupReason = c.reason;
+                wakeupCounter_ = c.countdownSeconds;
+                // TODO the wakeup reason is not stored, nor reported anywhere
                 break;
             }
             case cmd::RebootRP::ID:
@@ -641,7 +672,7 @@ public:
                     enterDebugMode();
                 else
                     // TODO clear the debug more RGBs?
-                    ts_.state.setDebugMode(false);
+                    ts_.setDebugMode(false);
                 break;
             case cmd::SetUartDebug::ID:
                 if (cmd::SetUartDebug::fromBuffer(i2cBuffer_).value) {
@@ -700,12 +731,7 @@ public:
         );
         // if the accelerometer IRQ is on, we simply pass it to the RP2350 via the state. It's done here and not in the ISR routine in case in the future we want to do some processing of the accel data on AVR as well.
         if (irqs & ACCEL_INT_REQUEST) {
-            if (isPowerModeOn()) {
-                NO_ISR(
-                    ts_.state.setAccelInterrupt(true);
-                );
-                // TODO should the interrupt be cleared for the accelerometer?
-            }
+            // TODO the device state no longer has an accelerometer interrupt, the RP2350 reads the accelerometer directly
         }
         // charging request can be serviced in all power modes. based on the charging pin status we set the power modes appropriately, leaving the power mode functions to deal with the actual status changes. If charging is enabled, then the DC mode must by definition be enabled as well and we ensure this by setting it on here. This is important because when in powerOff mode, we do not detect DC power directly via VCC measurements (they are ADC).
         if (irqs & CHARGING_INT_REQUEST) {
@@ -764,7 +790,7 @@ public:
     }
 
     static bool getDebouncedButtonValue(Btn btn) {
-        bool last = ts_.state.button(btn);
+        bool last = ts_.button(btn);
         bool current; 
 
         if (debounceCounters_[static_cast<uint8_t>(btn)] != 0) {
@@ -803,14 +829,14 @@ public:
         bool btnHome = getDebouncedButtonValue(Btn::Home);
         bool btnVolumeUp = getDebouncedButtonValue(Btn::VolumeUp);
         bool btnVolumeDown = getDebouncedButtonValue(Btn::VolumeDown);
-        bool changed = ts_.state.setButton(Btn::Home, btnHome);
+        bool changed = ts_.setButton(Btn::Home, btnHome);
 
         // in case we are running normal system ticks, check if the home button press should be interpreted as wakeup start
         if (changed && btnHome && ! isPowerModeOn())
             setPowerMode(POWER_MODE_WAKEUP);
 
-        changed = ts_.state.setButton(Btn::VolumeUp, btnVolumeUp) || changed;
-        changed = ts_.state.setButton(Btn::VolumeDown, btnVolumeDown) || changed;
+        changed = ts_.setButton(Btn::VolumeUp, btnVolumeUp) || changed;
+        changed = ts_.setButton(Btn::VolumeDown, btnVolumeDown) || changed;
 
         // in power off mode, the buttons are not checked via the control groups, but directly via the ISR for home button
         ASSERT(! isPowerModeOff());
@@ -826,16 +852,16 @@ public:
             checkHomeButtonLongPress();
 
         if (changed) {
-            LOG("CTRL: " << ts_.state.button(Btn::Home) << " " << ts_.state.button(Btn::VolumeUp) << " " << ts_.state.button(Btn::VolumeDown));
+            LOG("CTRL: " << ts_.button(Btn::Home) << " " << ts_.button(Btn::VolumeUp) << " " << ts_.button(Btn::VolumeDown));
 
             // if we are in wakeup mode *and* the volume down button is not pressed, we should exit the debug mode (it was set in wakeup mode enable proactively)
             if (isPowerModeWakeup()) {
                 if (! btnVolumeDown)
-                    ts_.state.setDebugMode(false);
+                    ts_.setDebugMode(false);
             }
 
             // if we are in debug mode, react to volume button presses immediately to either reboot the RP, or enter bootloader mode
-            if (isPowerModeOn() && ts_.state.debugMode()) {
+            if (isPowerModeOn() && ts_.debugMode()) {
                 if (btnVolumeUp) {
                     rebootRP();
                     return;
@@ -853,17 +879,17 @@ public:
         bool btnB = getDebouncedButtonValue(Btn::B);
         bool btnSelect = getDebouncedButtonValue(Btn::Select);
         bool btnStart = getDebouncedButtonValue(Btn::Start);
-        bool changed = ts_.state.setButton(Btn::A, btnA);
-        changed = ts_.state.setButton(Btn::B, btnB) || changed;
-        changed = ts_.state.setButton(Btn::Select, btnSelect) || changed;
-        changed = ts_.state.setButton(Btn::Start, btnStart) || changed;
+        bool changed = ts_.setButton(Btn::A, btnA);
+        changed = ts_.setButton(Btn::B, btnB) || changed;
+        changed = ts_.setButton(Btn::Select, btnSelect) || changed;
+        changed = ts_.setButton(Btn::Start, btnStart) || changed;
 
         // move to the next group immediately to maximize the time between group mode & button read, print state change id debugging enabled. Note that this function is only expected to be called when we are not powered down (i.e. we have running ticks)
         ASSERT(! isPowerModeOff());
         gpio::high(AVR_PIN_BTN_ABXY);
         gpio::low(AVR_PIN_BTN_DPAD);
         if (changed) {
-            LOG("ABXY: " << ts_.state.button(Btn::A) << " " << ts_.state.button(Btn::B) << " " << ts_.state.button(Btn::Select) << " " << ts_.state.button(Btn::Start));
+            LOG("ABXY: " << ts_.button(Btn::A) << " " << ts_.button(Btn::B) << " " << ts_.button(Btn::Select) << " " << ts_.button(Btn::Start));
         }
     }
 
@@ -872,17 +898,17 @@ public:
         bool btnRight = getDebouncedButtonValue(Btn::Right);
         bool btnUp = getDebouncedButtonValue(Btn::Up);
         bool btnDown = getDebouncedButtonValue(Btn::Down);
-        bool changed = ts_.state.setButton(Btn::Left, btnLeft);
-        changed = ts_.state.setButton(Btn::Right, btnRight) || changed;
-        changed = ts_.state.setButton(Btn::Up, btnUp) || changed;
-        changed = ts_.state.setButton(Btn::Down, btnDown) || changed;
+        bool changed = ts_.setButton(Btn::Left, btnLeft);
+        changed = ts_.setButton(Btn::Right, btnRight) || changed;
+        changed = ts_.setButton(Btn::Up, btnUp) || changed;
+        changed = ts_.setButton(Btn::Down, btnDown) || changed;
 
         // move to the next group immediately to maximize the time between group mode & button read, print state change id debugging enabled. Note that this function is only expected to be called when we are not powered down (i.e. we have running ticks)
         ASSERT(! isPowerModeOff());
         gpio::high(AVR_PIN_BTN_DPAD);
         gpio::low(AVR_PIN_BTN_CTRL);
         if (changed) {
-            LOG("DPAD: " << ts_.state.button(Btn::Left) << " " << ts_.state.button(Btn::Right) << " " << ts_.state.button(Btn::Up) << " " << ts_.state.button(Btn::Down));
+            LOG("DPAD: " << ts_.button(Btn::Left) << " " << ts_.button(Btn::Right) << " " << ts_.button(Btn::Up) << " " << ts_.button(Btn::Down));
         }
 
         if (changed && btnLeft) {
@@ -892,7 +918,7 @@ public:
                 << (isPowerModeWakeup() ? "W " : "  ")
                 << (isPowerModeOn() ? "ON  " : "OFF ")
             );
-            LOG("VCC: " << ts_.state.vcc());
+            LOG("VCC: " << ts_.vcc());
         }
     }
 
@@ -906,7 +932,7 @@ public:
         if (homeBtnLongPress_ == 0)
             return;
         // if home button is not pressed, cancel, this means also clearing the WAKEUP state if we are in it
-        if (! ts_.state.button(Btn::Home)) {
+        if (! ts_.button(Btn::Home)) {
             LOG("Home btn cancel");
             homeBtnLongPress_ = 0;
             // if we are in wakeup mode, clear it 
@@ -922,8 +948,7 @@ public:
             setPowerMode(POWER_MODE_ON);
         // otherwise, if we are in power on mode, long press means transition to power off, so here we simply set the power off interrupt and timeout. 
         } else if (isPowerModeOn()) {
-            powerOffTimeout_ = KIDDO_POWEROFF_ACK_TIMEOUT_TICKS;
-            ts_.state.setPowerOffInterrupt(true);
+            requestPowerDown();
         }
     }
 
@@ -990,14 +1015,14 @@ public:
                 // and now loose precision to 0.5C (x10, i.e. -15 = -1.5C)
                 t = (t >>= 7) * 5;
                 ASSERT(t >= -1000 && t < 1000);
-                ts_.temp = static_cast<int16_t>(t);
+                ts_.setTemp(static_cast<int16_t>(t));
                 break;
             }
             case ADC_MUXPOS_AIN2_gc:
                 // the battery voltage can be anything from 2.5 to 5V since the voltage of the AVR is fixed at 3v3, the VCC is measured through a voltage divider of 100k + 200k. With 10bit ADC this gives us 1023 being equal 4.95V and lsb of 4.838mV. 
                 // this converts the 16bit value to volts x 100:
                 value = (48 * value + 50) / 100;
-                ts_.state.setVcc(value);
+                ts_.setVcc(value);
                 // if we are below VCC threshold, clear the DC and VUSB power modes, which also forces the device to go to sleep unless other power mode is enabled
                 // in the below calls, it is ok to set & clear modes even if already in the expected state as the function bail out immediately
                 if (isPowerModeDC() && (value < KIDDO_VUSB_THRESHOLD)) {
@@ -1014,8 +1039,7 @@ public:
                 // emergency shutdown if battery too low
                 if (value < KIDDO_POWER_ON_THRESHOLD && (powerMode_ & POWER_MODE_ON)) {
                     // TODO we might need a ring buffer for this to elliminate spurious shutdowns etc
-                    powerOffTimeout_ = KIDDO_POWEROFF_ACK_TIMEOUT_TICKS;
-                    ts_.state.setPowerOffInterrupt(true);
+                    requestPowerDown();
                     // inform user the shutdown is because of critical battery level
                     criticalBattery();
                 }
@@ -1304,6 +1328,14 @@ public:
     //@}
 
     static inline TransferrableState ts_;
+
+    /** Persistent storage (kept in RAM while the AVR is powered) read & written by the RP2350 via the storage commands.
+     */
+    static inline uint8_t storage_[1024];
+
+    /** Seconds remaining till scheduled wakeup, 0 if no wakeup scheduled.
+     */
+    static inline uint32_t wakeupCounter_ = 0;
 
 }; // KidDo
 

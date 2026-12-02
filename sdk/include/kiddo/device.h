@@ -363,7 +363,7 @@ namespace kiddo {
 
         /** Maximum number of steps in the effect. A step with zero duration terminates the effect early.
          */
-        static constexpr unsigned MaxSteps = 16;
+        static constexpr unsigned MaxSteps = 8;
 
         Step step(unsigned i) const { return steps_[i]; }
 
