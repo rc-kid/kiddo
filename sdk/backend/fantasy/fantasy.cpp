@@ -392,9 +392,18 @@ namespace kiddo::hal {
                 internal::audio::headphonesConnected = !internal::audio::headphonesConnected;
                 LOG(LL_INFO, "Headphones: " << (internal::audio::headphonesConnected ? "connected" : "disconnected"));
             }
+            // cycles through battery -> USB charging -> USB charged -> battery (charging is only possible with USB power)
             if (IsKeyPressed(KEY_FOUR)) {
-                internal::io::state.setCharging(!internal::io::state.charging());
-                LOG(LL_INFO, "Charging: " << (internal::io::state.charging() ? "on" : "off"));
+                auto & s = internal::io::state;
+                if (! s.dcPower()) {
+                    s.setDcPower(true);
+                    s.setCharging(true);
+                } else if (s.charging()) {
+                    s.setCharging(false);
+                } else {
+                    s.setDcPower(false);
+                }
+                LOG(LL_INFO, "DC: " << (s.dcPower() ? "on" : "off") << ", charging: " << (s.charging() ? "on" : "off"));
             }
             return internal::io::state;
         }

@@ -546,17 +546,13 @@ namespace kiddo::hal {
         }
 
         TinyDateTime now() {
-            TinyDateTime result;
-            i2c::enqueue([& result](int32_t){
-                TransferrableState ts;
-                int n = i2c_read_blocking(i2c0, KIDDO_AVR_I2C_ADDRESS, (uint8_t *) & ts, TS_SIZE, false);
-                if (n != TS_SIZE)
-                    FATAL_ERROR("AVR READ", n);
-                if (ts.version != KIDDO_MCU_FIRMWARE_VERSION)
-                    FATAL_ERROR("AVR VERSION", ts.version);
-                result = ts.time;
-            });
-            return result;
+            TransferrableState ts;
+            int32_t n = i2c::transmitSync(KIDDO_AVR_I2C_ADDRESS, nullptr, 0, reinterpret_cast<uint8_t *>(& ts), TS_SIZE);
+            if (n != TS_SIZE)
+                FATAL_ERROR("AVR READ", n);
+            if (ts.version != KIDDO_MCU_FIRMWARE_VERSION)
+                FATAL_ERROR("AVR VERSION", ts.version);
+            return ts.time;
         }
 
         void setTime(TinyDateTime dt) {
@@ -873,8 +869,8 @@ namespace kiddo::hal {
         /** Reads the AVR storage in one read. We use the write command write followed by I2C restart read.
          */
         void load(uint16_t start, uint8_t * buffer, uint32_t numBytes) {
-            // enqueue with callback and use first address set, then wait enough time for the command to finish and then perform the actual read
-            i2c::enqueue([start, buffer, numBytes](int32_t){
+            // take over the bus, set the read address first, then wait enough time for the command to finish and then perform the actual read
+            i2c::enqueueSync([start, buffer, numBytes](){
                 cmd::ReadStorage cmd{start};
                 i2c_write_blocking(i2c0, KIDDO_AVR_I2C_ADDRESS, reinterpret_cast<uint8_t const *>(& cmd), sizeof(cmd), false);
                 cpu::delayMs(5);

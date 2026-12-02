@@ -1022,7 +1022,8 @@ public:
                 // the battery voltage can be anything from 2.5 to 5V since the voltage of the AVR is fixed at 3v3, the VCC is measured through a voltage divider of 100k + 200k. With 10bit ADC this gives us 1023 being equal 4.95V and lsb of 4.838mV. 
                 // this converts the 16bit value to volts x 100:
                 value = (48 * value + 50) / 100;
-                ts_.setVcc(value);
+                // VCC is measured after the power path, so with USB connected it reads the USB voltage, not the battery. Cap the reported value to the max li-ion voltage, DC presence is reported via the dcPower flag instead (set by the power modes below)
+                ts_.setVcc(value > KIDDO_VBATT_MAX ? KIDDO_VBATT_MAX : value);
                 // if we are below VCC threshold, clear the DC and VUSB power modes, which also forces the device to go to sleep unless other power mode is enabled
                 // in the below calls, it is ok to set & clear modes even if already in the expected state as the function bail out immediately
                 if (isPowerModeDC() && (value < KIDDO_VUSB_THRESHOLD)) {

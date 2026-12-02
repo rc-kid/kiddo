@@ -327,7 +327,7 @@ namespace kiddo {
         }
 
         bool dcConnected() {
-            return (state_.vcc() >= 450);
+            return state_.dcPower();
         }
     }
 

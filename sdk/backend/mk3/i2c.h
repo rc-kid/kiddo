@@ -87,14 +87,34 @@ namespace kiddo {
 
         /** Synchronously transmits the given I2C transaction.
          
-            Waits for all currently enqueued async transactions to finish, then processes the given transaction synchronously. This takes time, but as it has direct access to the I2C hardware can copy larger quantities of data. 
+            Waits for all currently enqueued async transactions to finish, then processes the given transaction synchronously. This takes time, but as it has direct access to the I2C hardware can copy larger quantities of data.
+
+            Returns the number of bytes read (or written if there is no read part), or a negative pico SDK error code if the transaction failed. If the write part fails, the read part is not attempted and the write error is returned.
          */
-        static void transmitSync(uint8_t address, uint8_t const * wb, uint32_t wsize, uint8_t * rb = nullptr, uint32_t rsize = 0) {
+        static int32_t transmitSync(uint8_t address, uint8_t const * wb, uint32_t wsize, uint8_t * rb = nullptr, uint32_t rsize = 0) {
+            int32_t result = 0;
+            enqueueSync([&]() {
+                if (wsize != 0) {
+                    result = i2c_write_blocking(i2c0, address, wb, wsize, rsize != 0);
+                    if (result != static_cast<int32_t>(wsize))
+                        return;
+                }
+                if (rsize != 0)
+                    result = i2c_read_blocking(i2c0, address, rb, rsize, false);
+            });
+            return result;
+        }
+
+        /** Waits for all currently enqueued async transactions to finish, then calls the given function with exclusive access to the I2C hardware and returns once the function is done.
+
+            Since the function blocks until the callback finishes, the callback may safely capture locals by reference. Must not be called from an IRQ, or from within another enqueueSync callback (it would deadlock).
+         */
+        static void enqueueSync(std::function<void()> const & cb) {
             uint32_t next = (wi_ + 1) % KIDDO_I2C_ASYNC_SLOTS;
             // if full, wait
             while (next == ri_) // safe volatile uint32_t is atomic on RP2350
                 yield();
-            // enqueue
+            // enqueue placeholder transaction (sync without callback, so it is never triggered by onYield or the ISR)
             new (ring_ + wi_) Transaction{nullptr};
             // update the read index
             uint32_t rx = wi_;
@@ -108,63 +128,21 @@ namespace kiddo {
             // we are now in control of the I2C hardware, disable interrupts
             i2c0->hw->clr_intr;
             i2c0->hw->intr_mask = 0;
-            // and process the blocking operation
-            if (wsize != 0)
-                i2c_write_blocking(i2c0, address, wb, wsize, rsize != 0);
-            if (rsize != 0)
-                i2c_read_blocking(i2c0, address, rb, rsize, false);
+            cb();
             // move to next ri and trigger if not empty
             moveToNext();
         }
 
-        /** Enqueues given callback function to be called when I2C hardware is idle so that the callback itself can take full control of the hardware.
-         */
-        static void enqueue(Callback cb) {
-            ASSERT(cb != nullptr); // this would deadlock
-            uint32_t next = (wi_ + 1) % KIDDO_I2C_ASYNC_SLOTS;
-            // if full, wait
-            while (next == ri_) // safe volatile uint32_t is atomic on RP2350
-                yield();
-            // enqueue
-            new (ring_ + wi_) Transaction{cb};
-            // update the read index
-            {
-                cpu::DisableInterruptsGuard g{};
-                wi_ = next;
-            }
-            // running yield triggers the sync transaction immediately if the queue was empty
-            onYield();
-        }
-
         /** On yield handler for non-isr periodic checking.
 
-            The onYield handler helps the I2C driver with two tasks: 
-            
-            1) it re-triggers backedoff previously aborted async transactions if the time is right (we can't do this from the ISR as there are long backoff waits involved). The retrigger mechanism in the ISR also ansures that retrigger time is never 0 if required
+            Re-triggers backedoff previously aborted async transactions if the time is right (we can't do this from the ISR as there are long backoff waits involved). The retrigger mechanism in the ISR also ansures that retrigger time is never 0 if required.
 
-            2) for sync transactions, we take use this to call their callback (i.e. sync transaction is never triggered from the ISR) so that the sync waits will happen in main loop. This requires disabling the interrupts ensuring the I2C is fully callback controlled and then calling the callback.
+            Sync transactions (enqueueSync) do not need onYield, they are never triggered by the ISR and their caller waits for the queue to reach them itself.
          */
         static void onYield() {
-            {
-                cpu::DisableInterruptsGuard g{};
-                if ((retrigger_ != 0) && (TimePoint::now() >= retrigger_)) {
-                    triggerTransaction();
-                    return;
-                }
-                if (ri_ == wi_)
-                    return;
-                if (ring_[ri_].address != MAGIC_SYNC_TRANSACTION)
-                    return;
-                if (ring_[ri_].callback == nullptr)
-                    return;
-            }
-            // take control of the I2C hardware, disable interrupts
-            i2c0->hw->clr_intr;
-            i2c0->hw->intr_mask = 0;
-            // call the callback - we know it exists, we know ri has not moved (because we are stuck at sync block that does not get triggered)
-            ring_[ri_].callback(0);
-            // when callback done, move to next, if any
-            moveToNext();
+            cpu::DisableInterruptsGuard g{};
+            if ((retrigger_ != 0) && (TimePoint::now() >= retrigger_))
+                triggerTransaction();
         }
 
     private:
@@ -193,9 +171,11 @@ namespace kiddo {
                     memcpy(writeBuffer, wb, wsize);
             }
 
-            Transaction(Callback cb):
+            /** Creates sync transaction placeholder (see enqueueSync()).
+             */
+            explicit Transaction(std::nullptr_t):
                 address{MAGIC_SYNC_TRANSACTION},
-                callback{cb} {
+                callback{nullptr} {
             }
 
 

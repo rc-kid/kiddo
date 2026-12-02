@@ -45,7 +45,11 @@
 
 /** Voltage above which USB power is detected. While reading the VUSB presence directly would be more precise, using this threshold is valid too and saves us one pin. This is based on the typical Li-Ion battery voltage cutoff at 4.2 volts, so anything above that must be the 5V from USB.
  */
-#define KIDDO_VUSB_THRESHOLD 460 
+#define KIDDO_VUSB_THRESHOLD 460
+
+/** Maximum battery voltage reported in the device state (V x 100). The mkIII AVR measures VCC after the power path, so anything above this is USB power, which is reported via the dcPower flag instead.
+ */
+#define KIDDO_VBATT_MAX 430
 
 /** Voltage threshold under which the device will power off.
  */
