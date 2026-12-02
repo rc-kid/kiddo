@@ -10,7 +10,7 @@
 
     NOTE this number must be bumped for every feature update to the IO MCU firmware that changes the communication protocol between the RP2350 and the IO MCU. This is used by the RP2350 firmware to determine if the IO MCU firmware is compatible with it or not.
  */
-#define KIDDO_MCU_FIRMWARE_VERSION 2
+#define KIDDO_STATE_VERSION 2
 
 class KidDo;
 
@@ -162,13 +162,13 @@ namespace kiddo {
 
     } __attribute__((packed)); // kiddo::DeviceState
 
-    static_assert(sizeof(DeviceState) == 7, "DeviceState is part of the IO MCU protocol, changing its size requires bumping KIDDO_MCU_FIRMWARE_VERSION");
+    static_assert(sizeof(DeviceState) == 7, "DeviceState is part of the IO MCU protocol, changing its size requires bumping KIDDO_STATE_VERSION");
 
     /** Extension of device state with less frequently required/updated information. 
      */
     class ExtendedState : public DeviceState {
     public:
-        uint32_t const version = KIDDO_MCU_FIRMWARE_VERSION;
+        uint32_t const version = KIDDO_STATE_VERSION;
 
         TinyDateTime time;
 

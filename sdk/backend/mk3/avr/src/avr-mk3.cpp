@@ -284,7 +284,7 @@ public:
             cpu::delayUs(100);
             gpio::setAsInput(AVR_PIN_I2C_SDA);
             // start the I2C slave as we will be contacted by the RP2350 shortly
-            i2c::initializeSlave(KIDDO_AVR_I2C_ADDRESS);
+            i2c::initializeSlave(KIDDO_MCU_I2C_ADDRESS);
             TWI0.SCTRLA |= TWI_DIEN_bm | TWI_APIEN_bm | TWI_PIEN_bm;
             LOG("IOVDD on");
         } else {

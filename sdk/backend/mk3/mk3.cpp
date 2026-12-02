@@ -69,10 +69,10 @@ namespace kiddo::internal {
         void initialize() {
             // read the full state first
             TransferrableState ts;
-            int n = i2c_read_blocking(i2c0, KIDDO_AVR_I2C_ADDRESS, (uint8_t *) & ts, TS_SIZE, false);
+            int n = i2c_read_blocking(i2c0, KIDDO_MCU_I2C_ADDRESS, (uint8_t *) & ts, TS_SIZE, false);
             if (n != TS_SIZE)
                 FATAL_ERROR("AVR READ", n);
-            if (ts.version != KIDDO_MCU_FIRMWARE_VERSION)
+            if (ts.version != KIDDO_STATE_VERSION)
                 FATAL_ERROR("AVR VERSION", ts.version);
             // the data received is correct, initialize own structures
             state = ts;
@@ -82,7 +82,7 @@ namespace kiddo::internal {
             
             // initialize I2C devices
             LOG(LL_INFO, "Detecting I2C devices...");
-            LOG(LL_INFO, "  AVR (0x43):        " << (::i2c::isPresent(KIDDO_AVR_I2C_ADDRESS) ? "ok" : "not found"));
+            LOG(LL_INFO, "  AVR (0x43):        " << (::i2c::isPresent(KIDDO_MCU_I2C_ADDRESS) ? "ok" : "not found"));
             LOG(LL_INFO, "  LSM6DSV (0x6a):    " << (::i2c::isPresent(0x6a) ? "ok" : "not found"));
             LOG(LL_INFO, "  NAU88C22YG (0x1a): " << (::i2c::isPresent(KIDDO_AUDIO_CODEC_I2C_ADDRESS) ? "ok" : "not found"));
             LOG(LL_INFO, "  LTR390UV (0x53):   " << (::i2c::isPresent(0x53) ? "ok" : "not found"));
@@ -474,7 +474,7 @@ namespace kiddo::hal {
 
 
             // enqueue avr, accel and light sensor status updates
-            i2c::transmitAsync(KIDDO_AVR_I2C_ADDRESS, nullptr, 0, sizeof(DeviceState), internal::io::updateAvrStatus);
+            i2c::transmitAsync(KIDDO_MCU_I2C_ADDRESS, nullptr, 0, sizeof(DeviceState), internal::io::updateAvrStatus);
             // accel
             uint8_t cmd = LSM6DSV::REG_OUTX_L_A; 
             i2c::transmitAsync(LSM6DSV::I2C_ADDRESS, & cmd, 1, sizeof(LSM6DSV::Orientation3D), internal::io::updateAccelStatus);
@@ -547,10 +547,10 @@ namespace kiddo::hal {
 
         TinyDateTime now() {
             TransferrableState ts;
-            int32_t n = i2c::transmitSync(KIDDO_AVR_I2C_ADDRESS, nullptr, 0, reinterpret_cast<uint8_t *>(& ts), TS_SIZE);
+            int32_t n = i2c::transmitSync(KIDDO_MCU_I2C_ADDRESS, nullptr, 0, reinterpret_cast<uint8_t *>(& ts), TS_SIZE);
             if (n != TS_SIZE)
                 FATAL_ERROR("AVR READ", n);
-            if (ts.version != KIDDO_MCU_FIRMWARE_VERSION)
+            if (ts.version != KIDDO_STATE_VERSION)
                 FATAL_ERROR("AVR VERSION", ts.version);
             return ts.time;
         }
@@ -872,9 +872,9 @@ namespace kiddo::hal {
             // take over the bus, set the read address first, then wait enough time for the command to finish and then perform the actual read
             i2c::enqueueSync([start, buffer, numBytes](){
                 cmd::ReadStorage cmd{start};
-                i2c_write_blocking(i2c0, KIDDO_AVR_I2C_ADDRESS, reinterpret_cast<uint8_t const *>(& cmd), sizeof(cmd), false);
+                i2c_write_blocking(i2c0, KIDDO_MCU_I2C_ADDRESS, reinterpret_cast<uint8_t const *>(& cmd), sizeof(cmd), false);
                 cpu::delayMs(5);
-                i2c_read_blocking(i2c0, KIDDO_AVR_I2C_ADDRESS, buffer, numBytes, false);
+                i2c_read_blocking(i2c0, KIDDO_MCU_I2C_ADDRESS, buffer, numBytes, false);
             });
         }
     } // namespace kiddo::hal::storage

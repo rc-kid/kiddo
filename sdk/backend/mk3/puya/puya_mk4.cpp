@@ -581,7 +581,7 @@ private:
         LL_I2C_EnableReset(I2C1);
         LL_I2C_DisableReset(I2C1);
         LL_I2C_ConfigSpeed(I2C1, SystemCoreClock, KIDDO_I2C_SPEED, LL_I2C_DUTYCYCLE_2);
-        LL_I2C_SetOwnAddress1(I2C1, KIDDO_AVR_I2C_ADDRESS << 1, 0);
+        LL_I2C_SetOwnAddress1(I2C1, KIDDO_MCU_I2C_ADDRESS << 1, 0);
         LL_I2C_EnableClockStretching(I2C1);
         LL_I2C_EnableIT_EVT(I2C1);
         LL_I2C_EnableIT_ERR(I2C1);

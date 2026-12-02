@@ -59,7 +59,7 @@ namespace kiddo {
         template<typename T>
         static void sendAvrCommand(T const & cmd) {
             LOG(LL_INFO, "avr cmd: " << cmd.id);
-            transmitAsync(KIDDO_AVR_I2C_ADDRESS, reinterpret_cast<uint8_t const *>(&cmd), sizeof(T));
+            transmitAsync(KIDDO_MCU_I2C_ADDRESS, reinterpret_cast<uint8_t const *>(&cmd), sizeof(T));
         }
 
         /** Asynchronously tramsits the specified I2C transaction.
