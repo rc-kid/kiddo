@@ -160,7 +160,7 @@ namespace kiddo {
                 } else {
                     color = ui::Style::keyboardRGBColor().withBrightness(settings.rgb.brightness);
                 }
-                rgb::setBtnEffect(b, RGBEffect::Solid(color, 255, 0));
+                rgb::setBtnEffect(b, RGBEffect::Solid(color).withSpeed(255));
                 rgb::setBtnEffect(b, RGBEffect::Solid(Color::Black()));
                 break;
             }
@@ -572,17 +572,17 @@ namespace kiddo {
                     hal::rgb::setEffectAll(RGBEffect::Breathe(color.withBrightness(settings.rgb.brightness)));
                     break;
                 case KeyboardEffect::Rainbow:
-                    hal::rgb::setEffectAll(RGBEffect::Rainbow(0, 1, 4, settings.rgb.brightness));
+                    hal::rgb::setEffectAll(RGBEffect::Rainbow(0, 4, settings.rgb.brightness, 0));
                     break;
                 case KeyboardEffect::RainbowWave:
-                    hal::rgb::setEffect(0, RGBEffect::Rainbow(0, 1, 4, settings.rgb.brightness));
-                    hal::rgb::setEffect(1, RGBEffect::Rainbow(0, 1, 4, settings.rgb.brightness));
-                    hal::rgb::setEffect(2, RGBEffect::Rainbow(0, 1, 4, settings.rgb.brightness));
-                    hal::rgb::setEffect(3, RGBEffect::Rainbow(0, 1, 4, settings.rgb.brightness));
-                    hal::rgb::setEffect(4, RGBEffect::Rainbow(51, 1, 4, settings.rgb.brightness));
-                    hal::rgb::setEffect(5, RGBEffect::Rainbow(102, 1, 4, settings.rgb.brightness));
-                    hal::rgb::setEffect(6, RGBEffect::Rainbow(153, 1, 4, settings.rgb.brightness));
-                    hal::rgb::setEffect(7, RGBEffect::Rainbow(204, 1, 4, settings.rgb.brightness));
+                    hal::rgb::setEffect(0, RGBEffect::Rainbow(0, 4, settings.rgb.brightness, 0));
+                    hal::rgb::setEffect(1, RGBEffect::Rainbow(0, 4, settings.rgb.brightness, 0));
+                    hal::rgb::setEffect(2, RGBEffect::Rainbow(0, 4, settings.rgb.brightness, 0));
+                    hal::rgb::setEffect(3, RGBEffect::Rainbow(0, 4, settings.rgb.brightness, 0));
+                    hal::rgb::setEffect(4, RGBEffect::Rainbow(51, 4, settings.rgb.brightness, 0));
+                    hal::rgb::setEffect(5, RGBEffect::Rainbow(102, 4, settings.rgb.brightness, 0));
+                    hal::rgb::setEffect(6, RGBEffect::Rainbow(153, 4, settings.rgb.brightness, 0));
+                    hal::rgb::setEffect(7, RGBEffect::Rainbow(204, 4, settings.rgb.brightness, 0));
                     break;
                 default:
                     UNREACHABLE;
