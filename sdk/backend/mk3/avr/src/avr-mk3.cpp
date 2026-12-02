@@ -1162,8 +1162,15 @@ public:
         Backlight is pulled low externally, setting the pin to 1 make the backlight work, hence the value is unchanged. By selecting TCA_CLK (from system tick) as clock source, we can run the PWM more effectively and save power.   
      */
     //@{
+    /** Rumbler effect currently being played, the index of the current step (MaxSteps when idle) and number of ticks left in the current step.
+     */
     static inline RumblerEffect rumblerEffect_;
-    static inline RumblerEffect rumblerCurrent_;
+    static inline uint8_t rumblerStep_ = RumblerEffect::MaxSteps;
+    static inline uint8_t rumblerTicks_ = 0;
+
+    /** Translates the 2bit step strength to the PWM duty cycle. Strength 0 means rumbler off (pause).
+     */
+    static constexpr uint8_t RUMBLER_STRENGTH_PWM[] = { 0, 128, 192, 255 };
 
     static void enablePWM(bool value) {
         if (value) {
@@ -1232,42 +1239,36 @@ public:
     }
 
     static void setRumblerEffect(RumblerEffect effect) {
-        if (effect.cycles > 0 && effect.strength > 0) {
-            rumblerEffect_ = effect;
-            rumblerCurrent_ = rumblerEffect_;
-            rumblerCurrent_.timeOn = 0;
-            rumblerCurrent_.timeOff = 0;
-        } else {
-            rumblerEffect_ = RumblerEffect::Off();
-            rumblerCurrent_ = RumblerEffect::Off();
-            setRumblerPWM(0);
-        LOG("Rumbler off");
+        rumblerEffect_ = effect;
+        rumblerStep_ = 0;
+        rumblerStartStep();
+    }
+
+    /** Starts the current rumbler step, or turns the rumbler off if the effect has finished (step index past the end, or a zero duration step).
+     */
+    static void rumblerStartStep() {
+        if (rumblerStep_ < RumblerEffect::MaxSteps) {
+            RumblerEffect::Step s = rumblerEffect_.step(rumblerStep_);
+            if (s.duration() != 0) {
+                rumblerTicks_ = s.duration();
+                setRumblerPWM(RUMBLER_STRENGTH_PWM[s.strength()]);
+                return;
+            }
         }
+        // effect done
+        rumblerStep_ = RumblerEffect::MaxSteps;
+        rumblerTicks_ = 0;
+        setRumblerPWM(0);
+        LOG("Rumbler off");
     }
 
     static void rumblerTick() {
-        if (rumblerCurrent_.strength != 0) {
-            if (rumblerCurrent_.timeOn > 0) {
-                if (--rumblerCurrent_.timeOn > 0) 
-                    return;
-                else 
-                    setRumblerPWM(0);
-            }
-            if (rumblerCurrent_.timeOff > 0) {
-                if (--rumblerCurrent_.timeOff > 0)
-                    return;
-            }
-            if (rumblerCurrent_.cycles != 0) {
-                --rumblerEffect_.cycles;
-                rumblerCurrent_ = rumblerEffect_;
-                if (rumblerCurrent_.timeOn > 0)
-                    setRumblerPWM(rumblerCurrent_.strength);
-                return;
-            }
-            // we are done
-            rumblerEffect_ = RumblerEffect::Off();
-            rumblerCurrent_ = RumblerEffect::Off();
-        }
+        if (rumblerStep_ >= RumblerEffect::MaxSteps)
+            return;
+        if (--rumblerTicks_ > 0)
+            return;
+        ++rumblerStep_;
+        rumblerStartStep();
     }
     //@}
 

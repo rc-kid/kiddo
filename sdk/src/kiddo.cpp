@@ -525,20 +525,20 @@ namespace kiddo {
 
         void nudge() { 
             // MKIV: fix this to proper rumbler step
-            hal::rumbler::setEffect({{settings.rumbler.strength, 5}, {0, 1}});
+            hal::rumbler::setEffect({{1, 5}, {0, 1}});
         }
 
         void success() { 
             // MKIV: fix this to proper rumbler step
-            hal::rumbler::setEffect({{192, 5}, {0, 1}});
+            hal::rumbler::setEffect({{2, 5}, {0, 1}});
         }
 
         void fail() { 
             // MKIV: fix this to proper rumbler step
             hal::rumbler::setEffect({
-                {255, 5}, {0, 3},
-                {255, 5}, {0, 3},
-                {255, 5}, {0, 3},
+                {3, 5}, {0, 3},
+                {3, 5}, {0, 3},
+                {3, 5}, {0, 3},
             });
         }
 

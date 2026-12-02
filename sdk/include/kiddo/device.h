@@ -1,5 +1,6 @@
 #pragma once
 
+#include <initializer_list>
 #include <platform.h>
 #include <platform/writer.h>
 #include <platform/color_strip.h>
@@ -383,7 +384,7 @@ namespace kiddo {
         RumblerEffect() = default;
 
         RumblerEffect(std::initializer_list<Step> steps) {
-            ASSERT(steps.size() <= sizeof(steps_));
+            ASSERT(steps.size() <= MaxSteps);
             unsigned i = 0;
             for (auto const & s : steps) {
                 steps_[i++] = s;
@@ -394,9 +395,19 @@ namespace kiddo {
             return RumblerEffect{};
         }
 
+        /** Maximum number of steps in the effect. A step with zero duration terminates the effect early.
+         */
+        static constexpr unsigned MaxSteps = 16;
+
+        Step step(unsigned i) const { return steps_[i]; }
+
+        /** Effect is active if its first step has nonzero duration (a step of zero strength is a pause).
+         */
+        bool active() const { return steps_[0].duration() != 0; }
+
         friend void write(Writer & w, RumblerEffect const & e) {
             w << "RumblerEffect: ";
-            for (unsigned i = 0; i < sizeof(e.steps_); ++i) {
+            for (unsigned i = 0; i < MaxSteps; ++i) {
                 if (e.steps_[i].duration() == 0)
                     break;
                 w << e.steps_[i];
@@ -405,7 +416,7 @@ namespace kiddo {
 
     private:
 
-        Step steps_[16];
+        Step steps_[MaxSteps];
 
     } __attribute__((packed)); // class RumblerEffect
 

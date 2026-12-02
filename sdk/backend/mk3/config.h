@@ -37,7 +37,7 @@
 #define KIDDO_RGB_BRIGHTNESS 32
 #define KIDDO_RGB_NOTIFICATION_SPEED 2
 
-#define KIDDO_RUMBLER_EFFECT_POWER_ON RumblerEffect{192, 5, 1, 1}
+#define KIDDO_RUMBLER_EFFECT_POWER_ON RumblerEffect{RumblerEffect::Step{2, 5}}
 
 /** When set to 1, the AVR_INT pin is used for serial debugging. 
  */
