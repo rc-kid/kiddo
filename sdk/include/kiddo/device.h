@@ -208,7 +208,9 @@ namespace kiddo {
 
     /** Neopixel RGB Effect 
      
-        Different effect kinds are provided. Each can be customized with effect speed (i.e. how fast the color changes that are part of the effect are) and duration (i.e. how long, the effect should be rendered). Certain effects can also have their own custom settings, such as the effect color specification.
+        Different effect kinds are provided. Each can be customized with effect speed and duration (i.e. how long, the effect should be rendered). Certain effects can also have their own custom settings, such as the effect color specification.
+
+        Speed has the same meaning for all effect kinds: it is the maximum amount by which the color may change in a single frame. For Solid this is the step of each channel towards the target color (so it also controls the fade from the previous color), for Breathe the step of the brightness, for Flash the step of the decay, and for Rainbow the step of the hue. Speed is currently unitless (raw 0..255 value change per frame), smaller speeds will later be used for sub-frame changes.
      */
     class RGBEffect {
     public:
@@ -232,31 +234,31 @@ namespace kiddo {
             return RGBEffect{Kind::Solid, speed, 0, 0, 0, 0};
         }
 
-        /** Displays specified color. 
+        /** Displays specified color, fading from the current color at the effect's speed. 
          */
         static RGBEffect Solid(platform::Color color) {
             return RGBEffect{Kind::Solid, 8, 0, color.r, color.g, color.b};
         }
 
-        /** Shows a breathing effect where the specified color gradually brightens and dims at given speed for the specified duration. 
+        /** Shows a breathing effect where the specified color gradually brightens and dims, changing the brightness by at most speed every frame. 
          */
         static RGBEffect Breathe(platform::Color color) {
             return RGBEffect{Kind::Breathe, 8, 0, color.r, color.g, color.b};
         }
 
+        /** Flashes the specified color: it is turned on instantly and then decays towards black, changing the brightness by at most speed every frame.
+         */
         static RGBEffect Flash(platform::Color color) {
             return RGBEffect{Kind::Flash, 8, 0, color.r, color.g, color.b};
         }
 
-        /** Shows a rainbow effect that cycles through the color wheel starting at given hue with given speed. 
+        /** Shows a rainbow effect that cycles through the color wheel starting at given hue, advancing the hue by speed every frame. The rainbow colors are displayed at the given brightness.
          */
-        static RGBEffect Rainbow(uint8_t hue, uint8_t speed, uint8_t brigthness, uint8_t duration) {
-            return RGBEffect{Kind::Rainbow, speed, duration, hue, 0, 0};
+        static RGBEffect Rainbow(uint8_t hue, uint8_t speed, uint8_t brightness, uint8_t duration) {
+            return RGBEffect{Kind::Rainbow, speed, duration, hue, brightness, 0};
         }
 
-        /** Sets the speed of the effect. 
-         
-            Speed is set in 0..255 range and means that largest increase in the effect's color value per tick. 
+        /** Sets the speed of the effect, i.e. the maximum change of the color per frame (see the class description).
           */
         RGBEffect & withSpeed(uint8_t value) & { speed_ = value; return *this; }
         RGBEffect && withSpeed(uint8_t value) && { speed_ = value; return std::move(*this); }
@@ -268,6 +270,10 @@ namespace kiddo {
         /** Type of the effect. 
          */
         Kind kind() const { return kind_; }
+
+        /** Maximum change of the color per frame (unitless).
+         */
+        uint8_t speed() const { return speed_; }
 
         /** Duration of the effect in milliseconds. 
          */
@@ -283,6 +289,11 @@ namespace kiddo {
             return data_[0]; 
         }
 
+        uint8_t brightness() const { 
+            ASSERT(kind_ == Kind::Rainbow);
+            return data_[1]; 
+        }
+
         friend void write(Writer & w, RGBEffect const & e) {
             switch (e.kind_) {
                 case Kind::Solid:
@@ -295,7 +306,7 @@ namespace kiddo {
                     w << "flash: ";
                     break;
                 case Kind::Rainbow:
-                    w << "rainbow: hue: " << e.data_[0];
+                    w << "rainbow: hue: " << e.data_[0] << ", brightness: " << e.data_[1];
                     break;
             }
             if (e.kind_ != Kind::Rainbow)
@@ -314,7 +325,7 @@ namespace kiddo {
 
         uint8_t speed_ = 0;
 
-        // either rainbow settings, or rgb color
+        // either rgb color, or rainbow settings (hue, brightness)
         uint8_t data_[3] = {0, 0, 0};
 
     } __attribute__((packed)); // class RGBEffect

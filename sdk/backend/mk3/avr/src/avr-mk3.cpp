@@ -177,13 +177,13 @@ public:
             case POWER_MODE_DC:
                 criticalBattery_ = false;
                 if (! (powerMode_ & POWER_MODE_ON)) 
-                    rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Green().withBrightness(KIDDO_RGB_BRIGHTNESS), KIDDO_RGB_NOTIFICATION_SPEED));
+                    rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Green().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(KIDDO_RGB_NOTIFICATION_SPEED));
                 break;
             // update the state to indicate charging, flash the RGBs if not powered on
             case POWER_MODE_CHARGING:
                 ts_.state.setCharging(true);
                 if (! (powerMode_ & POWER_MODE_ON)) 
-                    rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Orange().withBrightness(KIDDO_RGB_BRIGHTNESS), KIDDO_RGB_NOTIFICATION_SPEED));
+                    rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Orange().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(KIDDO_RGB_NOTIFICATION_SPEED));
                 break;
             default:
                 // no action
@@ -207,9 +207,9 @@ public:
 
                 // if we are turning off, set notification according to other power modes
                 if (powerMode_ & POWER_MODE_CHARGING)
-                    rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Orange().withBrightness(KIDDO_RGB_BRIGHTNESS), KIDDO_RGB_NOTIFICATION_SPEED));
+                    rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Orange().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(KIDDO_RGB_NOTIFICATION_SPEED));
                 else if (powerMode_ & POWER_MODE_DC)
-                    rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Green().withBrightness(KIDDO_RGB_BRIGHTNESS), KIDDO_RGB_NOTIFICATION_SPEED));
+                    rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Green().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(KIDDO_RGB_NOTIFICATION_SPEED));
                 // reset the poweroff timeout
                 powerOffTimeout_ = 0;
                 // and reset the power off interrupt (it may not have been cleared by status read)
@@ -225,7 +225,7 @@ public:
             case POWER_MODE_CHARGING:
                 ts_.state.setCharging(false);
                 if (! (powerMode_ & POWER_MODE_ON)) 
-                    rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Green().withBrightness(KIDDO_RGB_BRIGHTNESS), KIDDO_RGB_NOTIFICATION_SPEED));
+                    rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Green().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(KIDDO_RGB_NOTIFICATION_SPEED));
                 break;
             // no action otherwise
             default:
@@ -353,7 +353,7 @@ public:
             // reset the QSPI_SS back to float
             gpio::outputFloat(AVR_PIN_QSPI_SS);
             // since we are in the bootloader mode now, indicate by breathing all keys in green
-            rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Blue().withBrightness(KIDDO_RGB_BRIGHTNESS), 7));
+            rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Blue().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(1));
         );
     }
 
@@ -362,7 +362,7 @@ public:
         ts_.state.setDebugMode(true);
         if (isPowerModeOn()) {
             setBacklightPWM(KIDDO_DEFAULT_BRIGHTNESS);
-            rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Purple().withBrightness(KIDDO_RGB_BRIGHTNESS), KIDDO_RGB_NOTIFICATION_SPEED));
+            rgbSetEffectForAll(RGBEffect::Breathe(platform::Color::Purple().withBrightness(KIDDO_RGB_BRIGHTNESS)).withSpeed(KIDDO_RGB_NOTIFICATION_SPEED));
         }
     }
 
@@ -1035,12 +1035,20 @@ public:
     //@{
 
 
+    /** Duration of a single RGB tick in milliseconds, used to count down the effect durations.
+     */
+    static constexpr uint16_t RGB_TICK_MS = 1000 / KIDDO_RGB_TICKS_PER_SECOND;
+
     static inline bool rgbOn_ = false;
     static inline RGBEffect rgbEffect_[KIDDO_NUM_RGB_LEDS];
-    static inline uint8_t rgbEffectTimeout_[KIDDO_NUM_RGB_LEDS] = {0};
+    /** Remaining duration of the effect in milliseconds, 0 if the effect runs indefinitely.
+     */
+    static inline uint16_t rgbRemaining_[KIDDO_NUM_RGB_LEDS] = {0};
+    /** Current hue of rainbow effects (the effect itself only holds the starting hue).
+     */
+    static inline uint8_t rgbHue_[KIDDO_NUM_RGB_LEDS] = {0};
     static inline platform::ColorStrip<KIDDO_NUM_RGB_LEDS> rgbTarget_;
     static inline platform::NeopixelStrip<KIDDO_NUM_RGB_LEDS> rgb_{AVR_PIN_RGB};
-    static inline uint8_t rgbTicks_ = KIDDO_RGB_TICKS_PER_SECOND; 
 
     static void rgbOn(bool value) {
         if (rgbOn_ == value)
@@ -1056,7 +1064,6 @@ public:
             gpio::outputFloat(AVR_PIN_5V_EN);
         }
         rgbOn_ = value;
-        rgbTicks_ = KIDDO_RGB_TICKS_PER_SECOND;
     }
 
     /** Clears the RGBs - disables effects and sets the current and target color to black for immediate switch to black color.
@@ -1064,6 +1071,7 @@ public:
     static void rgbClear() {
         for (uint8_t i = 0; i < KIDDO_NUM_RGB_LEDS; ++i) {
             rgbEffect_[i] = RGBEffect::Off();
+            rgbRemaining_[i] = 0;
             rgb_[i] = platform::Color::Black();
             rgbTarget_[i] = platform::Color::Black();
         }
@@ -1072,59 +1080,82 @@ public:
             rgb_.update(true);        
     }
 
+    /** Returns true if the effect never produces any light on its own (i.e. at most fades the LED to black).
+     */
+    static bool rgbEffectIsDark(RGBEffect const & effect) {
+        if (effect.kind() == RGBEffect::Kind::Rainbow)
+            return effect.brightness() == 0;
+        return effect.color() == platform::Color::Black();
+    }
+
+    /** Speed is the maximum change of the color per frame. Speed 0 would never change the color, so it is treated as the slowest speed (1) until sub-frame speeds are supported.
+     */
+    static uint8_t rgbStep(RGBEffect const & effect) {
+        return effect.speed() == 0 ? 1 : effect.speed();
+    }
+
     static void rgbSetEffectForAll(RGBEffect effect) {
-        for (uint8_t i = 0; i < KIDDO_NUM_RGB_LEDS; ++i) {
-            rgbEffect_[i] = effect;
-        }
-        if (effect.active())
-            rgbOn(true);
+        for (uint8_t i = 0; i < KIDDO_NUM_RGB_LEDS; ++i)
+            rgbSetEffect(i, effect);
     }
 
     static void rgbSetEffect(uint8_t led, RGBEffect effect) {
         ASSERT(led < KIDDO_NUM_RGB_LEDS);
         rgbEffect_[led] = effect;
-        if (effect.active())
+        rgbRemaining_[led] = effect.duration();
+        if (!rgbEffectIsDark(effect))
             rgbOn(true);
-        // if the effect is solid color and max step, set the color immediately. This would happen anyways in the next RGB tick and doing it immediately allows adding a fade-out effect right after (otherwise the fade-out might replace the effect before RGB tick and nothing will be seen)
-        if (effect.kind == RGBEffect::Kind::Solid && effect.speed == 255) {
-            rgb_[led] = effect.nextColor(rgb_[led]);
-            rgbTarget_[led] = effect.nextColor(rgbTarget_[led]);
+        switch (effect.kind()) {
+            case RGBEffect::Kind::Solid:
+                rgbTarget_[led] = effect.color();
+                // if the speed is max, set the color immediately. This would happen anyways in the next RGB tick and doing it immediately allows adding a fade-out effect right after (otherwise the fade-out might replace the effect before RGB tick and nothing will be seen)
+                if (effect.speed() == 255)
+                    rgb_[led] = effect.color();
+                break;
+            case RGBEffect::Kind::Breathe:
+                rgbTarget_[led] = effect.color();
+                break;
+            case RGBEffect::Kind::Flash:
+                // instant on, then decay towards black
+                rgb_[led] = effect.color();
+                rgbTarget_[led] = platform::Color::Black();
+                break;
+            case RGBEffect::Kind::Rainbow:
+                rgbHue_[led] = effect.hue();
+                break;
         }
     }
 
     static void rgbTick() {
         if (!rgbOn_)
             return;
-        // if there has been second already, decrement effect durations
-        if (--rgbTicks_ == 0) {
-            rgbTicks_ = KIDDO_RGB_TICKS_PER_SECOND;
-            for (int i = 0; i < KIDDO_NUM_RGB_LEDS; ++i) {
-                // see if the effect should end
-                if (rgbEffect_[i].duration > 0) {
-                    if (--rgbEffect_[i].duration == 0) {
-                        rgbEffect_[i].turnOff();
-                    }
-                }
-            }
-        }
-        // for all LEDs, move them towards their target at speed given by their effect
         bool turnOff = true;
-        for (int i = 0; i < KIDDO_NUM_RGB_LEDS; ++i) {
-            if (rgbEffectTimeout_[i] > 0) {
-                --rgbEffectTimeout_[i];
-                turnOff = false;
+        for (uint8_t i = 0; i < KIDDO_NUM_RGB_LEDS; ++i) {
+            RGBEffect & effect = rgbEffect_[i];
+            // see if the effect should end, in which case fade to black at the effect's speed
+            if (rgbRemaining_[i] > 0) {
+                if (rgbRemaining_[i] <= RGB_TICK_MS)
+                    rgbSetEffect(i, RGBEffect::Off(effect.speed()));
+                else
+                    rgbRemaining_[i] -= RGB_TICK_MS;
+            }
+            if (effect.kind() == RGBEffect::Kind::Rainbow) {
+                // rainbow advances the hue by speed every frame
+                rgbHue_[i] += effect.speed();
+                rgb_[i] = platform::Color::HSV(rgbHue_[i] * 256, 255, effect.brightness());
+                if (effect.brightness() != 0)
+                    turnOff = false;
                 continue;
             }
-            rgbEffectTimeout_[i] = rgbEffect_[i].skipTicks();
-            bool done = ! rgb_[i].moveTowards(rgbTarget_[i], rgbEffect_[i].changeDelta());
-            // if the current transition is done, make next effect transition
-            if (done) {
-                rgbTarget_[i] = rgbEffect_[i].nextColor(rgbTarget_[i]);
-                if (rgbEffect_[i].active())
-                    turnOff = false;
-            } else {
-                turnOff = false;
+            // other effects move the current color towards target by at most speed
+            bool moving = rgb_[i].moveTowards(rgbTarget_[i], rgbStep(effect));
+            if (!moving && effect.kind() == RGBEffect::Kind::Breathe) {
+                // breathe flips the target between the color and black
+                rgbTarget_[i] = (rgbTarget_[i] == effect.color()) ? platform::Color::Black() : effect.color();
+                moving = !rgbEffectIsDark(effect);
             }
+            if (moving || rgb_[i] != platform::Color::Black())
+                turnOff = false;
         }
         // if all the LEDs are off, turn the 5V rail off to save power, otherwise update the LEDs
         if (turnOff)
