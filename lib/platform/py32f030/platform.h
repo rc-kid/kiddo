@@ -22,6 +22,7 @@ public:
 
     enum class ClockSpeed : uint32_t {
         MHz4 = 4000000,
+        MHz6 = 6000000, // HSI at 24MHz, AHB prescaler /4
         MHz8 = 8000000,
         MHz16 = 16000000,
         MHz24 = 24000000,
@@ -42,14 +43,15 @@ public:
             case ClockSpeed::MHz16:
                 LL_RCC_HSI_SetCalibFreq(LL_RCC_HSICALIBRATION_16MHz);
                 break;
+            case ClockSpeed::MHz6:
             case ClockSpeed::MHz24:
                 LL_RCC_HSI_SetCalibFreq(LL_RCC_HSICALIBRATION_24MHz);
                 break;
         }
         while(LL_RCC_HSI_IsReady() != 1);
 
-        // Set AHB prescaler
-        LL_RCC_SetAHBPrescaler(LL_RCC_SYSCLK_DIV_1);
+        // Set AHB prescaler (the HSI has fixed frequencies only, 6MHz is derived from 24MHz). The prescaler is retained in the Stop mode
+        LL_RCC_SetAHBPrescaler(speed == ClockSpeed::MHz6 ? LL_RCC_SYSCLK_DIV_4 : LL_RCC_SYSCLK_DIV_1);
 
         // Configure HSISYS as system clock source (cannot fail)
         LL_RCC_SetSysClkSource(LL_RCC_SYS_CLKSOURCE_HSISYS);

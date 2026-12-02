@@ -96,6 +96,8 @@ SECTIONS
         *(SORT(.fini_array.*))
         *(.fini_array)
         PROVIDE_HIDDEN (__fini_array_end = .);
+        /* pico-sdk >= 2.2 no longer links crtbegin.o, which used to define __dso_handle */
+        PROVIDE(__dso_handle = 0);
 
         *(.eh_frame*)
         . = ALIGN(4);

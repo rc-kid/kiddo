@@ -181,8 +181,8 @@
 #define PUYA_PIN_BTN_1           gpio::PA2
 #define PUYA_PIN_QSPI_SS         gpio::PA3
 #define PUYA_PIN_RGB             gpio::PA4  // SPI2 MOSI
-#define PUYA_PIN_IOVDD_FAULT     gpio::PA5
-#define PUYA_PIN_BTN_DPAD        gpio::PA6
+#define PUYA_PIN_BTN_DPAD        gpio::PA5
+#define PUYA_PIN_VUSB_SENSE      gpio::PA6  // digital (EXTI line 6), 150k/200k divider from VUSB; also ADC channel 6
 #define PUYA_PIN_BTN_ABXY        gpio::PA7
 #define PUYA_PIN_BTN_4           gpio::PA8
 //#define PUYA_PIN_OSC32_OUT     gpio::PA9  // reserved
@@ -193,8 +193,8 @@
 //#define PUYA_PIN_SWCLK         gpio::PA14 // reserved
 #define PUYA_PIN_SPI_CS          gpio::PA15 // SPI1 NSS
 
-#define PUYA_PIN_VCC_SENSE       gpio::PB0  // ADC channel 8
-#define PUYA_PIN_CHARGING        gpio::PB1
+#define PUYA_PIN_VBATT_SENSE     gpio::PB0  // ADC channel 8, 150k/200k divider from VBATT (battery side of the power path)
+#define PUYA_PIN_CHARGING        gpio::PB1  // TP4054 CHRG (open drain), 10k/15k divider from VUSB
 #define PUYA_PIN_BTN_CTRL        gpio::PB2
 #define PUYA_PIN_SPI_SCK         gpio::PB3  // SPI1 SCK
 #define PUYA_PIN_SPI_MISO        gpio::PB4  // SPI1 MISO
@@ -206,7 +206,7 @@
 
 /** Clock speed for the Puya MCU
  */
-#define PUYA_CLOCKSPEED cpu::ClockSpeed::MHz8
+#define PUYA_CLOCKSPEED cpu::ClockSpeed::MHz6
 
 #define PUYA_SYSTEM_TICK_HZ 200
 

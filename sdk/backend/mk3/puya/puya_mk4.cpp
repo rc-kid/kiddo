@@ -71,8 +71,8 @@ extern "C" {
     void I2C1_IRQHandler();
     void DMA1_Channel1_IRQHandler();
     void DMA1_Channel2_3_IRQHandler();
-    void EXTI0_1_IRQHandler();
-    void EXTI2_3_IRQHandler();
+    void EXTI2_3_IRQHandler(); // Home button interrupt
+    void EXTI4_15_IRQHandler(); // USB power interrupt
     void ADC_COMP_IRQHandler();
 }
 
@@ -103,10 +103,10 @@ public:
         rtc::enableSecondInterrupt(true);
 
         if (wdtReset) {
-            // we have crashed or hung, so do not power the RP2350 on (the device might have been off). Stay in the default Off state with the wakeup sources configured, or go to OffDC if charging (active low). Note that DC power without charging is not detected here as the ADC does not run in the Off state
+            // we have crashed or hung, so do not power the RP2350 on (the device might have been off). Stay in the default Off state with the wakeup sources configured, or go to OffDC if USB power is present (VUSB_SENSE is a digital input)
             gpio::outputLow(PUYA_PIN_IOVDD_EN);
             enableSystemTick(false);
-            if (! gpio::read(PUYA_PIN_CHARGING))
+            if (gpio::read(PUYA_PIN_VUSB_SENSE))
                 setState(mkIV::DeviceState::State::OffDC);
         } else {
             setState(mkIV::DeviceState::State::On);
@@ -129,18 +129,25 @@ private:
     /** Initializes the GPIO pins to their default values.
      */
     static void initializeGPIO() {
-        // initialkize the charging interrupt pin (this is active at all times)
-        static_assert(PUYA_PIN_CHARGING == gpio::PB1, "Charging signal must be on PB1 (EXTI line 1)");
-        // TODO verify pull against the charger's status output
-        gpio::setAsInputPullup(PUYA_PIN_CHARGING);
-        LL_EXTI_SetEXTISource(LL_EXTI_CONFIG_PORTB, LL_EXTI_CONFIG_LINE1);
-        // TODO I need to figure which one (this only fires when charging starts)
-        LL_EXTI_EnableRisingTrig(LL_EXTI_LINE_1);
-        LL_EXTI_EnableFallingTrig(LL_EXTI_LINE_1);
-        LL_EXTI_ClearFlag(LL_EXTI_LINE_1);
-        LL_EXTI_EnableIT(LL_EXTI_LINE_1);
-        NVIC_SetPriority(EXTI0_1_IRQn, 1);
-        NVIC_EnableIRQ(EXTI0_1_IRQn);
+        // mkIV: CHARGING is the TP4054 open drain CHRG output pulled up by a 10k/15k divider from VUSB (not from 3V3), so it must not have the internal pull-up (it would fight the 15k pull-down). The pin reads:
+        //
+        // - low when charging (strong ~10mA pull-down)
+        // - high (~2.9V) when charge has terminated (weak ~20uA pull-down)
+        // - low when there is no USB power (the divider is not powered)
+        //
+        // This means CHARGING low is only meaningful when VUSB is present. Also when plugging USB in with a discharged battery the pin goes 0 -> 0, i.e. it can't be used to wake up from the Off state. VUSB_SENSE is used for that instead.
+        gpio::setAsInput(PUYA_PIN_CHARGING);
+        // VUSB_SENSE (150k/200k divider from VUSB) is a digital input. With VIH = 0.7 VCC and VIL = 0.3 VCC it reads high for VUSB above ~4.0V (2.86V at 5V USB) and low below ~1.7V (the 10k R17 pull-down keeps VUSB at ~1V worst case from the Schottky reverse leakage when USB is not connected). The 100nF at the pin and the 200mV hysteresis take care of the plug in/out transitions. The rising edge interrupt wakes us up from the Off state when USB is connected, in all other states the pin is read in every system tick. (PA6 is also ADC channel 6, should the VUSB voltage itself be of interest)
+        static_assert(PUYA_PIN_VUSB_SENSE == gpio::PA6, "VUSB sense must be on PA6 (EXTI line 6)");
+        gpio::setAsInput(PUYA_PIN_VUSB_SENSE);
+        LL_EXTI_SetEXTISource(LL_EXTI_CONFIG_PORTA, LL_EXTI_CONFIG_LINE6);
+        LL_EXTI_EnableRisingTrig(LL_EXTI_LINE_6);
+        LL_EXTI_ClearFlag(LL_EXTI_LINE_6);
+        LL_EXTI_EnableIT(LL_EXTI_LINE_6);
+        NVIC_SetPriority(EXTI4_15_IRQn, 1);
+        NVIC_EnableIRQ(EXTI4_15_IRQn);
+        // QSPI_SS (RP2350 BOOTSEL) set as floating (do not interfere with the pull-up in HW for normal boot operation)
+        gpio::setAsInput(PUYA_PIN_QSPI_SS);
         LOG("  gpio");
     }
 
@@ -262,16 +269,14 @@ private:
 
     static void dcPowerConnected(bool value = true) {
         if (value) {
-            // if enabling DC power, we should not be in the Off or OffDC state - here the charging enabled pin interrupt should trigger the transition to OffDC first, which also proactively enables the DC power flag even without the ADC readout
+            // if enabling DC power, we should not be in the Off or OffDC state - here the VUSB_SENSE pin interrupt should trigger the transition to OffDC first, which also enables the DC power flag
             ASSERT(ts_.state() != mkIV::DeviceState::State::Off);
             ASSERT(ts_.state() != mkIV::DeviceState::State::OffDC);
             ts_.setDcPower(true);
         } else {
-            // do nothing if we are currently charging (means ADC glitch)
-            if (ts_.charging())
-                return;
-            // change the state
+            // change the state, without USB power we can't be charging (the CHARGING pin reads low without VUSB)
             ts_.setDcPower(false);
+            ts_.setCharging(false);
             // if we are in the OffDC state, go to off state instead, in all other states the DC power flag is enough
             if (ts_.state() == mkIV::DeviceState::State::OffDC)
                 setState(mkIV::DeviceState::State::Off);
@@ -300,8 +305,8 @@ private:
     static void enableSystemTick(bool value = true) {
         static_assert(PUYA_PIN_BTN_1 == gpio::PA2, "Home button must be on PA2 (EXTI line 2)");
         if (value) {
-            ASSERT(PUYA_CLOCKSPEED == cpu::ClockSpeed::MHz8);
-            timer3::enable(1000000 / PUYA_SYSTEM_TICK_HZ, 8); // 8 MHz / 8 / 5000 == 200 Hz
+            static_assert(static_cast<uint32_t>(PUYA_CLOCKSPEED) % 1000000 == 0, "System tick timer needs whole MHz clock speed");
+            timer3::enable(1000000 / PUYA_SYSTEM_TICK_HZ, static_cast<uint32_t>(PUYA_CLOCKSPEED) / 1000000); // e.g. 6 MHz / 6 / 5000 == 200 Hz
             LL_TIM_EnableIT_UPDATE(TIM3);
             NVIC_SetPriority(TIM3_IRQn, 1);
             NVIC_EnableIRQ(TIM3_IRQn);
@@ -347,16 +352,22 @@ private:
     static void systemTick() { 
         if (! systemTick_)
             return;
-        // charging is active low, so the value is effectively negated
-        if (ts_.charging() == gpio::read(PUYA_PIN_CHARGING)) {
-            ts_.setCharging(! ts_.charging());
-            // set power DC to on as well - it has to be if we are charging even if we did not hear from the ADC yet
-            if (ts_.charging())
-                ts_.setDcPower(true);
-            LOG("Charging: " << ts_.charging());
+        systemTick_ = false;
+        // USB power and charging status. CHARGING is active low, but it also reads low when there is no USB power, so it is only valid with USB present
+        bool usb = gpio::read(PUYA_PIN_VUSB_SENSE);
+        if (usb != ts_.dcPower()) {
+            LOG("USB: " << usb);
+            dcPowerConnected(usb);
+            // USB removed in the OffDC state takes us to the Off state, where the rest of the system tick should not happen
+            if (ts_.state() == mkIV::DeviceState::State::Off)
+                return;
+        }
+        bool charging = usb && ! gpio::read(PUYA_PIN_CHARGING);
+        if (charging != ts_.charging()) {
+            ts_.setCharging(charging);
+            LOG("Charging: " << charging);
             // TODO some rgb effects? 
         }
-        systemTick_ = false;
         switch (systemTickId_++) {
             case 0:
                 if (adcPrimed())
@@ -395,6 +406,13 @@ private:
         cpu::DisableInterruptsGuard g_;
         if (ts_.state() != mkIV::DeviceState::State::Off)
             return;
+        // if USB was connected after the last system tick, but before we entered the Off state, the EXTI edge was ignored, so check the level before going to sleep
+        // the log below (sleep) will make this more flaky for debugs but that is ok
+        if (gpio::read(PUYA_PIN_VUSB_SENSE)) {
+            g_.release();
+            setState(mkIV::DeviceState::State::OffDC);
+            return;
+        }
         LOG("sleep");
         serial::flush();
         cpu::sleep();
@@ -475,7 +493,8 @@ private:
         cfg.Mode = LL_GPIO_MODE_ALTERNATE;
         cfg.Speed = LL_GPIO_SPEED_FREQ_HIGH;
         cfg.OutputType = LL_GPIO_OUTPUT_OPENDRAIN;
-        cfg.Pull = LL_GPIO_PULL_UP;
+        // no internal pull-ups, the bus has external 2k2 pull-ups to IOVDD (R45, R46). Internal pull-ups to 3V3 would back-power IOVDD when it is off
+        cfg.Pull = LL_GPIO_PULL_NO;
         cfg.Alternate = LL_GPIO_AF6_I2C;
         LL_GPIO_Init(GPIOB, & cfg);
         // set the DMA channel 1 peripheral address to I2C1 data register
@@ -492,6 +511,9 @@ private:
     static void disableI2C() {
         LL_I2C_Disable(I2C1);
         LL_APB1_GRP1_DisableClock(LL_APB1_GRP1_PERIPH_I2C1);
+        // IOVDD is going off, set the pins to input without pull so that the PY32 neither drives nor pulls up the unpowered bus (which would back-power IOVDD). The pins are held at ~0V by the pull-ups to the unpowered IOVDD, so they do not float
+        gpio::setAsInput(PUYA_PIN_I2C_SCL);
+        gpio::setAsInput(PUYA_PIN_I2C_SDA);
         // SYSCFG and DMA1 clocks stay enabled as the RGB LEDs use DMA channel 2 in the off states as well
     }
 
@@ -698,12 +720,12 @@ private:
             case Btn::Right:
                 current = ! gpio::read(PUYA_PIN_BTN_1);
                 break;
-            case Btn::VolumeDown:
+            case Btn::VolumeUp:
             case Btn::B:
             case Btn::Up:
                 current = ! gpio::read(PUYA_PIN_BTN_2);
                 break;
-            case Btn::VolumeUp:
+            case Btn::VolumeDown:
             case Btn::Start:
             case Btn::Left:
                 current = ! gpio::read(PUYA_PIN_BTN_3);
@@ -821,26 +843,26 @@ private:
 
     /** \name ADC (voltage and temperature)
 
-        The ADC is used to measure battery voltage and temperature, alternating every second between the two. This should be a compromise between the latency of the measurements and power consumption. On the Puya chips the ADC has to be started for every conversion. 
+        The ADC is used to measure the battery voltage and temperature once every second. This should be a compromise between the latency of the measurements and power consumption. On the Puya chips the ADC has to be started for every conversion. 
 
         Because the ADC does a few busy waits in its setup for stabilization, etc. The ADC measurement is split into stages which are triggered in the system ticks. Every second the ADC is primed. Then the system ticks will pick up the prime information at tick 0, and will configure & calibrate in tick 0, enable in tick 1 and start the conversion in tick 2, using the tick spacing as ADC stabilization delays. The adcMeasure function then simply checks if we have ADC result ready and if so, processes it accordingly. 
 
         The temperature is measured from the device and stored in the transferrable state as a 16bit integer with values corresponding to temperature in 0.1 degress centigrade, i.e. value of 265 means 26.5 C. 
 
-        The voltage is sampled via a 1:1 voltage divder, giving the maximum range 2x VCC, i.e. 6.6V. The voltage itself is encoded in 0.01 V, i.e. value of 330 means 3.3V. 
-        
+        The battery voltage is sampled via 150k (top) / 200k (bottom) divider with 100nF at the pin, giving the maximum range of 1.75x VREF, i.e. 5.775V. The voltage is encoded in 0.01 V, i.e. value of 330 means 3.3V. VBATT_SENSE (PB0, ADC channel 8) measures the battery directly (before the power path MOSFET), so the value is valid even when on USB. When charging, the reading is raised by the charge current through the battery's internal resistance and wiring (~0.1V), so the battery level should be judged from the reading while not charging, or with this offset in mind. The value is stored in the vcc field of the state.
      */
     //@{
 
-    static_assert(PUYA_PIN_VCC_SENSE == gpio::PB0, "VCC sense must be PB0 for the ADC to work");
+    static_assert(PUYA_PIN_VBATT_SENSE == gpio::PB0, "VBATT sense must be PB0 for the ADC to work");
 
     // we are using small values because the adc channel values are large integers on puya so those values are free
 
-    /** Puya's supply voltage, which is also the ADC reference voltage, in mV.
+    /** Puya's supply voltage, which is also the ADC reference voltage, in V * 100 (so that we fit in 32bit).
      */
-    static constexpr int32_t ADC_VREF_MV = 3300;
+    static constexpr int32_t ADC_VREF_Vx100 = 330;
 
-    static constexpr uint32_t ADC_MEASURE_VCC = 0;
+    // the ADC sequencer converts the channels in ascending channel number order, i.e. VBATT (8), temperature (11)
+    static constexpr uint32_t ADC_MEASURE_VBATT = 0;
     static constexpr uint32_t ADC_MEASURE_TEMP = 1;
     static constexpr uint32_t ADC_DONE = 2;
     static constexpr uint32_t ADC_OFF = 3;
@@ -850,10 +872,10 @@ private:
     static inline volatile uint32_t adcResultIndex_ = ADC_OFF;
 
     static void initializeADC() {
-        // VCC sense is an ADC input
-        gpio::setAsAnalog(PUYA_PIN_VCC_SENSE);
+        // VBATT sense is an ADC input
+        gpio::setAsAnalog(PUYA_PIN_VBATT_SENSE);
         adc::initialize();
-        LL_ADC_REG_SetSequencerChannels(ADC1, adc::pinToChannel(PUYA_PIN_VCC_SENSE) | LL_ADC_CHANNEL_TEMPSENSOR);
+        LL_ADC_REG_SetSequencerChannels(ADC1, adc::pinToChannel(PUYA_PIN_VBATT_SENSE) | LL_ADC_CHANNEL_TEMPSENSOR);
         adc::enableInterrupt();
         LOG("  adc");
     }
@@ -876,32 +898,28 @@ private:
 
     static void adcStartConversion() {
         ASSERT(adcResultIndex_ == ADC_PRIME);
-        adcResultIndex_ = ADC_MEASURE_VCC;
+        adcResultIndex_ = ADC_MEASURE_VBATT;
         adc::startConversion();
     }
 
     static void adcMeasure() {
         if (adcResultIndex_ != ADC_DONE)
             return;
-        // process the vcc
+        // process the battery voltage
         {
-            // 1:1 divider, so full scale (4095) is 2x VREF, in 0.01V, rounded
-            uint16_t vcc = static_cast<uint16_t>((adcResult_[0] * (ADC_VREF_MV * 2 / 10) + 2047) / 4095);
+            // 150k/200k divider, i.e. full scale (4095) is 1.75x VREF, in 0.01V, rounded
+            uint16_t vbatt = static_cast<uint16_t>((adcResult_[ADC_MEASURE_VBATT] * ADC_VREF_Vx100 * (150 + 200) + 4095 * 200 / 2) / (4095 * 200));
             // TODO smoothing of the values is important
             // store in ts_
-            ts_.setVcc(vcc);
-            // depending on the value, we might need state changes, i.e. if the value is above the DC threshold and we are in Off, change to OffDC. If on the other hand we are in the OffDC and the value drops below the threshold, we should go to Off.
-            if (vcc >= KIDDO_VUSB_THRESHOLD && ! ts_.dcPower())
-                dcPowerConnected(true);
-            else if (vcc < KIDDO_VUSB_THRESHOLD && ts_.dcPower())
-                dcPowerConnected(false);
-            if (vcc < KIDDO_POWER_ON_THRESHOLD && ts_.state() == mkIV::DeviceState::State::On)
+            ts_.setVcc(vbatt);
+            // the battery is only critical when we are running from it. On USB, the device runs from VUSB and the charger takes care of the battery
+            if (vbatt < KIDDO_POWER_ON_THRESHOLD && ! ts_.dcPower() && ts_.state() == mkIV::DeviceState::State::On)
                 criticalBattery();
         }
         // process the temperature
         {
             // the factory calibration values were taken with 3.3V reference, scale the reading to it first
-            int32_t raw = static_cast<int32_t>(adcResult_[1]) * ADC_VREF_MV / static_cast<int32_t>(TEMPSENSOR_CAL_VREFANALOG);
+            int32_t raw = static_cast<int32_t>(adcResult_[ADC_MEASURE_TEMP]) * ADC_VREF_Vx100 * 10 / static_cast<int32_t>(TEMPSENSOR_CAL_VREFANALOG);
             int32_t cal1 = *TEMPSENSOR_CAL1_ADDR;
             int32_t cal2 = *TEMPSENSOR_CAL2_ADDR;
             // linear interpolation between the two calibration points, in 0.1 C
@@ -916,6 +934,8 @@ private:
     /** \name Accelerometer
      
         The accelerometer is connected to SPI1. 
+
+        TODO: SC7A20H - set I2C_PU = 1 (DIG_CTRL register 0x57) when initializing to disable its internal pull-ups.
      */
     //@{
     //@}
@@ -947,8 +967,8 @@ private:
         cfg.Pull = LL_GPIO_PULL_DOWN;
         cfg.Alternate = LL_GPIO_AF2_SPI2;
         LL_GPIO_Init(GPIOA, & cfg);
-        // 8MHz / 2 = 4MHz, i.e. 250ns per SPI bit, 1us per encoded neopixel bit
-        ASSERT(PUYA_CLOCKSPEED == cpu::ClockSpeed::MHz8);
+        // 6MHz / 2 = 3MHz, i.e. 333ns per SPI bit, 1.33us per encoded neopixel bit, see encodeRGBRaw()
+        static_assert(PUYA_CLOCKSPEED == cpu::ClockSpeed::MHz6, "Neopixel timing requires 6MHz clock");
         LL_SPI_InitTypeDef spi{};
         spi.TransferDirection = LL_SPI_FULL_DUPLEX; // no MISO pin assigned, so effectively transmit only
         spi.Mode = LL_SPI_MODE_MASTER;
@@ -1003,17 +1023,19 @@ private:
     }
 
 
-    /** Takes the current rgb values (stored in rgb_) and encodes them into the rgbRaw_, 4 bits per 1 source bit using the following formula:
+    /** Takes the current rgb values (stored in rgb_) and encodes them into the rgbRaw_, 4 SPI bits (333ns each at 3MHz) per 1 source bit using the following formula:
      
-        0 = 1000
-        1 = 1110
+        0 = 1000 (T0H 333ns, T0L 1000ns)
+        1 = 1100 (T1H 667ns, T1L 667ns)
+
+        This gives 1.33us per bit and meets the WS2812B-2020-V6 datasheet (T0H 220-380ns, T1H 580ns-1us, T0L and T1L 580ns-1us, at least 1.25us per bit). T0L sits exactly at the 1us max at nominal HSI frequency - verify with a scope.
      */
     static void encodeRGBRaw() {
         auto encodeByte = [](uint8_t byte) {
             uint32_t result = 0;
             for (int i = 0; i < 8; ++i) {
                 result <<= 4;
-                result |= ((byte & (1 << (7 - i))) ? 0b1110 : 0b1000);
+                result |= ((byte & (1 << (7 - i))) ? 0b1100 : 0b1000);
             }
             // the DMA sends byte by byte from the little endian uint32_t, so swap to get the MSB nibbles out first
             return __REV(result);
@@ -1028,19 +1050,18 @@ private:
 
     /** \name PWM (Rumbler)
      
-        Rumbler is connected to PA11, which is Timer 1 channel 4. The timer is configured to run at 20kHz, which is a good compromise between audible noise and power consumption. The duty cycle can be set from 0 to 10, where 0 means full off and 10 means full on. 
+        Rumbler is connected to PA11, which is Timer 1 channel 4. The timer is configured to run at 20kHz, which is a good compromise between audible noise and power consumption. The duty cycle can be set from 0 to 10, where 0 means full off and 10 means maximum. 
+
+        mkIV: The motor is rated for 3.0V, but runs from VCC (up to 4.2V from battery, ~4.7V on USB), so the maximum PWM is capped at 90%. The rumbler is never fully on.
      */
     //@{
 
-    static constexpr uint8_t RUMBLER_DUTY_PWM [] = {0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 99};
+    static constexpr uint8_t RUMBLER_DUTY_PWM [] = {0, 9, 18, 27, 36, 45, 54, 63, 72, 81, 90};
 
     static void initializeRumbler() {
         // enable the timer1 to run at 20 kHz
-        if (PUYA_CLOCKSPEED == cpu::ClockSpeed::MHz8) {
-            timer1::enable(100, 4); // 8 MHz / 4 / 100 == 20 kHz
-        } else {
-            UNIMPLEMENTED;
-        }
+        static_assert(static_cast<uint32_t>(PUYA_CLOCKSPEED) % (100 * PUYA_RUMBLER_PWM_FREQUENCY) == 0, "Rumbler PWM frequency must divide the clock speed");
+        timer1::enable(100, static_cast<uint32_t>(PUYA_CLOCKSPEED) / (100 * PUYA_RUMBLER_PWM_FREQUENCY)); // e.g. 6 MHz / 3 / 100 == 20 kHz
     }
 
     /** Sets the rumbler PWM by converting the duty cycle from 0 to 10 to the actual PWM comparison values.
@@ -1051,9 +1072,6 @@ private:
         if (duty == 0) {
             timer1::disableChannel(4);
             gpio::outputLow(PUYA_PIN_PWM_RUMBLER);
-        } else if (duty >= 10) {
-            timer1::disableChannel(4);
-            gpio::outputHigh(PUYA_PIN_PWM_RUMBLER);
         } else {
             gpio::configureAsAlternate(PUYA_PIN_PWM_RUMBLER, gpio::AlternateFunction::TIM1_CH4);
             timer1::enableChannelPWM(4, RUMBLER_DUTY_PWM[duty]);
@@ -1066,8 +1084,8 @@ private:
     friend void I2C1_IRQHandler();
     friend void DMA1_Channel1_IRQHandler();
     friend void DMA1_Channel2_3_IRQHandler();
-    friend void EXTI0_1_IRQHandler();
     friend void EXTI2_3_IRQHandler();
+    friend void EXTI4_15_IRQHandler();
     friend void ADC_COMP_IRQHandler();
 
 }; // class KidDo
@@ -1112,15 +1130,6 @@ extern "C" {
         }
     }
 
-    /** Charging interrupt. The only thing we have to do is switch the state to OffDC. The system ticks will start ADC sampler for the voltage, and continue monitoring the charging status and the dc voltage to determine the rest of the transitions and state changes. 
-     */
-    void EXTI0_1_IRQHandler() {
-        if (LL_EXTI_IsActiveFlag(LL_EXTI_LINE_1)) {
-            LL_EXTI_ClearFlag(LL_EXTI_LINE_1);
-            if (KidDo::ts_.state() == mkIV::DeviceState::State::Off)
-                KidDo::setState(mkIV::DeviceState::State::OffDC);
-        }
-    }
 
     /** Home button interrupt - fired when from high to low (button press), we set state to Wake. 
      */
@@ -1131,12 +1140,22 @@ extern "C" {
         }
     }
 
+    /** USB power interrupt (VUSB_SENSE rising edge). Only does something in the Off state, where we switch the state to OffDC. The system ticks then monitor the USB power and charging status to determine the rest of the transitions and state changes. 
+     */
+    void EXTI4_15_IRQHandler() {
+        if (LL_EXTI_IsActiveFlag(LL_EXTI_LINE_6)) {
+            LL_EXTI_ClearFlag(LL_EXTI_LINE_6);
+            if (KidDo::ts_.state() == mkIV::DeviceState::State::Off)
+                KidDo::setState(mkIV::DeviceState::State::OffDC);
+        }
+    }
+
     /** ADC result ready
      */
     void ADC_COMP_IRQHandler() {
         if (LL_ADC_IsActiveFlag_EOC(ADC1)) {
             LL_ADC_ClearFlag_EOC(ADC1);
-            ASSERT(KidDo::adcResultIndex_ < 2);
+            ASSERT(KidDo::adcResultIndex_ < KidDo::ADC_DONE);
             KidDo::adcResult_[KidDo::adcResultIndex_] = LL_ADC_REG_ReadConversionData12(ADC1);
             ++KidDo::adcResultIndex_;
         }

@@ -50,7 +50,8 @@ extern void debug_printf(char const * fmt, ...);
 #define LWIP_TCP                    1
 #define LWIP_UDP                    1
 #define LWIP_DNS                    1
-#define LWIP_TCP_KEEPALIVE          1
+// Disabled: lwIP 2.2.1 altcp_proxyconnect.c lacks the keepalive entries in its function table, which with LWIP_DEBUG fails to compile on GCC >= 14 (incompatible pointer types). Nothing uses keepalive.
+#define LWIP_TCP_KEEPALIVE          0
 #define LWIP_NETIF_TX_SINGLE_PBUF   1
 #define DHCP_DOES_ARP_CHECK         0
 #define LWIP_DHCP_DOES_ACD_CHECK    0
@@ -64,8 +65,6 @@ extern void debug_printf(char const * fmt, ...);
 #define LWIP_STATS                  1
 #define LWIP_STATS_DISPLAY          1
 #endif
-
-#define LWIP_DEBUG                  1
 
 #define ETHARP_DEBUG                LWIP_DBG_OFF
 #define NETIF_DEBUG                 LWIP_DBG_OFF
