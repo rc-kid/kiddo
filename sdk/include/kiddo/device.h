@@ -358,6 +358,59 @@ namespace kiddo {
 
     } __attribute__((packed));
 
+
+    /** Rumbler effect. 
+     */
+    class RumblerEffect {
+    public:
+        class Step {
+        public:
+            uint8_t strength() const { return raw_ & 0x03; }
+            uint8_t duration() const { return (raw_ >> 2) & 0x3f; }
+            
+            Step() = default;
+
+            Step(uint8_t strength, uint8_t duration): raw_{static_cast<uint8_t>((strength & 0x03) | ((duration & 0x3f) << 2))} {}
+
+            friend void write(Writer & w, RumblerEffect::Step const & s) {
+                w << "[" << s.strength() << ", " << s.duration() << "]";
+            }
+
+        private:
+            uint8_t raw_ = 0;
+        } __attribute__((packed)); 
+
+        RumblerEffect() = default;
+
+        RumblerEffect(std::initializer_list<Step> steps) {
+            ASSERT(steps.size() <= sizeof(steps_));
+            unsigned i = 0;
+            for (auto const & s : steps) {
+                steps_[i++] = s;
+            }
+        }
+
+        static RumblerEffect Off() {
+            return RumblerEffect{};
+        }
+
+        friend void write(Writer & w, RumblerEffect const & e) {
+            w << "RumblerEffect: ";
+            for (unsigned i = 0; i < sizeof(e.steps_); ++i) {
+                if (e.steps_[i].duration() == 0)
+                    break;
+                w << e.steps_[i];
+            }
+        }
+
+    private:
+
+        Step steps_[16];
+
+    } __attribute__((packed)); // class RumblerEffect
+
+/*
+
     class RumblerEffect {
     public:
 
@@ -381,6 +434,6 @@ namespace kiddo {
 
     } __attribute__((packed)); // kiddo::RumblerEffect
 
-
+*/
 
 } // namespace kiddo

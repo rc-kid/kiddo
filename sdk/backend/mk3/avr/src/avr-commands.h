@@ -15,7 +15,7 @@ namespace kiddo {
         TinyDateTime time;
         uint32_t uptime = 0;
         int16_t temp = 0;
-        uint32_t const version = KIDDO_AVR_FIRMWARE_VERSION;
+        uint32_t const version = KIDDO_MCU_FIRMWARE_VERSION;
         bool debugUart = true;
         uint8_t storage[1024];
     } __attribute__((packed));

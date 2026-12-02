@@ -1,4 +1,6 @@
-# kidDo mk3
+# kidDo mkIV
+
+> NOTE The repo is currently undergoing change from mkIII (ATTiny based IO MCU) to mkIV which uses the much cheaper and more capable PY32F030 (Cortex M0). As there is no physical mkIV hardware yet, I am building AVR version of the mkIV IO firmware so that I can check the software on the old hardware as well.
 
 kidDo is an open‑source handheld console designed for young creators. It’s built to be the first piece of technology that feels truly personal to a child — not just a screen to consume, but a tool to imagine, build, and share. kidDo also supports kids in everyday tools like a clock, alarm, piggy bank, contacts, or music player. This balance of fun and function turns kidDo into a trusted companion, introducing kids to digital literacy, technology, and STEM skills in a way that grows with them. For more information, have a look at the [grand vision](VISION.md) 
 

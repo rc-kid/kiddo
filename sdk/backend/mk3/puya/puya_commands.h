@@ -141,7 +141,7 @@ namespace kiddo {
      */
     class TransferrableState : public ExtendedState {
     public:
-        uint32_t const version = KIDDO_AVR_FIRMWARE_VERSION;
+        uint32_t const version = KIDDO_MCU_FIRMWARE_VERSION;
         bool debugUart = true;
         uint16_t bufferUsed = 0;
         uint8_t buffer[256];
@@ -183,6 +183,10 @@ namespace kiddo {
          */
         static RGBEffect Breathe(platform::Color color) {
             return RGBEffect{Kind::Breathe, 8, 0, color.r, color.g, color.b};
+        }
+
+        static RGBEffect Flash(platform::Color color) {
+            return RGBEffect{Kind::Flash, 8, 0, color.r, color.g, color.b};
         }
 
         /** Shows a rainbow effect that cycles through the color wheel starting at given hue with given speed. 
@@ -242,7 +246,23 @@ namespace kiddo {
     public:
         class Step {
         public:
+            uint8_t strength() const { return raw_ & 0x03; }
+            uint8_t duration() const { return (raw_ >> 2) & 0x3f; }
+            
+            Step(uint8_t strength, uint8_t duration): raw_{(strength & 0x03) | ((duration & 0x3f) << 2)} {}
+        private:
+            uint8_t raw_ = 0;
         } __attribute__((packed)); 
+
+        RumblerEffect() = default;
+
+        static RumblerEffect Off() {
+            return RumblerEffect{};
+        }
+
+    private:
+
+        uint8_t steps_[16] = {0};
 
     } __attribute__((packed)); // class RumblerEffect
 

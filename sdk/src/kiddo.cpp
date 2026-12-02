@@ -524,30 +524,22 @@ namespace kiddo {
         void setStrength(uint8_t value) { settings.rumbler.strength = (value << 4) | value; }
 
         void nudge() { 
-            hal::rumbler::setEffect(RumblerEffect{
-                /* strength */ settings.rumbler.strength, 
-                /* timeOn */   5,
-                /* timeOff */  0,
-                /* cycles */   1
-            }); 
+            // MKIV: fix this to proper rumbler step
+            hal::rumbler::setEffect({{settings.rumbler.strength, 5}, {0, 1}});
         }
 
         void success() { 
-            hal::rumbler::setEffect(RumblerEffect{
-                /* strength */ 192, 
-                /* timeOn */   5,
-                /* timeOff */  0,
-                /* cycles */   1
-            }); 
+            // MKIV: fix this to proper rumbler step
+            hal::rumbler::setEffect({{192, 5}, {0, 1}});
         }
 
         void fail() { 
-            hal::rumbler::setEffect(RumblerEffect{
-                /* strength */ 255, 
-                /* timeOn */   5,
-                /* timeOff */  5,
-                /* cycles */   3
-            }); 
+            // MKIV: fix this to proper rumbler step
+            hal::rumbler::setEffect({
+                {255, 5}, {0, 3},
+                {255, 5}, {0, 3},
+                {255, 5}, {0, 3},
+            });
         }
 
     } // namespace kiddo::rumbler

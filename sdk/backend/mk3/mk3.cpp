@@ -72,7 +72,7 @@ namespace kiddo::internal {
             int n = i2c_read_blocking(i2c0, KIDDO_AVR_I2C_ADDRESS, (uint8_t *) & ts, TS_SIZE, false);
             if (n != TS_SIZE)
                 FATAL_ERROR("AVR READ", n);
-            if (ts.version != KIDDO_AVR_FIRMWARE_VERSION)
+            if (ts.version != KIDDO_MCU_FIRMWARE_VERSION)
                 FATAL_ERROR("AVR VERSION", ts.version);
             // the data received is correct, initialize own structures
             state = ts.state;
@@ -554,7 +554,7 @@ namespace kiddo::hal {
                 int n = i2c_read_blocking(i2c0, KIDDO_AVR_I2C_ADDRESS, (uint8_t *) & ts, TS_SIZE, false);
                 if (n != TS_SIZE)
                     FATAL_ERROR("AVR READ", n);
-                if (ts.version != KIDDO_AVR_FIRMWARE_VERSION)
+                if (ts.version != KIDDO_MCU_FIRMWARE_VERSION)
                     FATAL_ERROR("AVR VERSION", ts.version);
                 result = ts.time;
             });

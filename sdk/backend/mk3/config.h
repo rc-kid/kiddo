@@ -12,7 +12,7 @@
  
     NOTE this number must be bumped for every feature update to the AVR firmware that changes the communication protocol between the RP2350 and the AVR. This is used by the RP2350 firmware to determine if the AVR firmware is compatible with it or not.
  */
-#define KIDDO_AVR_FIRMWARE_VERSION 1
+#define KIDDO_MCU_FIRMWARE_VERSION 1
 
 /** Default brightess. This is also the brightness that will be set by debug mode.
  */
