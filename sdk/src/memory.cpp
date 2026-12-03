@@ -152,6 +152,16 @@ namespace kiddo {
 
     }; // Heap::Chunk
 
+    namespace {
+        /** On the device the heap grows towards the stack. The heap end is used as the stack limit, so that a stack growing into the heap, or the heap growing over the stack in use, faults immediately instead of silently corrupting memory. Called every time the heap end moves.
+         */
+        inline void updateStackLimit([[maybe_unused]] void * heapEnd) {
+#if defined(KIDDO_BACKEND_MK3)
+            __asm volatile ("msr msplim, %0" : : "r" (heapEnd));
+#endif
+        }
+    } // anonymous namespace
+
     void * Heap::tryAlloc(uint32_t numBytes) {
         static_assert(sizeof(Chunk) == 8);        
         ASSERT(heapEnd_ >= heapStart_);
@@ -196,8 +206,7 @@ namespace kiddo {
             if (reinterpret_cast<uint8_t*>(result + numChunks) > hal::memory::heapEnd())
                 return nullptr;
             heapEnd_ += numChunks;
-            // verify that we have not overrun the stack
-            // TODO actually return nullptr? 
+            updateStackLimit(heapEnd_);
             LOG(LL_HEAP, "End of heap " << heapEnd_);
             result->initializeAllocated(numChunks, lastSize_);
             lastSize_ = numChunks;
@@ -235,6 +244,7 @@ namespace kiddo {
                 chunk = chunk->prevAllocation();
                 ASSERT(chunk == nullptr || contains(chunk));
             }
+            updateStackLimit(heapEnd_);
             // the freed chunk is no longer part of the heap
             return nullptr;
         // if not the last chunk, simply add it to the freelist, but join with adjacent chunks, if they are free. Note that we only have to do this for the single previous and single next chunks as there cannot be any longer sequeces as long as every chunk does this check when freed.
