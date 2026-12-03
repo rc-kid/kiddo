@@ -14,6 +14,7 @@
 
 - determine if alarm register can be read (RTC)
 - ensure all sliding values (brightness, rgb brightness, volume, rumbler pwm, etc.) are from 0 to 10
+- unify the IO MCU commands: the Puya still has its own `puya/puya_commands.h/.inc`, while the RP2350 drivers (and the mkIII AVR firmware) use `drivers/mcu_commands.h/.inc`. The ids differ (3-7 and 18). Make the Puya use `drivers/mcu_commands.*` and delete its copy, so the drivers speak exactly what the Puya implements (the drivers are copied verbatim into the MakeCode Arcade port, see the architecture comment in `mk3.cpp`)
 
 # General SDK
 

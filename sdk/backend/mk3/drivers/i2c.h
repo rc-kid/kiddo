@@ -2,9 +2,13 @@
 
 #include <time_point.h>
 
-#include <kiddo/kiddo.h>
+#include <functional>
 
-#include "config.h"
+#include <kiddo/hal.h>
+#include <kiddo/log.h>
+#include <kiddo/error.h>
+
+#include "drivers_config.h"
 
 namespace kiddo {
 
@@ -70,7 +74,7 @@ namespace kiddo {
             uint32_t next = (wi_ + 1) % KIDDO_I2C_ASYNC_SLOTS;
             // if full, wait
             while (next == ri_) // safe volatile uint32_t is atomic on RP2350
-                yield();
+                hal::device::onYield();
             // enqueue
             new (ring_ + wi_) Transaction{address, wb, wsize, rsize, cb};
             bool trigger = false;
@@ -113,7 +117,7 @@ namespace kiddo {
             uint32_t next = (wi_ + 1) % KIDDO_I2C_ASYNC_SLOTS;
             // if full, wait
             while (next == ri_) // safe volatile uint32_t is atomic on RP2350
-                yield();
+                hal::device::onYield();
             // enqueue placeholder transaction (sync without callback, so it is never triggered by onYield or the ISR)
             new (ring_ + wi_) Transaction{nullptr};
             // update the read index
@@ -124,7 +128,7 @@ namespace kiddo {
             }
             // wait for the read index to get to the enqueued transaction
             while (rx != ri_)
-                yield();
+                hal::device::onYield();
             // we are now in control of the I2C hardware, disable interrupts
             i2c0->hw->clr_intr;
             i2c0->hw->intr_mask = 0;

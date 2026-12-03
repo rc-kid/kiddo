@@ -2,7 +2,7 @@
 
 #include <kiddo/device.h>
 #include <platform/tinydate.h>
-#include <config.h>
+#include "drivers_config.h"
 
 namespace kiddo::cmd {
     #define COMMAND(MSG_ID, NAME, ...)                               \
@@ -17,7 +17,7 @@ namespace kiddo::cmd {
         });                                                          \
         static_assert(sizeof(NAME) <= 131);              
 
-    #include "avr-commands.inc"
+    #include "mcu_commands.inc"
 
     inline uint8_t getCommandSize(uint8_t id) {
     #define COMMAND(MSG_ID, NAME, ...)                               \
@@ -25,7 +25,7 @@ namespace kiddo::cmd {
                 return sizeof(NAME);                                 \
 
         switch (id) {
-        #include "avr-commands.inc"
+        #include "mcu_commands.inc"
             default:
                 return 0;
         }

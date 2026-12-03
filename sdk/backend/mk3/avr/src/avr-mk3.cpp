@@ -10,8 +10,8 @@
 #include <platform.h>
 #include <platform/peripherals/neopixel.h>
 
-
-#include "avr-commands.h"
+#include <config.h>
+#include <drivers/mcu_commands.h>
 
 /** \name Debugging support. 
  

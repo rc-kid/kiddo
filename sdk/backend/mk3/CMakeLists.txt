@@ -13,18 +13,20 @@ ExternalProject_Add(mk4_puya
 
 file(GLOB_RECURSE SRC 
     "mk3.cpp" 
+    "hal_fs.cpp"
+    "drivers/*.cpp"
     "${CMAKE_SOURCE_DIR}/sdk/src/*.cpp"
     "capabilities/*.cpp"
-    "screen/*.cpp"
+    "drivers/screen/*.cpp"
     "usb/*.cpp"
     "sd/*.cpp"
 )
 add_library(libkiddo STATIC ${SRC})
 
-pico_generate_pio_header(libkiddo ${CMAKE_CURRENT_SOURCE_DIR}/screen/ST7789_rgb16.pio)
-pico_generate_pio_header(libkiddo ${CMAKE_CURRENT_SOURCE_DIR}/audio/i2s_out16.pio)
-pico_generate_pio_header(libkiddo ${CMAKE_CURRENT_SOURCE_DIR}/audio/i2s_in16.pio)
-pico_generate_pio_header(libkiddo ${CMAKE_CURRENT_SOURCE_DIR}/audio/i2s_mclk.pio)
+pico_generate_pio_header(libkiddo ${CMAKE_CURRENT_SOURCE_DIR}/drivers/screen/ST7789_rgb16.pio)
+pico_generate_pio_header(libkiddo ${CMAKE_CURRENT_SOURCE_DIR}/drivers/audio/i2s_out16.pio)
+pico_generate_pio_header(libkiddo ${CMAKE_CURRENT_SOURCE_DIR}/drivers/audio/i2s_in16.pio)
+pico_generate_pio_header(libkiddo ${CMAKE_CURRENT_SOURCE_DIR}/drivers/audio/i2s_mclk.pio)
 pico_generate_pio_header(libkiddo ${CMAKE_CURRENT_SOURCE_DIR}/sd/sd_spi.pio)
 # JACDAC SWS implementation in pio
 pico_generate_pio_header(libkiddo ${CMAKE_CURRENT_SOURCE_DIR}/jacdac/sws_tx.pio)

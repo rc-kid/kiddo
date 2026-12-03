@@ -7,8 +7,36 @@
 #error "Invalid build settings, Rpi Pico SDK must be set to RP2350B"
 #endif
 
-#include <platform.h>
+/** mk3 backend architecture
 
+    The mk3 backend implements the HAL (kiddo/hal.h) for the real device. Its code is split into two parts, the drivers and the runtime, so that the drivers can be reused by runtimes other than the kidDo SDK. The first such runtime is the MakeCode Arcade port (CODAL), which copies the entire drivers/ folder verbatim and replaces only this file with its own. Any change to the hardware is then done once, in drivers/, and the other runtimes pick it up by re-copying the folder.
+
+    Drivers (the drivers/ folder, shared, must not depend on the rest of the SDK):
+
+        drivers_internal.h  the interface between the drivers and the runtime (start there)
+        hal_display.cpp     ST7789 display: PIO + DMA updates, brightness (hal::display)
+        hal_audio.cpp       NAU88C22 codec: I2S PIO + two ping-pong DMA channels (hal::audio)
+        hal_io.cpp          IO MCU: device state polling, power off & power down ack, time, storage, rumbler, RGB, accelerometer (hal::io, hal::time, hal::storage, hal::rumbler, hal::rgb and parts of hal::device)
+        hal_device.cpp      entry points the runtime calls: DMA IRQ dispatch, background processing, stopping the hardware on fatal error
+        i2c.h               async I2C driver (IO MCU, codec, sensors)
+        mcu_commands.h/inc  the commands understood by the IO MCU (also used by the mkIII AVR firmware)
+        drivers_config.h    pins, I2C addresses & speeds, display and DMA settings
+        audio/, screen/     the codec and display drivers and their PIO programs
+
+      Files in drivers/ include only each other, hal.h (and what it includes), log.h, error.h, the platform library and the Pico SDK. In particular not config.h, kiddo.h, apps, UI, filesystem or memory. Waiting is done by calling hal::device::onYield() directly. Differences between hardware revisions (e.g. the mkIII backlight is an IO MCU command, the mkIV backlight is RP2350 PWM) live inside drivers/, behind the unchanged hal.h functions.
+
+    Runtime part (this file, kidDo SDK only):
+
+        Brings the device up as a kidDo console and implements the runtime specific HAL functions: device::initialize() (USB stack, debug output, hardware init order, splash screen, SD card & filesystem), setPowerMode() (clocks), onYield() (USB + the drivers' background processing), fatalError(), debugWrite() & debugRead(), and the memory namespace (heap bounds, malloc wrappers). Another runtime implements these functions its own way, e.g. on top of CODAL's heap, USB stack and scheduler.
+
+    The rest of the backend folder is kidDo only as well: hal_fs.cpp (SD card and cartridge flash) is hardware, but relies on the kidDo linker script (memmap.ld) and the SD card driver (sd/), so it is not shared. usb/, capabilities/ and jacdac/ belong to the kidDo SDK. avr/ and puya/ are the IO MCU firmwares.
+
+    Configuration: config.h includes drivers/drivers_config.h (driver settings) and mcu_config.h (IO MCU firmware settings) and adds the runtime settings (debug serial, SD card). Everything except the drivers includes config.h.
+
+    Resource ownership: the runtime owns everything global to the chip, i.e. the heap, the USB stack, the clocks and the interrupt handlers. The drivers claim their own resources (PIO state machines, DMA channels) when initialized, and enable and disable the DMA IRQ for their own channels as part of their logic (e.g. the display masks its channel before aborting a transfer). They do not install the DMA IRQ handlers: each DMA user has its own IRQ line setting (KIDDO_*_DMA_IRQ_INDEX in drivers_config.h), and the runtime installs the handler on every line in use (the kidDo runtime requires them to share one), passing the pending channels to internal::device::dmaIrqHandler().
+ */
+
+#include <platform.h>
 
 #include <pico/time.h>
 #include <pico/rand.h>
@@ -16,30 +44,25 @@
 
 #include <hardware/uart.h>
 #include <hardware/clocks.h>
-#include <hardware/flash.h>
-
-#include <platform/peripherals/lsm6dsv.h>
-#include <platform/peripherals/ltr390uv.h>
 
 #include <kiddo/hal.h>
 #include <kiddo/kiddo.h>
 #include <kiddo/error.h>
 #include <kiddo/memory.h>
-#include <kiddo/graphics/color.h>
 
 #include <kiddo/apps/splashscreen.h>
 
-#include "i2c.h"
+#include "drivers/drivers_internal.h"
+#include "drivers/i2c.h"
 #include "tusb_config.h"
 #include "tusb.h"
 #include "sd/sd.h"
+#include "drivers/audio/codec.h"
 
-#include "screen/ST7789.h"
-#include "ST7789_rgb16.pio.h"
-
-#include "audio/codec.h"
-
-#include "avr/src/avr-commands.h"
+/** The kidDo runtime services all DMA users in the drivers from a single DMA IRQ line. Another runtime may route them differently.
+ */
+static_assert(KIDDO_AUDIO_DMA_IRQ_INDEX == KIDDO_DISPLAY_DMA_IRQ_INDEX, "all DMA users in the drivers must share the DMA IRQ line");
+constexpr uint DMA_IRQ_INDEX = KIDDO_DISPLAY_DMA_IRQ_INDEX;
 
 namespace kiddo::fs {
     void initializeFilesystem();
@@ -55,262 +78,12 @@ namespace kiddo::internal {
 
     }
 
-    namespace io {
-
-        DeviceState state;
-
-        // accelerometer
-        LSM6DSV accel;
-        LSM6DSV::Orientation3D accelState;
-        volatile uint32_t pedometerCount;
-
-        LTR390UV light;
-
-        void initialize() {
-            // read the full state first
-            TransferrableState ts;
-            int n = i2c_read_blocking(i2c0, KIDDO_MCU_I2C_ADDRESS, (uint8_t *) & ts, TS_SIZE, false);
-            if (n != TS_SIZE)
-                FATAL_ERROR("AVR READ", n);
-            if (ts.version != KIDDO_STATE_VERSION)
-                FATAL_ERROR("AVR VERSION", ts.version);
-            // the data received is correct, initialize own structures
-            state = ts;
-            LOG(LL_INFO, "AVR version:    " << ts.version);
-            LOG(LL_INFO, "Device uptime:  " << ts.uptime());
-            LOG(LL_INFO, "AVR temp:       " << ts.temp());
-            
-            // initialize I2C devices
-            LOG(LL_INFO, "Detecting I2C devices...");
-            LOG(LL_INFO, "  AVR (0x43):        " << (::i2c::isPresent(KIDDO_MCU_I2C_ADDRESS) ? "ok" : "not found"));
-            LOG(LL_INFO, "  LSM6DSV (0x6a):    " << (::i2c::isPresent(0x6a) ? "ok" : "not found"));
-            LOG(LL_INFO, "  NAU88C22YG (0x1a): " << (::i2c::isPresent(KIDDO_AUDIO_CODEC_I2C_ADDRESS) ? "ok" : "not found"));
-            LOG(LL_INFO, "  LTR390UV (0x53):   " << (::i2c::isPresent(0x53) ? "ok" : "not found"));
-
-            // initialize the accelerometer. This is more complex as we only want to initialize the accelerometer when not initialized already as the initialization also resets the pedometer count
-            if (io::accel.isAccelerometerEnabled()) {
-                LOG(LL_INFO, "Accelerometer already enabled, skipping initialization");
-                if (! io::accel.isPedometerEnabled())
-                    LOG(LL_ERROR, "Pedometer not enabled");
-            } else if (! io::accel.initialize()) {
-                LOG(LL_ERROR, "Failed to initialize LSM6DSV accelerometer");
-            } else {
-                LOG(LL_INFO, "LSM6DSV accelerometer initialized");
-                io::accel.enableAccelerometer(true);
-                io::accel.enablePedometer(true);
-            }
-            io::pedometerCount = io::accel.readStepCount();
-            io::accelState = io::accel.readAccelerometerRaw();
-            // fix the X axis orientation
-            io::accelState.x *= -1;
-        }
-
-        void updateAvrStatus(int32_t numBytes) {
-            if (numBytes != sizeof(DeviceState)) {
-                LOG(LL_ERROR, "Corrupted AVR state: " << numBytes);
-                return;
-            }
-            i2c::getTransactionResponse(reinterpret_cast<uint8_t*>(&state), sizeof(DeviceState));
-        }
-
-        void updateAccelStatus(int32_t numBytes) {
-            if (numBytes != sizeof(LSM6DSV::Orientation3D)) {
-                LOG(LL_ERROR, "Corrupted accel state: " << numBytes);
-                return;
-            }
-            i2c::getTransactionResponse(reinterpret_cast<uint8_t*>(&accelState), sizeof(LSM6DSV::Orientation3D));
-            // fix the X axis orientation
-            accelState.x *= -1;
-        }
-
-    } // namespace kiddo::internal::io
-
-    /** Display Rendering
-     
-        
+    /** DMA IRQ handler. The DMA IRQs used by the drivers are owned by the runtime, which passes the pending channels to the drivers.
      */
-    namespace display {
-        hal::display::Callback cb;
-        int32_t sm;
-        int32_t pioOffset;
-        volatile uint32_t pixelsToWrite = 0;
-
-        int32_t dmaChannel = -1;
-        Color::RGB565 * buffer = nullptr;
-        uint32_t bufferSize = 0;
-        Color::RGB565 * backBuffer = nullptr;
-        uint32_t backBufferSize = 0;
-
-        void enterCommandMode() {
-            if (pixelsToWrite > 0) {
-                ASSERT(pio_sm_is_enabled(KIDDO_ST7789_PIO, sm));
-                // drop any ongoing transfer, this is fine as mostly 
-                {
-                    cpu::DisableInterruptsGuard g_;
-                    dma_channel_set_irq0_enabled(dmaChannel, false);
-                }
-                dma_channel_abort(dmaChannel);
-                // reset update counters & buffers
-                pixelsToWrite = 0;
-                buffer = nullptr;
-                bufferSize = 0;
-                backBuffer = nullptr;
-                backBufferSize = 0;
-            }
-            pio_sm_set_enabled(KIDDO_ST7789_PIO, sm, false);
-            // initialize bitbanging driver and exit the RAMWR command
-            ST7789::initializePinsBitBang();
-            ST7789::leaveUpdateMode();
-        }
-
-        void enterUpdateMode() {
-            ASSERT(! pio_sm_is_enabled(KIDDO_ST7789_PIO, sm));
-            // start the RAMWR command in bitbank mode
-            ST7789::enterUpdateMode();
-            // configure the DMA channel, but do not start it yet
-            auto dmaConf = dma_channel_get_default_config(dmaChannel);
-            channel_config_set_transfer_data_size(&dmaConf, DMA_SIZE_16); // transfer 16 bits at a time (single pixel)
-            channel_config_set_read_increment(&dmaConf, true); // increment the read address (pixel buffer) after each transfer
-            channel_config_set_write_increment(&dmaConf, false); // do not increment the write address (PIO FIFO)
-            channel_config_set_dreq(&dmaConf, pio_get_dreq(KIDDO_ST7789_PIO, sm, true));
-            dma_channel_configure(dmaChannel, & dmaConf, &KIDDO_ST7789_PIO->txf[sm], nullptr, 0, false);
-            dma_channel_set_irq0_enabled(dmaChannel, true);
-            // initialize the PIO program
-            ST7789_rgb16_program_init(KIDDO_ST7789_PIO, sm, pioOffset, RP_PIN_DISP_WRX, RP_PIN_DISP_DB15);
-            // and start the pio, which will put it immediately into a stall mode on tx
-            pio_sm_set_enabled(KIDDO_ST7789_PIO, sm, true);
-        }
-
-        void initialize() {
-            LOG(LL_INFO, "display::initialize");
-            // reset the physical display
-            ST7789::reset();
-            pio_set_gpio_base(KIDDO_ST7789_PIO, 16);
-            sm = pio_claim_unused_sm(KIDDO_ST7789_PIO, true);
-            pioOffset = pio_add_program(KIDDO_ST7789_PIO, & ST7789_rgb16_program);
-            dmaChannel = dma_claim_unused_channel(true);
-            LOG(LL_INFO, "sm: " << sm);
-            LOG(LL_INFO, "offset: " << pioOffset);
-            LOG(LL_INFO, "dma: " << dmaChannel);
-            // enter update mode for full screen 320x240 col-first (native) 
-            enterUpdateMode();
-        }
-
-        void adjustSpeed() {
-            pio_sm_set_clock_speed(KIDDO_ST7789_PIO, sm, KIDDO_ST7789_SPEED * 4);
-        }
-    }
-
-    namespace audio {
-
-        kiddo::audio::Callback callback;
-
-        struct DMA {
-            int32_t channel = -1;
-            int16_t * buffer = nullptr;
-            uint32_t stereoSamples = 0;
-
-            void stop() {
-                dma_channel_abort(channel);
-                buffer = nullptr;
-                stereoSamples = 0;
-            }
-
-            void update() {
-                if (Codec::isPlaybackI2S()) {
-                    callback(buffer, stereoSamples);
-                    if (buffer == nullptr) {
-                        hal::audio::stop();
-                    } else {
-                        dma_channel_set_read_addr(channel, buffer, false);
-                        dma_channel_set_trans_count(channel, stereoSamples, false);
-                    }
-                } else {
-                    ASSERT(Codec::isRecordingI2S());
-                    callback(buffer, stereoSamples);
-                    dma_channel_set_write_addr(channel, buffer, false);
-                    dma_channel_set_trans_count(channel, stereoSamples, false);
-                }
-            }
-
-            void configurePlayback(DMA & other) {
-                auto dmaConf = dma_channel_get_default_config(channel);
-                channel_config_set_transfer_data_size(& dmaConf, DMA_SIZE_32); // transfer 32 bits (16 per channel, 2 channels)
-                channel_config_set_read_increment(& dmaConf, true);  // increment on read
-                channel_config_set_write_increment(& dmaConf, false);  // do not increment on write
-                channel_config_set_dreq(&dmaConf, Codec::i2sTxDReq()); // DMA is driven by the I2S playback pio
-                channel_config_set_chain_to(& dmaConf, other.channel); // chain to the other channel
-                dma_channel_configure(channel, & dmaConf, Codec::i2sTxFifo(), buffer, stereoSamples, false); // the buffer consists of stereo samples, (32bits)
-                // enable IRQ0 on the DMA channel (shared with other framework DMA uses such as the display or the SD card)
-                dma_channel_set_irq0_enabled(channel, true);
-            }
-
-            void configureRecord(DMA & other) {
-                // FIXME this is weird and should be checked before recording will be tested (!)
-                auto dmaConf = dma_channel_get_default_config(channel);
-                channel_config_set_transfer_data_size(& dmaConf, DMA_SIZE_32); // transfer 32 bits (16 per channel, 2 channels)
-                channel_config_set_read_increment(& dmaConf, false);  // do not increment on read
-                channel_config_set_write_increment(& dmaConf, true);  // increment on write
-                channel_config_set_dreq(&dmaConf, Codec::i2sRxDReq()); // DMA is driven by the I2S record pio
-                channel_config_set_chain_to(& dmaConf, other.channel); // chain to the other channel
-                dma_channel_configure(channel, & dmaConf, buffer, Codec::i2sRxFifo(), stereoSamples, false); // the buffer consists of stereo samples, (32bits), i.e. buffer size / 2
-                // enable IRQ0 on the DMA channel (shared with other framework DMA uses such as the display or the SD card)
-                dma_channel_set_irq0_enabled(channel, true);
-            }
-
-        };
-
-
-        DMA dma0;
-        DMA dma1;
-
-        void initialize() {
-            LOG(LL_INFO, "Initializing audio codec");
-            dma0.channel = dma_claim_unused_channel(true);
-            dma1.channel = dma_claim_unused_channel(true);
-            LOG(LL_INFO, "  audio dma0: " << static_cast<uint32_t>(audio::dma0.channel));
-            LOG(LL_INFO, "  audio dma1: " << static_cast<uint32_t>(audio::dma1.channel));
-            // initialize the codec firmaware
-            Codec::initialize();
-            Codec::reset();
-            Codec::powerUp();
-            // initialize headphones pin as input, no pullups
-            gpio::setAsInput(RP_PIN_HEADSET_DETECT);
-       }
-
-    }
-
-    namespace fs {
-
-    }
-
     void __not_in_flash_func(irqDMADone)() {
-        unsigned irqs = dma_hw->ints0;
-        dma_hw->ints0 = irqs;
-        if (irqs & (1u << display::dmaChannel)) {
-            display::pixelsToWrite -= display::bufferSize;
-            if (display::pixelsToWrite <= 0) {
-                display::buffer = nullptr;
-                display::bufferSize = 0;
-                display::backBuffer = nullptr;
-                display::backBufferSize = 0;                
-            } else {
-                std::swap(display::buffer, display::backBuffer);
-                std::swap(display::bufferSize, display::backBufferSize);
-                ASSERT(display::buffer != nullptr);
-                dma_channel_set_read_addr(display::dmaChannel, display::buffer, false);
-                dma_channel_set_transfer_count(display::dmaChannel, display::bufferSize, true);
-                if (display::pixelsToWrite > display::bufferSize)
-                    display::cb(display::backBuffer, display::backBufferSize);
-            }
-        }
-        // audio
-        if (irqs & (1u << audio::dma0.channel)) {
-            audio::dma0.update();
-        }
-        if (irqs & (1u << audio::dma1.channel)) {
-            audio::dma1.update();
-        }
+        unsigned irqs = dma_hw->irq_ctrl[DMA_IRQ_INDEX].ints;
+        dma_hw->irq_ctrl[DMA_IRQ_INDEX].ints = irqs;
+        device::dmaIrqHandler(irqs);
     }
 
     void initializeDrivers() {
@@ -322,18 +95,6 @@ namespace kiddo::internal {
         internal::sd::initialize();
         internal::sd::initializeCard();
         kiddo::fs::initializeFilesystem();
-
-
-
-
-
-
-        // old not sure if we need in this reqrite
-
-        // enable GPIO IRQ
-        //irq_set_enabled(IO_IRQ_BANK0, true);
-
-
     }
 
 } // namespace kiddo::internal
@@ -343,9 +104,6 @@ extern "C" {
     extern uint8_t __bss_end__;
     extern uint8_t __StackTop;
 
-    extern uint8_t __cartridge_filesystem_start;
-    extern uint8_t __cartridge_filesystem_end;
-    
     // implement not really working entropy function to silence the linker warning
     /*
     int _getentropy([[maybe_unused]] void *buffer, [[maybe_unused]] size_t length) {
@@ -375,7 +133,6 @@ extern "C" {
 
 }
 
-
 namespace kiddo::hal {
 
     namespace device {
@@ -391,14 +148,13 @@ namespace kiddo::hal {
 #endif
             internal::device::debugReady = true;
 
-            // set DMA IRQ0 as exclusive for the SDK (shared between display, audio, etc.), enable its IRQ and set the handler
-            irq_set_exclusive_handler(DMA_IRQ_0, internal::irqDMADone);
-            // enable DMA IRQ (used by display, audio, etc.)
-            irq_set_enabled(DMA_IRQ_0, true);
+            // install the DMA IRQ handler (all DMA users in the drivers share the line)
+            irq_set_exclusive_handler(dma_get_irq_num(DMA_IRQ_INDEX), internal::irqDMADone);
+            irq_set_enabled(dma_get_irq_num(DMA_IRQ_INDEX), true);
 
             // enable the screen
             internal::display::initialize();
-            // enable the async I2C driver 
+            // enable the async I2C driver
             i2c::initialize();
             // initalize the IO module (talk to the AVR)
             internal::io::initialize();
@@ -437,72 +193,17 @@ namespace kiddo::hal {
             internal::sd::adjustSpeed();
         }
 
-        void setDebugMode(bool value) {
-            i2c::sendAvrCommand(cmd::SetDebugMode{value});
-            if (value == false)
-                i2c::sendAvrCommand(cmd::SetUartDebug{false});
-            internal::io::state.setDebugMode(value);
-        }
-
-        /** Sends the immediate power off to AVR every 50ms waiting in between. This is to ensure that if the command is lost, it will be re-issued.
-         */
-        void acknowledgePowerDown() {
-            i2c::sendAvrCommand(cmd::PowerOffAck());
-        }
-
-        void powerOff() {
-            while (true) {
-                i2c::sendAvrCommand(cmd::PowerOff{});
-                for (uint32_t i = 0; i < 50; ++i) {
-                    yield();
-                    cpu::delayMs(1);
-                }
-            }
-        }
-
-        void sleep() {
-            UNIMPLEMENTED;
-        }
-
-        void scheduleWakeup(uint32_t timeoutSeconds, uint32_t payload) {
-            UNIMPLEMENTED;
-        }
-
-        void onTick() {
-            onYield();
-            // FIXME add stuff for checking hardware events in the latest state? 
-
-
-            // enqueue avr, accel and light sensor status updates
-            i2c::transmitAsync(KIDDO_MCU_I2C_ADDRESS, nullptr, 0, sizeof(DeviceState), internal::io::updateAvrStatus);
-            // accel
-            uint8_t cmd = LSM6DSV::REG_OUTX_L_A; 
-            i2c::transmitAsync(LSM6DSV::I2C_ADDRESS, & cmd, 1, sizeof(LSM6DSV::Orientation3D), internal::io::updateAccelStatus);
-            // light
-            // FIXME
-        }
-
         void onYield() {
             tight_loop_contents();
             tud_task();
-            i2c::onYield();
+            internal::device::onYield();
         }
 
         void fatalError(char const * file, uint32_t line, char const * msg, uint32_t payload) {
             LOG(LL_ERROR, "FATAL: " << file << ":" << line);
             LOG(LL_ERROR, msg << "(payload " << payload << ")");
-            LOG(LL_ERROR, internal::display::pixelsToWrite);
-            LOG(LL_ERROR, dma_channel_is_busy(internal::display::dmaChannel));
-            LOG(LL_ERROR, pio_sm_is_stalled(KIDDO_ST7789_PIO, internal::display::sm));
-            LOG(LL_ERROR, internal::display::buffer << " - " << internal::display::bufferSize);
-            LOG(LL_ERROR, internal::display::backBuffer << " - " << internal::display::backBufferSize);
-            // fatal error is simple on fantasy console as we do not have to worry about weird hardware states
-            // stop audio playback, which is the only async stuff we can have
-            audio::stop();
-            // reset display driver
-            internal::display::enterCommandMode();
-            ST7789::reset();
-            internal::display::enterUpdateMode();
+            // stop audio & reset the display (fatal error is simple on fantasy console as we do not have to worry about weird hardware states)
+            internal::device::stopHardware();
             // and call the SDKs default handler
             onFatalError(file, line, msg, payload);
         }
@@ -538,301 +239,6 @@ namespace kiddo::hal {
 
     } // namespace kiddo::hal::device
 
-    namespace time {
-
-        uint64_t uptimeUs() {
-            return time_us_64();
-
-        }
-
-        TinyDateTime now() {
-            TransferrableState ts;
-            int32_t n = i2c::transmitSync(KIDDO_MCU_I2C_ADDRESS, nullptr, 0, reinterpret_cast<uint8_t *>(& ts), TS_SIZE);
-            if (n != TS_SIZE)
-                FATAL_ERROR("AVR READ", n);
-            if (ts.version != KIDDO_STATE_VERSION)
-                FATAL_ERROR("AVR VERSION", ts.version);
-            return ts.time;
-        }
-
-        void setTime(TinyDateTime dt) {
-            i2c::sendAvrCommand(cmd::SetTime{dt});
-        }
-
-    } // namespace kiddo::hal::time
-
-    namespace io {
-
-        DeviceState state() {
-            return internal::io::state;
-        }
-
-        Point3D accelerometerState() {
-            using namespace internal::io;
-            return Point3D{accelState.x, accelState.y, accelState.z};
-        }
-
-        Point3D gyroscopeState() {
-            UNREACHABLE;
-        }
-
-    } // namespace kiddo::hal::io
-
-    namespace display {
-
-        void enable(Rect rect, RefreshDirection direction) {
-            LOG(LL_INFO, "Display reset " << rect);
-            kiddo::display::waitUpdateDone();
-            // cancel any ongoing DMA update
-            internal::display::enterCommandMode();
-            // leave the update mode so that we can send commands
-            ST7789::setRefreshDirection(direction);
-            ST7789::setUpdateRegion(rect);
-            // and enter the update mode again
-            internal::display::enterUpdateMode();
-        }
-
-        void disable() {
-            // FIXME
-            UNIMPLEMENTED;
-        }
-
-        void setBrightness(uint8_t value) {
-            i2c::sendAvrCommand(cmd::SetBrightness{value});
-        }
-
-        bool vSync() {
-            // vSync is active when the TE pin is high
-            return gpio_get(RP_PIN_DISP_TE) == 1;
-        }
-
-        void update(Callback callback) {
-            using namespace internal::display;
-            kiddo::display::waitUpdateDone();
-            ASSERT(! updateActive());
-            ASSERT(buffer == nullptr);
-            ASSERT(backBuffer == nullptr);
-            cb = callback;
-            pixelsToWrite = ST7789::updateRegion().w * ST7789::updateRegion().h;
-            cb(buffer, bufferSize);
-            if (pixelsToWrite > bufferSize)
-                cb(backBuffer, backBufferSize);
-            dma_channel_set_read_addr(dmaChannel, buffer, false);
-            dma_channel_set_transfer_count(dmaChannel, bufferSize, true);
-        }
-
-        void update(Color::RGB565 const * buffer, uint32_t bufferSize) {
-            using namespace internal::display;
-            kiddo::display::waitUpdateDone();
-            ASSERT(! updateActive());
-            ASSERT(internal::display::buffer == nullptr);
-            ASSERT(internal::display::backBuffer == nullptr);
-            cb = nullptr;
-            internal::display::buffer = const_cast<Color::RGB565 *>(buffer);
-            internal::display::bufferSize = bufferSize;
-            pixelsToWrite = bufferSize;
-            dma_channel_set_read_addr(dmaChannel, buffer, false);
-            dma_channel_set_transfer_count(dmaChannel, bufferSize, true);
-        }
-
-        void update(Color::RGB565 const * buffer1, uint32_t bufferSize1, Color::RGB565 const * buffer2, uint32_t bufferSize2) {
-            using namespace internal::display;
-            kiddo::display::waitUpdateDone();
-            ASSERT(! updateActive());
-            ASSERT(buffer == nullptr);
-            ASSERT(backBuffer == nullptr);
-            cb = nullptr;
-            internal::display::buffer = const_cast<Color::RGB565 *>(buffer1);
-            internal::display::bufferSize = bufferSize1;
-            internal::display::backBuffer = const_cast<Color::RGB565 *>(buffer2);
-            internal::display::backBufferSize = bufferSize2;
-            pixelsToWrite = bufferSize1 + bufferSize2;
-            dma_channel_set_read_addr(dmaChannel, internal::display::buffer, false);
-            dma_channel_set_transfer_count(dmaChannel, internal::display::bufferSize, true);
-        }
-
-        bool updateActive() {
-            using namespace internal::display;
-            return pixelsToWrite > 0;
-        }
-
-    } // namespace kiddo::hal::display
-
-    namespace audio {
-
-        void setMuteSpeaker(bool value) {
-            if (value)
-                Codec::enableHeadphonesOnly();
-            else
-                Codec::enableHeadphonesAndSpeaker();
-        }
-
-        void setVolumeHeadphones(uint8_t value) {
-            if (value > 15)
-                value = 15;
-            Codec::setVolumeHeadphones((value << 2) | (value & 3));
-        }
-
-        void setVolumeSpeaker(uint8_t value) {
-            if (value > 15)
-                value = 15;
-            Codec::setVolumeSpeaker((value << 2) | (value & 3));
-        }
-
-        void play(uint32_t sampleRate, Callback cb) {
-            using namespace internal::audio;
-            stop(); 
-            callback = std::move(cb);
-            // refill the buffers
-            callback(dma0.buffer, dma0.stereoSamples);
-            callback(dma1.buffer, dma1.stereoSamples);
-            // configure the DMA
-            dma0.configurePlayback(dma1);
-            dma1.configurePlayback(dma0);
-            // start the playback on the codec
-            Codec::playbackI2S(sampleRate);
-            // and start the first DMA
-            dma_channel_start(dma0.channel);
-        }
-
-        void recordMic(uint32_t sampleRate, Callback cb) {
-            using namespace internal::audio;
-            stop();
-            callback = std::move(cb);
-            // get buffers from the callback (those are empty now)
-            callback(dma0.buffer, dma0.stereoSamples);
-            callback(dma1.buffer, dma1.stereoSamples);
-            // configure the DMA
-            dma0.configureRecord(dma1);
-            dma1.configureRecord(dma0);
-            // enable the first DMA
-            dma_channel_start(dma0.channel);
-            // instruct the codec to start the playback at given sample rate
-            Codec::recordMic(sampleRate);
-        }
-
-        void recordLineIn(uint32_t sampleRate, Callback cb) {
-            using namespace internal::audio;
-            stop();
-            callback = std::move(cb);
-            // get buffers from the callback (those are empty now)
-            callback(dma0.buffer, dma0.stereoSamples);
-            callback(dma1.buffer, dma1.stereoSamples);
-            // configure the DMA
-            dma0.configureRecord(dma1);
-            dma1.configureRecord(dma0);
-            // enable the audio path from cartridge to the codec line-in
-            UNIMPLEMENTED;
-            // enable the first DMA
-            dma_channel_start(dma0.channel);
-            // instruct the codec to start the playback at given sample rate
-            Codec::recordLineIn(sampleRate);
-        }   
-
-        void pause() {
-            Codec::pause();
-        }
-
-        void resume() {
-            Codec::resume();
-        }
-
-        void stop() {
-            Codec::stop();
-            internal::audio::dma0.stop();
-            internal::audio::dma1.stop();
-        }
-
-        bool isPlaying() {
-            return Codec::isPlaybackI2S();
-        }
-
-        bool isRecording() {
-            return Codec::isRecordingI2S();
-        }
-
-        bool isPaused() {
-            return Codec::isPaused();
-        }
-
-        bool headphonesConnected() {
-            return gpio::read(RP_PIN_HEADSET_DETECT) == true;
-        }
-
-
-    } // namespace kiddo::hal::audio
-
-    namespace fs {
-
-        bool sdCardDetect() {
-            return ! gpio::read(RP_PIN_SD_CD);
-        }
-
-        uint32_t sdCapacityBlocks() {
-            return internal::sd::sdNumBlocks_;
-        }
-
-        void sdReadBlocks(uint32_t blockNum, uint8_t * buffer, uint32_t numBlocks) {
-            internal::sd::readBlocks(blockNum, buffer, numBlocks);
-        }
-
-        void sdWriteBlocks(uint32_t blockNum, uint8_t const * buffer, uint32_t numBlocks) {
-            internal::sd::writeBlocks(blockNum, buffer, numBlocks);
-        }
-
-        uint32_t cartridgeCapacityBytes() {
-            return &__cartridge_filesystem_end - &__cartridge_filesystem_start;
-        }
-
-        uint32_t cartridgeWriteSizeBytes() {
-            static_assert(FLASH_PAGE_SIZE == 256);
-            return FLASH_PAGE_SIZE;
-        }
-
-        uint32_t cartridgeEraseSizeBytes() {
-            static_assert(FLASH_SECTOR_SIZE == 4096);
-            return FLASH_SECTOR_SIZE; 
-        }
-
-        void cartridgeRead(uint32_t start, uint8_t * buffer, uint32_t numBytes) {
-            // since flash is memory mapped via XIP, all we need to do is aggregate offset properly 
-            memcpy(buffer, XIP_NOCACHE_NOALLOC_BASE + (&__cartridge_filesystem_start - XIP_BASE) + start, numBytes);
-        }
-
-        void cartridgeWrite(uint32_t start, uint8_t const * buffer, uint32_t numBytes) {
-            ASSERT(start < cartridgeCapacityBytes());
-            ASSERT(numBytes % FLASH_PAGE_SIZE == 0);
-            ASSERT(start + numBytes <= cartridgeCapacityBytes());
-            uint32_t offset = reinterpret_cast<uint32_t>(& __cartridge_filesystem_start) - XIP_BASE + start;
-            LOG(LL_LFS, "flash_range_program(" << offset << ", " << (uint32_t)FLASH_PAGE_SIZE << ") - start " << start << " numBytes " << numBytes);
-            while (numBytes > 0) {
-                {
-                    cpu::DisableInterruptsGuard g_;
-                    flash_range_program(offset, buffer, FLASH_PAGE_SIZE);
-                }
-                numBytes -= FLASH_PAGE_SIZE;
-                offset += FLASH_PAGE_SIZE;
-                buffer += FLASH_PAGE_SIZE;
-            }
-            // flush the cache to ensure that the new data is visible to XIP
-            flash_flush_cache();
-        }
-
-        void cartridgeErase(uint32_t start) {
-            ASSERT(start < cartridgeCapacityBytes());
-            ASSERT(start + FLASH_SECTOR_SIZE <= cartridgeCapacityBytes());
-            uint32_t offset = reinterpret_cast<uint32_t>(& __cartridge_filesystem_start) - XIP_BASE + start;
-            //TRACE_LITTLEFS("cart_fs_start: " << (uint32_t)(& __cartridge_filesystem_start));         
-            //TRACE_LITTLEFS("XIP_BASE:      " << (uint32_t)(XIP_BASE));
-            LOG(LL_LFS, "flash_range_erase(" << offset << ", " << (uint32_t)FLASH_SECTOR_SIZE << ") -- start " << start);
-            {
-                cpu::DisableInterruptsGuard g_;
-                flash_range_erase(offset, FLASH_SECTOR_SIZE);
-            }
-        }
-
-    } // namespace kiddo::hal::fs
-
     namespace memory {
 
         uint8_t * heapStart() {
@@ -850,80 +256,4 @@ namespace kiddo::hal {
 
     } // namespace kiddo::hal::memory
 
-    namespace storage {
-
-        /** Saves the provided bytes to AVR memory.
-         
-            The buffer is chunked into multiple write message bytes
-         */
-        void save(uint16_t start, uint8_t const * buffer, uint32_t numBytes) {
-            while (numBytes > 0) {
-                uint32_t tx = numBytes < 12 ? numBytes : 12;
-                i2c::sendAvrCommand(cmd::WriteStorage{start, buffer, tx});
-                numBytes -= tx;
-                start += tx;
-                buffer += tx;
-            }
-        }
-
-        /** Reads the AVR storage in one read. We use the write command write followed by I2C restart read.
-         */
-        void load(uint16_t start, uint8_t * buffer, uint32_t numBytes) {
-            // take over the bus, set the read address first, then wait enough time for the command to finish and then perform the actual read
-            i2c::enqueueSync([start, buffer, numBytes](){
-                cmd::ReadStorage cmd{start};
-                i2c_write_blocking(i2c0, KIDDO_MCU_I2C_ADDRESS, reinterpret_cast<uint8_t const *>(& cmd), sizeof(cmd), false);
-                cpu::delayMs(5);
-                i2c_read_blocking(i2c0, KIDDO_MCU_I2C_ADDRESS, buffer, numBytes, false);
-            });
-        }
-    } // namespace kiddo::hal::storage
-
-    namespace rumbler {
-        void setEffect(RumblerEffect const & effect) {
-            i2c::sendAvrCommand(cmd::SetRumblerEffect{effect});
-        }
-    } // namespace kiddo::hal::rumbler
-
-    namespace rgb {
-
-        void setEffect(Btn index, RGBEffect const & effect) {
-            switch (index) {
-                case Btn::Up:
-                case Btn::Down:
-                case Btn::Left:
-                case Btn::Right:
-                    i2c::sendAvrCommand(cmd::SetRGBEffect{0, effect});
-                    i2c::sendAvrCommand(cmd::SetRGBEffect{1, effect});
-                    i2c::sendAvrCommand(cmd::SetRGBEffect{2, effect});
-                    i2c::sendAvrCommand(cmd::SetRGBEffect{3, effect});
-                    break;
-                case Btn::Select:
-                    i2c::sendAvrCommand(cmd::SetRGBEffect{4, effect});
-                    break;
-                case Btn::Start:
-                    i2c::sendAvrCommand(cmd::SetRGBEffect{5, effect});
-                    break;
-                case Btn::A:
-                    i2c::sendAvrCommand(cmd::SetRGBEffect{7, effect});
-                    break;
-                case Btn::B:
-                    i2c::sendAvrCommand(cmd::SetRGBEffect{6, effect});
-                    break;
-                default:
-                    LOG(LL_WARN, "Unknown RGB index: " << static_cast<uint32_t>(index));
-                    break;
-            }
-        }
-
-        void setEffect(uint8_t index, RGBEffect const & effect) {
-            i2c::sendAvrCommand(cmd::SetRGBEffect{index, effect});
-        }
-
-        void setEffectAll(RGBEffect const & effect) {
-            i2c::sendAvrCommand(cmd::SetRGBEffectAll{effect});
-        }
-    } // namespace kiddo::hal::rgb
-
 } // namespace kiddo::hal
-

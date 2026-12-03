@@ -4,10 +4,13 @@
 #include "ST7789_rgb16.pio.h"
 
 #include <kiddo/hal.h>
+
+#include "../drivers_config.h"
+
+#if (KIDDO_SPLASHSCREEN_OFF != 1)
 #include <kiddo/graphics/png.h>
 #include <assets/images.h>
-
-#include "../config.h"
+#endif
 
 namespace kiddo {
 

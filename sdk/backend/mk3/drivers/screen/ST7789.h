@@ -4,12 +4,13 @@
 #include <platform.h>
 #include <platform/utils.h>
 
-#include <kiddo/kiddo.h>
+#include <kiddo/log.h>
+#include <kiddo/error.h>
 #include <kiddo/hal.h>
 #include <kiddo/graphics/color.h>
 #include <kiddo/graphics/geometry.h>
 
-#include "config.h"
+#include "../drivers_config.h"
 
 namespace kiddo {
 
@@ -139,7 +140,7 @@ namespace kiddo {
         static void waitVSync() { 
             while (gpio_get(RP_PIN_DISP_TE)); 
             while (! gpio_get(RP_PIN_DISP_TE))
-                yield();
+                hal::device::onYield();
         }
 
     private:
