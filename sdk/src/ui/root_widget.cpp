@@ -25,15 +25,15 @@ namespace kiddo::ui {
         // wait for next frame to keep steady FPS
         display::waitVSync();        
         // start rendering from rightmost column
-        hal::display::update([this, renderCol = width() - 1](Color::RGB565 * & buffer, uint32_t & bufferSize) mutable {
+        hal::display::update([this, renderCol = width() - 1](uint16_t * & buffer, uint32_t & bufferSize) mutable {
             ASSERT(renderCol >= 0);
             if (buffer == nullptr) {
-                buffer = renderBuffer_.front().data();
+                buffer = reinterpret_cast<uint16_t *>(renderBuffer_.front().data());
                 bufferSize = height();
                 ASSERT(bufferSize <= renderBuffer_.size());
                 renderBuffer_.swap();
             }
-            renderColumn(renderCol--, 0, buffer, height());
+            renderColumn(renderCol--, 0, reinterpret_cast<Color::RGB565 *>(buffer), height());
         });
     }
 

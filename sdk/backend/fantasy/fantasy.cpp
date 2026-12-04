@@ -408,20 +408,21 @@ namespace kiddo::hal {
             return internal::io::state;
         }
 
-        Point3D accelerometerState() {
-            return Point3D{0,0,0};
+        Orientation3D accelerometerState() {
+            return Orientation3D{0, 0, 0};
 
         }
 
-        Point3D gyroscopeState() {
-            return Point3D{0,0,0};
+        Orientation3D gyroscopeState() {
+            return Orientation3D{0, 0, 0};
         }
 
     } // namespace kiddo::hal::io
 
     namespace display {
 
-        void enable(Rect rect, RefreshDirection direction) {
+        void enable(int32_t x, int32_t y, int32_t width, int32_t height, RefreshDirection direction) {
+            Rect rect = Rect::XYWH(x, y, width, height);
             internal::display::rect = rect;
             internal::display::direction = direction;
             switch (direction) {
@@ -452,7 +453,7 @@ namespace kiddo::hal {
         }
 
         void update(Callback callback) {
-            Color::RGB565 * buffer = nullptr;
+            uint16_t * buffer = nullptr;
             uint32_t numPixels = internal::display::rect.width() * internal::display::rect.height();
             uint32_t bufferSize = 0;
             while (true) {
@@ -466,12 +467,12 @@ namespace kiddo::hal {
             }
         }
 
-        void update(Color::RGB565 const * buffer, uint32_t bufferSize) {
+        void update(uint16_t const * buffer, uint32_t bufferSize) {
             for (uint32_t i = 0; i < bufferSize; ++i)
                 internal::display::writePixel(buffer[i]);
         }
 
-        void update(Color::RGB565 const * buffer1, uint32_t bufferSize1, Color::RGB565 const * buffer2, uint32_t bufferSize2) {
+        void update(uint16_t const * buffer1, uint32_t bufferSize1, uint16_t const * buffer2, uint32_t bufferSize2) {
             update(buffer1, bufferSize1);
             update(buffer2, bufferSize2);
         }

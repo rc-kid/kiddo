@@ -1323,7 +1323,7 @@ namespace kiddo::gbcemu {
         display::waitUpdateDone();
         switch (displayMode_) {
             case DisplayMode::Native:
-                hal::display::update(buffer, 160);
+                hal::display::update(reinterpret_cast<uint16_t const *>(buffer), 160);
                 break;
             case DisplayMode::Scaled: {
                 // scale the row first 
@@ -1339,7 +1339,7 @@ namespace kiddo::gbcemu {
                         memset16(reinterpret_cast<uint16_t*>(pixels_.front().data()), 0, 26);
                         memset16(reinterpret_cast<uint16_t*>(pixels_.front().data() + 293), 0, 27);
                         ui::Header::instance()->renderRow(displayY_, 0, pixels_.front().data(), 320);
-                        hal::display::update(pixels_.front().data(), 320);
+                        hal::display::update(reinterpret_cast<uint16_t const *>(pixels_.front().data()), 320);
                     } else {
                         memset16(reinterpret_cast<uint16_t*>(pixels_.front().data()), 0, 26);
                         memset16(reinterpret_cast<uint16_t*>(pixels_.front().data() + 293), 0, 27);
@@ -1348,15 +1348,15 @@ namespace kiddo::gbcemu {
                         memmove(pixelsBackup_.front().data(), pixels_.front().data(), 320 * sizeof(Color::RGB565));
                         ui::Header::instance()->renderRow(displayY_, 0, pixels_.front().data(), 320);
                         ui::Header::instance()->renderRow(displayY_ + 1, 0, pixelsBackup_.front().data(), 320);
-                        hal::display::update(pixels_.front().data(), 320, pixelsBackup_.front().data(), 320);
+                        hal::display::update(reinterpret_cast<uint16_t const *>(pixels_.front().data()), 320, reinterpret_cast<uint16_t const *>(pixelsBackup_.front().data()), 320);
                         pixelsBackup_.swap();
                     }
 
                 } else {
                     if (rowScaling_[ly] == 1)
-                        hal::display::update(pixels_.front().data(), 320);
+                        hal::display::update(reinterpret_cast<uint16_t const *>(pixels_.front().data()), 320);
                     else
-                        hal::display::update(pixels_.front().data(), 320, pixels_.front().data(), 320);
+                        hal::display::update(reinterpret_cast<uint16_t const *>(pixels_.front().data()), 320, reinterpret_cast<uint16_t const *>(pixels_.front().data()), 320);
                 }
                 displayY_ += rowScaling_[ly];
                 if (displayY_ >= 240)
@@ -1367,7 +1367,7 @@ namespace kiddo::gbcemu {
                 if (ly < 20 && ui::Header::shouldRender())
                     ui::Header::instance()->renderRow(ly, 0, pixels_.front().data(), 320);
                 if (ly >= displayX2Start_ && ly < displayX2Start_ + 120) {
-                    hal::display::update(buffer, 320, buffer, 320);
+                    hal::display::update(reinterpret_cast<uint16_t const *>(buffer), 320, reinterpret_cast<uint16_t const *>(buffer), 320);
                     pixelsBackup_.swap();
                 }
                 displayY_ += 2;

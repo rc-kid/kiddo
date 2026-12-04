@@ -7,8 +7,6 @@
 #include <kiddo/log.h>
 #include <kiddo/error.h>
 #include <kiddo/hal.h>
-#include <kiddo/graphics/color.h>
-#include <kiddo/graphics/geometry.h>
 
 #include "../drivers_config.h"
 
@@ -104,9 +102,25 @@ namespace kiddo {
 
         static void setRefreshDirection(hal::display::RefreshDirection dir);
 
-        static Rect updateRegion() { return updateRegion_; }
+        /** Rectangle on the display, in the landscape (320x240) coordinates.
+         */
+        struct Region {
+            int32_t x;
+            int32_t y;
+            int32_t w;
+            int32_t h;
 
-        static void setUpdateRegion(Rect rect); 
+            int32_t top() const { return y; }
+            int32_t left() const { return x; }
+            int32_t bottom() const { return y + h; }
+            int32_t right() const { return x + w; }
+        };
+
+        static Region fullScreen() { return Region{0, 0, hal::display::WIDTH, hal::display::HEIGHT}; }
+
+        static Region updateRegion() { return updateRegion_; }
+
+        static void setUpdateRegion(Region rect); 
 
         /** Sets the framerate of the display.
          
@@ -227,8 +241,8 @@ namespace kiddo {
             gpio_put(RP_PIN_DISP_WRX, false);
         }
 
-        static inline hal::display::RefreshDirection refreshDir_ = hal::display::RefreshDirection::ColumnFirst;
-        static inline Rect updateRegion_ = Rect::WH(hal::display::WIDTH, hal::display::HEIGHT);
+        static hal::display::RefreshDirection refreshDir_;
+        static Region updateRegion_;
 
         // Low level driver constants
         static constexpr uint8_t SWRESET = 0x01;

@@ -66,6 +66,10 @@
 #define LL_I2C 1
 #endif
 
-namespace kiddo::hal::device {
+namespace kiddo {
+namespace hal {
+namespace device {
     Writer debugWrite();
+}
+}
 }

@@ -4,7 +4,8 @@
 #include <platform/tinydate.h>
 #include "drivers_config.h"
 
-namespace kiddo::cmd {
+namespace kiddo {
+namespace cmd {
     #define COMMAND(MSG_ID, NAME, ...)                               \
         PACKED(class NAME  {                                         \
         public:                                                      \
@@ -15,7 +16,7 @@ namespace kiddo::cmd {
             }                                                        \
             __VA_ARGS__                                              \
         });                                                          \
-        static_assert(sizeof(NAME) <= 131);              
+        static_assert(sizeof(NAME) <= 131, "command too large");
 
     #include "mcu_commands.inc"
 
@@ -32,3 +33,4 @@ namespace kiddo::cmd {
     }
 
 } // namespace kiddo::cmd
+} // namespace kiddo

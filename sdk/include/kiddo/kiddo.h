@@ -6,6 +6,8 @@
 #include <kiddo/error.h>
 #include <kiddo/log.h>
 #include <kiddo/hal.h>
+#include <kiddo/graphics/color.h>
+#include <kiddo/graphics/geometry.h>
 #include <kiddo/string.h>
 
 #define KIDDO_DEFAULT_ANIMATION_DURATION_MS 500
@@ -73,7 +75,10 @@ namespace kiddo {
      */
     void btnClearAll();
 
-    inline Point3D accel() { return hal::io::accelerometerState(); }
+    inline Point3D accel() {
+        Orientation3D a = hal::io::accelerometerState();
+        return Point3D{a.x, a.y, a.z};
+    }
 
     /** Power management functions & monitoring. 
      */

@@ -29,7 +29,7 @@ namespace kiddo {
             int16_t z;
         });
 
-        static_assert(sizeof(Orientation3D) == 6);
+        static_assert(sizeof(Orientation3D) == 6, "Orientation3D must be packed");
 
         /** Creates the accelerometer driver. Does not perform any communication with the chip, for this use the initialize() method below. 
          */
@@ -91,7 +91,7 @@ namespace kiddo {
             return result;
         }
 
-        void enableGyroscope(bool value) {
+        void enableGyroscope(bool /* value */) {
 
         }
 

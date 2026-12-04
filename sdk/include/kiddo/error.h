@@ -15,11 +15,15 @@ extern "C" {
     void debug_printf(char const * fmt, ...);
 }
 
-namespace kiddo::hal::device {
+namespace kiddo {
+namespace hal {
+namespace device {
     [[noreturn]] void fatalError(char const * file, uint32_t line, char const * msg_);
     [[noreturn]] void fatalError(char const * file, uint32_t line, char const * msg_, uint32_t payload);
 }
+}
 
-namespace kiddo::error {
+namespace error {
     constexpr char const * HW_FAIL = "HW_FAIL";
+}
 }

@@ -293,15 +293,15 @@ namespace kiddo {
         }
 
         // transaction ring buffer
-        static inline Transaction ring_[KIDDO_I2C_ASYNC_SLOTS];
+        static Transaction ring_[KIDDO_I2C_ASYNC_SLOTS];
         // index at which new transaction will be enqeueued 
-        static inline volatile uint32_t wi_ = 0;
+        static volatile uint32_t wi_;
         // index at which the transactions are transmitted/processed
-        static inline volatile uint32_t ri_ = 0;
+        static volatile uint32_t ri_;
         // attempts made with current packet (reset by moveToNext)
-        static inline volatile uint32_t attempts_ = 0;
+        static volatile uint32_t attempts_;
         // retrigger time in us (32bit), or 0 if no retrigger necessary
-        static inline TimePoint retrigger_;
+        static TimePoint retrigger_;
 
     }; // class i2c
 

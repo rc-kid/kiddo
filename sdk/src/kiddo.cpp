@@ -411,7 +411,7 @@ namespace kiddo {
         void enable(Rect rect, RefreshDirection  direction) {
             ASSERT(Rect::WH(WIDTH, HEIGHT).contains(rect));
             waitUpdateDone();
-            hal::display::enable(rect, direction);
+            hal::display::enable(rect.x, rect.y, rect.w, rect.h, direction);
             rect_ = rect;
             refreshDirection_ = direction;
         }
@@ -692,7 +692,7 @@ namespace kiddo {
             yield();
             g.renderColumn(i, 0, buffer, 240);
             yield();
-            hal::display::update(buffer, 240);
+            hal::display::update(reinterpret_cast<uint16_t const *>(buffer), 240);
             while (hal::display::updateActive())
                 yield();
         }

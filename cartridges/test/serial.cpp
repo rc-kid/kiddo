@@ -47,7 +47,7 @@ int main() {
         }
         if (fps == 60) {
             LOG(LL_INFO, ++i << " num te: " << numTe);
-            Point3D acc = hal::io::accelerometerState();
+            Orientation3D acc = hal::io::accelerometerState();
             LOG(LL_INFO, "    x: " << acc.x);
             LOG(LL_INFO, "    y: " << acc.y);
             LOG(LL_INFO, "    z: " << acc.z);

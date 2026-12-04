@@ -14,6 +14,8 @@
 
 namespace kiddo {
 
+    hal::display::RefreshDirection ST7789::refreshDir_ = hal::display::RefreshDirection::ColumnFirst;
+    ST7789::Region ST7789::updateRegion_ = ST7789::fullScreen();
 
     void ST7789::reset() {
 
@@ -43,7 +45,7 @@ namespace kiddo {
         //sendCommand(MADCTL, 0_u8);
         //setRefreshDirection(ST7789::DisplayMode::Native);
         sendCommand(INVON);
-        updateRegion_ = Rect::WH(hal::display::WIDTH, hal::display::HEIGHT);
+        updateRegion_ = fullScreen();
         setUpdateRegion(updateRegion_);
         // and now do the png file
         // now clear the entire display black
@@ -55,7 +57,7 @@ namespace kiddo {
         beginCommand(RAMWR);
         gpio_put(RP_PIN_DISP_DCX, true);
         PNG png = PNG::fromBuffer(assets::logo16);
-        png.decodeRGB([&](uint16_t * line, [[maybe_unused]] int lineNum, int lineWidth){
+        png.decodeRGB([&](uint16_t * line, int /* lineNum */, int lineWidth){
             for (int i = 0; i < lineWidth; ++i)
                 sendWord(line[i]);
         });
@@ -84,7 +86,7 @@ namespace kiddo {
 
     void ST7789::clear(uint16_t color) {
         setRefreshDirection(hal::display::RefreshDirection::ColumnFirst);
-        setUpdateRegion(Rect::WH(hal::display::WIDTH, hal::display::HEIGHT));
+        setUpdateRegion(fullScreen());
         beginCommand(RAMWR);
         gpio_put(RP_PIN_DISP_DCX, true);
         for (size_t i = 0, e = hal::display::WIDTH * hal::display::HEIGHT; i < e; ++i)
@@ -94,11 +96,11 @@ namespace kiddo {
         end();
     }
 
-    void ST7789::setUpdateRegion(Rect rect) {
+    void ST7789::setUpdateRegion(Region rect) {
         updateRegion_ = rect;
         switch (refreshDir_) {
             case hal::display::RefreshDirection::ColumnFirst: {
-                Coord offset = 320 - rect.right();
+                int32_t offset = 320 - rect.right();
                 setColumnRange(rect.top(), rect.bottom() - 1);
                 setRowRange(rect.left() + offset, rect.right() + offset - 1);
                 break;

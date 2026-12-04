@@ -1,12 +1,14 @@
 #pragma once
 
+#include <cstdint>
+#include <functional>
+
 #include <platform.h>
 #include <platform/writer.h>
 #include <platform/tinydate.h>
 
-#include <kiddo/graphics/color.h>
-#include <kiddo/graphics/geometry.h>
-
+// device.h uses ASSERT, but leaves its definition to the includer (the IO MCU firmwares define their own)
+#include <kiddo/error.h>
 #include <kiddo/device.h>
 
 /** Hardware Abstraction Layer
@@ -20,7 +22,8 @@
 
  */
 
-namespace kiddo::hal {
+namespace kiddo {
+namespace hal {
 
 
     namespace device {
@@ -124,9 +127,9 @@ namespace kiddo::hal {
          */
         DeviceState state();
         
-        Point3D accelerometerState();
+        Orientation3D accelerometerState();
 
-        Point3D gyroscopeState();
+        Orientation3D gyroscopeState();
 
     } // namespace kiddo::hal::io
 
@@ -140,19 +143,19 @@ namespace kiddo::hal {
      */
     namespace display {
 
-        constexpr Coord WIDTH = 320;
-        constexpr Coord HEIGHT = 240;
+        constexpr int32_t WIDTH = 320;
+        constexpr int32_t HEIGHT = 240;
 
-        /** Buffer rendering callback.
+        /** Buffer rendering callback. Pixels are RGB565.
          */
-        using Callback = std::function<void(Color::RGB565 * & buffer, uint32_t & bufferSize)>; 
+        using Callback = std::function<void(uint16_t * & buffer, uint32_t & bufferSize)>; 
 
         enum class RefreshDirection {
             ColumnFirst,
             RowFirst,
         }; 
 
-        void enable(Rect rect, RefreshDirection direction); 
+        void enable(int32_t x, int32_t y, int32_t width, int32_t height, RefreshDirection direction); 
 
         void disable();
 
@@ -162,9 +165,9 @@ namespace kiddo::hal {
 
         void update(Callback callback);
 
-        void update(Color::RGB565 const * buffer, uint32_t bufferSize);
+        void update(uint16_t const * buffer, uint32_t bufferSize);
 
-        void update(Color::RGB565 const * buffer1, uint32_t bufferSize1, Color::RGB565 const * buffer2, uint32_t bufferSize2);
+        void update(uint16_t const * buffer1, uint32_t bufferSize1, uint16_t const * buffer2, uint32_t bufferSize2);
 
         bool updateActive();
 
@@ -294,4 +297,5 @@ namespace kiddo::hal {
         void setEffectAll(RGBEffect const & effect);
     } // namespace kiddo::hal::led
 
+} // namespace kiddo::hal
 } // namespace kiddo

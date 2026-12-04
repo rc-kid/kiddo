@@ -98,7 +98,7 @@ namespace kiddo::ui {
                 // TODO resetting to bg color for each row is simple, but not ideal, however, displaying the background color is non-trivial as we do not know if the rest of the screen had bg on it, nor do we know the bg position, so there could be tearing
                 memset16(reinterpret_cast<uint16_t*>(buffer), ui::Style::defaultBg().toRGB565(), 320);
                 instance()->renderRow(row, 0, buffer, 320);
-                hal::display::update(buffer, 320);
+                hal::display::update(reinterpret_cast<uint16_t const *>(buffer), 320);
                 while (hal::display::updateActive())
                     yield();
             }

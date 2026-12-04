@@ -40,11 +40,11 @@ public:
         set(1, 1, 0);
     }
 
-    constexpr TinyDate(uint8_t d, uint8_t m, uint16_t y) {
+    CONSTEXPR14 TinyDate(uint8_t d, uint8_t m, uint16_t y) {
         set(d, m, y);
     }
 
-    constexpr TinyDate(uint32_t mjd) {
+    CONSTEXPR14 TinyDate(uint32_t mjd) {
         // convert MJD to day, month, year
         // algorithm from https://en.wikipedia.org/wiki/Julian_day
         uint32_t j = mjd + 2400001 + 68569;
@@ -81,7 +81,7 @@ public:
 
         See https://howardhinnant.github.io/date_algorithms.html#days_from_civil
     */
-    constexpr uint32_t mjd() const {
+    CONSTEXPR14 uint32_t mjd() const {
         uint32_t y = year();
         uint32_t m = month();
         if (m <= 2)
@@ -94,7 +94,7 @@ public:
         return era * 146097 + doe - 678881;
     }
 
-    constexpr void set(uint8_t day, uint8_t month, uint16_t year) {
+    CONSTEXPR14 void set(uint8_t day, uint8_t month, uint16_t year) {
         if (month == 0)
             month = 1;
         if (month > 12)
@@ -159,7 +159,7 @@ public:
 
     DayOfWeek dayOfWeek() const { return dayOfWeek(day_, month(), year()); }
 
-    constexpr uint8_t daysInMonth() const { return daysInMonth(month(), year()); }
+    CONSTEXPR14 uint8_t daysInMonth() const { return daysInMonth(month(), year()); }
 
     /** Increments the date by one day.
      */
@@ -231,7 +231,7 @@ public:
         return (year % 100 != 0) || (year % 400 == 0);
     }
 
-    constexpr static uint8_t daysInMonth(uint8_t month, uint16_t year) {
+    CONSTEXPR14 static uint8_t daysInMonth(uint8_t month, uint16_t year) {
         switch (month) {
             case 1: // Jan
             case 3: // Mar
@@ -273,7 +273,7 @@ public:
         second_{static_cast<uint8_t>(seconds % 60)} {
     }
 
-    constexpr TinyTime(uint8_t h, uint8_t m, uint8_t s = 0) {
+    CONSTEXPR14 TinyTime(uint8_t h, uint8_t m, uint8_t s = 0) {
         set(h, m, s);
     }
 
@@ -281,7 +281,7 @@ public:
     uint8_t minute() const { return minute_; }
     uint8_t second() const { return second_; }
 
-    constexpr void set(uint8_t h, uint8_t m, uint8_t s = 0) {
+    CONSTEXPR14 void set(uint8_t h, uint8_t m, uint8_t s = 0) {
         hour_ = h % 24;
         minute_ = m % 60;
         second_ = s % 60;

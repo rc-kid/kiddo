@@ -2,6 +2,8 @@
 
 #include <kiddo/memory.h>
 #include <kiddo/string.h>
+#include <kiddo/graphics/color.h>
+#include <kiddo/graphics/geometry.h>
 
 namespace kiddo {
 

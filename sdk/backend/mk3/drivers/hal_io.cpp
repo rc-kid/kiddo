@@ -121,7 +121,7 @@ namespace hal {
             UNIMPLEMENTED;
         }
 
-        void scheduleWakeup(uint32_t timeoutSeconds, uint32_t payload) {
+        void scheduleWakeup(uint32_t /* timeoutSeconds */, uint32_t /* payload */) {
             UNIMPLEMENTED;
         }
 
@@ -168,12 +168,12 @@ namespace hal {
             return internal::io::state;
         }
 
-        Point3D accelerometerState() {
+        Orientation3D accelerometerState() {
             using namespace internal::io;
-            return Point3D{accelState.x, accelState.y, accelState.z};
+            return Orientation3D{accelState.x, accelState.y, accelState.z};
         }
 
-        Point3D gyroscopeState() {
+        Orientation3D gyroscopeState() {
             UNREACHABLE;
         }
 

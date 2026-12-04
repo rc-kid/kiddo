@@ -84,3 +84,31 @@ pico_wrap_function(libkiddo malloc)
 pico_wrap_function(libkiddo calloc)
 pico_wrap_function(libkiddo realloc)
 pico_wrap_function(libkiddo free)
+
+# The drivers (drivers/ folder) are shared with other runtimes, such as the MakeCode Arcade port, which build them with
+# -std=c++11. Compile them once more as C++11 (into an object library that is not linked anywhere), so that newer
+# language features in the drivers, or in the headers they include, break the build here.
+file(GLOB_RECURSE DRIVERS_SRC "drivers/*.cpp")
+add_library(libkiddo_drivers_cxx11 OBJECT ${DRIVERS_SRC})
+set_target_properties(libkiddo_drivers_cxx11 PROPERTIES CXX_STANDARD 11 CXX_EXTENSIONS OFF)
+target_compile_options(libkiddo_drivers_cxx11 PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:-Werror=c++14-extensions -Werror=c++17-extensions -Werror=c++20-extensions>
+)
+target_include_directories(libkiddo_drivers_cxx11 PRIVATE
+    "${CMAKE_SOURCE_DIR}/lib/platform/rp2350"
+    "${CMAKE_SOURCE_DIR}/sdk/backend/mk3"
+    # the generated PIO headers
+    "${CMAKE_CURRENT_BINARY_DIR}"
+)
+target_link_libraries(libkiddo_drivers_cxx11 PRIVATE
+    pico_stdlib
+    pico_rand
+    hardware_i2c
+    hardware_pio
+    hardware_spi
+    hardware_dma
+    hardware_pwm
+    hardware_sync
+)
+# the PIO headers are generated for libkiddo
+add_dependencies(libkiddo_drivers_cxx11 libkiddo)

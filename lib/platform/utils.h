@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "definitions.h"
+
 /** Literal constructors for unsigned types with varying sizes. 
  */
 inline constexpr uint8_t operator "" _u8(unsigned long long value) { return static_cast<uint8_t>(value); }
@@ -27,23 +29,16 @@ namespace platform {
     }
 
     inline constexpr uint8_t fromHex(char c) {
-        if (c >= '0' && c <= '9')
-            return c - '0';
-        else if (c >= 'A' && c <= 'F')
-            return c - 'A' + 10;
-        else if (c>= 'a' && c <= 'f')
-            return c - 'a' + 10;
-        else
-            return 0;
+        return (c >= '0' && c <= '9') ? c - '0'
+            : (c >= 'A' && c <= 'F') ? c - 'A' + 10
+            : (c >= 'a' && c <= 'f') ? c - 'a' + 10
+            : 0;
     }
 
     inline constexpr char toHex(uint8_t value) {
-        if (value < 10)
-            return '0' + value;
-        else if (value < 16)
-            return 'a' + value - 10;
-        else 
-            return '?'; // error
+        return (value < 10) ? '0' + value
+            : (value < 16) ? 'a' + value - 10
+            : '?'; // error
     }
 
     inline int parseInt(char const * & str) {
@@ -66,7 +61,7 @@ namespace platform {
         return (x >> 8) | (x << 8);
     }
 
-    inline constexpr void swapBytesInPlace(uint16_t & x) {
+    inline CONSTEXPR14 void swapBytesInPlace(uint16_t & x) {
         x = (x >> 8) | (x << 8);
     }
 

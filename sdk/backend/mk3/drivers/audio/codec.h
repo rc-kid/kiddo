@@ -549,13 +549,13 @@ namespace kiddo {
             return (result[0] << 8) | result[1];;
         }
 
-        static inline int mclkSm_ = -1;
-        static inline uint mclkOffset_ = 0;
+        static int mclkSm_;
+        static uint mclkOffset_;
 
-        static inline int i2sSm_ = -1;
-        static inline uint playbackOffset_ = 0;
+        static int i2sSm_;
+        static uint playbackOffset_;
 
-        static inline uint recordOffset_ = 0;
+        static uint recordOffset_;
 
         enum class Mode {
             None, 
@@ -563,9 +563,9 @@ namespace kiddo {
             Record
         };
 
-        static inline Mode mode_ = Mode::None;
+        static Mode mode_;
 
-        static inline uint32_t sampleRate_ = 0;
+        static uint32_t sampleRate_;
 
     }; // kiddo::Codec
 

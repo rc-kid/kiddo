@@ -28,9 +28,9 @@ namespace display {
     volatile uint32_t pixelsToWrite = 0;
 
     int32_t dmaChannel = -1;
-    Color::RGB565 * buffer = nullptr;
+    uint16_t * buffer = nullptr;
     uint32_t bufferSize = 0;
-    Color::RGB565 * backBuffer = nullptr;
+    uint16_t * backBuffer = nullptr;
     uint32_t backBufferSize = 0;
 
     /** Waits for any ongoing display update to finish (with 1 second timeout).
@@ -141,14 +141,14 @@ namespace display {
 namespace hal {
 namespace display {
 
-    void enable(Rect rect, RefreshDirection direction) {
-        LOG(LL_INFO, "Display reset " << rect);
+    void enable(int32_t x, int32_t y, int32_t width, int32_t height, RefreshDirection direction) {
+        LOG(LL_INFO, "Display reset " << x << "," << y << " " << width << "x" << height);
         internal::display::waitUpdateDone();
         // cancel any ongoing DMA update
         internal::display::enterCommandMode();
         // leave the update mode so that we can send commands
         ST7789::setRefreshDirection(direction);
-        ST7789::setUpdateRegion(rect);
+        ST7789::setUpdateRegion(ST7789::Region{x, y, width, height});
         // and enter the update mode again
         internal::display::enterUpdateMode();
     }
@@ -183,30 +183,30 @@ namespace display {
         dma_channel_set_transfer_count(dmaChannel, bufferSize, true);
     }
 
-    void update(Color::RGB565 const * buffer, uint32_t bufferSize) {
+    void update(uint16_t const * buffer, uint32_t bufferSize) {
         using namespace internal::display;
         waitUpdateDone();
         ASSERT(! updateActive());
         ASSERT(internal::display::buffer == nullptr);
         ASSERT(internal::display::backBuffer == nullptr);
         cb = nullptr;
-        internal::display::buffer = const_cast<Color::RGB565 *>(buffer);
+        internal::display::buffer = const_cast<uint16_t *>(buffer);
         internal::display::bufferSize = bufferSize;
         pixelsToWrite = bufferSize;
         dma_channel_set_read_addr(dmaChannel, buffer, false);
         dma_channel_set_transfer_count(dmaChannel, bufferSize, true);
     }
 
-    void update(Color::RGB565 const * buffer1, uint32_t bufferSize1, Color::RGB565 const * buffer2, uint32_t bufferSize2) {
+    void update(uint16_t const * buffer1, uint32_t bufferSize1, uint16_t const * buffer2, uint32_t bufferSize2) {
         using namespace internal::display;
         waitUpdateDone();
         ASSERT(! updateActive());
         ASSERT(buffer == nullptr);
         ASSERT(backBuffer == nullptr);
         cb = nullptr;
-        internal::display::buffer = const_cast<Color::RGB565 *>(buffer1);
+        internal::display::buffer = const_cast<uint16_t *>(buffer1);
         internal::display::bufferSize = bufferSize1;
-        internal::display::backBuffer = const_cast<Color::RGB565 *>(buffer2);
+        internal::display::backBuffer = const_cast<uint16_t *>(buffer2);
         internal::display::backBufferSize = bufferSize2;
         pixelsToWrite = bufferSize1 + bufferSize2;
         dma_channel_set_read_addr(dmaChannel, internal::display::buffer, false);

@@ -42,6 +42,14 @@ namespace platform {
 #define NORETURN(...) __attribute__((noreturn)) __VA_ARGS__
 #endif
 
+/** constexpr for functions whose body needs C++14 (more than a single return statement, or changing the object). Such functions are constexpr in C++14 and later, and plain functions when compiled as C++11.
+ */
+#if defined(__cplusplus) && (__cplusplus >= 201402L)
+#define CONSTEXPR14 constexpr
+#else
+#define CONSTEXPR14
+#endif
+
 
 
 

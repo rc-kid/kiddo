@@ -42,7 +42,7 @@ namespace platform {
          
             The code is straight from Adafruit Neopixel library.
         */
-        static constexpr Color HSV(uint16_t h, uint8_t s, uint8_t v) {
+        static CONSTEXPR14 Color HSV(uint16_t h, uint8_t s, uint8_t v) {
             uint8_t red = 0, green = 0, blue = 0;
             // Remap 0-65535 to 0-1529. Pure red is CENTERED on the 64K rollover;
             // 0 is not the start of pure red, but the midpoint...a few values above

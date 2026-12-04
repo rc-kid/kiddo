@@ -316,17 +316,17 @@ namespace kiddo {
             display::waitVSync();        
             // render the canvas column by column
             renderCol_ = width() - 1;
-            hal::display::update([this](Color::RGB565 * & buffer, uint32_t & bufferSize) {
+            hal::display::update([this](uint16_t * & buffer, uint32_t & bufferSize) {
                 if (renderCol_ < 0) {
                     buffer = nullptr;
                     return;
                 } else if (buffer == nullptr) {
-                    buffer = renderBuffer_.front().data();
+                    buffer = reinterpret_cast<uint16_t *>(renderBuffer_.front().data());
                     bufferSize = height();
                     ASSERT(bufferSize <= renderBuffer_.size());
                     renderBuffer_.swap();
                 }
-                canvas_.renderColumn(renderCol_--, 0, buffer, height());
+                canvas_.renderColumn(renderCol_--, 0, reinterpret_cast<Color::RGB565 *>(buffer), height());
             });
         }
 

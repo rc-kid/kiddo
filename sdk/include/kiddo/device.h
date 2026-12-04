@@ -16,6 +16,14 @@ class KidDo;
 
 namespace kiddo {
 
+    /** Raw reading of a 3 axis sensor (accelerometer, gyroscope).
+     */
+    struct Orientation3D {
+        int16_t x;
+        int16_t y;
+        int16_t z;
+    };
+
     enum class PowerMode {
         Normal,
         Boost,
