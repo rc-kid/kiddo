@@ -15,9 +15,15 @@
 #define KIDDO_ST7789_PIO pio0
 
 /** DMA IRQ lines (0..3) to which the drivers route their DMA channels, one setting per DMA user. The runtime owns the IRQs and must install a handler on every distinct line used here, see internal::device::dmaIrqHandler() in drivers_internal.h. Several users may share a line.
+
+    A runtime may set them on the compiler command line, to keep the drivers off the lines it uses itself (e.g. CODAL from MakeCode Arcade dispatches DMA_IRQ_0 and DMA_IRQ_1 on its own).
  */
+#ifndef KIDDO_DISPLAY_DMA_IRQ_INDEX
 #define KIDDO_DISPLAY_DMA_IRQ_INDEX 0
+#endif
+#ifndef KIDDO_AUDIO_DMA_IRQ_INDEX
 #define KIDDO_AUDIO_DMA_IRQ_INDEX 0
+#endif
 
 /** I2C speed for the RP2350 master driver (the IO MCU slave is configured for the same speed).
  */
