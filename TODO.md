@@ -8,7 +8,8 @@
 - audio codec GPIO1 should have test point
 - verify GPIO1 is tied to ground when not used, or set output to GND
 - headphone jack soldered by JLCPCB? 
-
+- add FET protection to divider bottom for multimeter and reverse protection for the autogain gpios
+- verify the protection on both for: 24V at all costs, 24V negated, 24V when device powered off
 
 # Puya & mkIV
 

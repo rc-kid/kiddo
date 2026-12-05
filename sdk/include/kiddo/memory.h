@@ -226,6 +226,10 @@ namespace kiddo {
         constexpr immutable_ptr(nullptr_t) : ptr_{nullptr} {}
 
 
+        /** Creates immutable ptr from given pointer. 
+         
+            Because immutable pointers also need to know the size of the data they point to, the constructor takes the size of the data (number of elements of type T) as the second argument. The size is necessary from making a mutable copy.
+         */
         constexpr explicit immutable_ptr(T const * ptr, uint32_t size): ptr_{ptr}, size_{size} {
             ASSERT(Heap::contains(ptr) || hal::memory::isImmutableDataPtr(ptr) || ptr == nullptr);
         }

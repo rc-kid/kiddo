@@ -261,7 +261,11 @@ For backlight, we use [AP2502](datasheets/AP2502.pdf), which can sink up to 80mA
 
 `RESX` has a `10k` pull-up and `1uF` to ground, which gives a ~10ms reset pulse on power on.
 
-## Cartridge Connector
+## CartridgeS
+
+Each cartridge must contain at least a flash chip containing the firmware for the RP2350. I am currently using the Winbond W25Q128JVS, which is around 2.4 EUR per piece. I can try if [ZD25Q128CSIGT](https://jlcpcb.com/partdetail/Zetta-ZD25Q128CSIGT/C19626875) will work, which is a lot cheaper at 1 EUR per piece.
+
+### Cartridge Connector
 
 > TODO describe
 
