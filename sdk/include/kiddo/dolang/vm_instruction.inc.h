@@ -18,22 +18,98 @@ INS(HALT, OpcodeOnly,
     goto loopExit;
 )
 
-
-
-
 /** Calls the function in the source1 register. The arguments start at source2 register. 
  */
 INS(CALL, Reg_Reg_Reg, 
+    UNIMPLEMENTED;
 )
 
-/** Calls the native function in the source1 register. The arguments start at source2 register. 
+/** Calls given native function with dolang's calling convetion.
+ 
+    CALL_NATIVE targetReg, funIndexReg, argStartReg
  
     The native function is a C++ function that is stored in the constant pool. 
  */
 INS(CALL_NATIVE, Reg_Reg_Reg, 
+    NativeFunction const & f = program_->nativeFunction(r<uint32_t>(ins.source1()));
+    f.call(*this, ins.target(), f.funcPtr(), ins.source2());
 )
 
+/** Unconditional relative jump. 
+ */
+INS(BR, I16, 
+    pc_ += ins.imm_i16();
+)
 
+/** Branchg if Integer is True.
+ */
+INS(BRIT, Reg_I16,
+    if (r<int32_t>(ins.target()) != 0)
+        pc_ += ins.imm_i16();
+)
+
+/** Branch if Integer is False.
+ */
+INS(BRIF, Reg_I16,
+    if (r<int32_t>(ins.target()) == 0)
+        pc_ += ins.imm_i16();
+)
+
+/** Branch if 32bit values are identical.
+ */
+INS(BREQ32, Reg_Reg_I8,
+    if (r<uint32_t>(ins.source1()) == r<uint32_t>(ins.source2()))
+        pc_ += ins.imm_i8();
+)
+
+/** Branch if 64bit values are identical. 
+ */
+INS(BREQ64, Reg_Reg_I8,
+    if (r<uint64_t>(ins.source1()) == r<uint64_t>(ins.source2()))
+        pc_ += ins.imm_i8();
+)
+
+/** Branch if 32bit values are not identical.
+ */
+INS(BRNE32, Reg_Reg_I8,
+    if (r<uint32_t>(ins.source1()) != r<uint32_t>(ins.source2()))
+        pc_ += ins.imm_i8();
+)
+
+/** Branch if 64bit values are not identical. 
+ */
+INS(BRNE64, Reg_Reg_I8,
+    if (r<uint64_t>(ins.source1()) != r<uint64_t>(ins.source2()))
+        pc_ += ins.imm_i8();
+)
+
+/** Branch if integer less than. 
+ */
+INS(BRLTI, Reg_Reg_I8,
+    if (r<int32_t>(ins.source1()) < r<int32_t>(ins.source2()))
+        pc_ += ins.imm_i8();
+)
+
+/** Branch if integer less than or equal to. 
+ */
+INS(BRLTEI, Reg_Reg_I8,
+    if (r<int32_t>(ins.source1()) <= r<int32_t>(ins.source2()))
+        pc_ += ins.imm_i8();
+)
+
+/** Branch if integer greater than. 
+ */
+INS(BRGTI, Reg_Reg_I8,
+    if (r<int32_t>(ins.source1()) > r<int32_t>(ins.source2()))
+        pc_ += ins.imm_i8();
+)
+
+/** Branch if integer greater than or equal to. 
+ */
+INS(BRGTEI, Reg_Reg_I8,
+    if (r<int32_t>(ins.source1()) >= r<int32_t>(ins.source2()))
+        pc_ += ins.imm_i8();
+)
 
 /** Loads an integer immediate value into an integer register. 
  
@@ -43,18 +119,20 @@ INS(LOADI, Reg_I16,
     r<int32_t>(ins.target()) = ins.imm_i16();
 )
 
+/** Loads  32bit constant from constant pool into a register.
+ */
 INS(LOAD_CONST32, Reg_U16,
     r<uint32_t>(ins.target()) = cp<uint32_t>(ins.imm_u16());
 )
 
+/** Loads a 64bit constant from the constant pool into a register.
+ */
 INS(LOAD_CONST64, Reg_U16,
     r<uint64_t>(ins.target()) = cp<uint64_t>(ins.imm_u16());
 )
 
 
 /** Integer Arithmetics. 
- 
-
  */
 INS(ADDI, Reg_Reg_Reg, 
     r<int32_t>(ins.target()) = r<int32_t>(ins.source1()) + r<int32_t>(ins.source2());

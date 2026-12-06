@@ -4,6 +4,8 @@
 
 namespace kiddo::dolang {
 
+    class VM;
+
     /** Function code. 
      
         Each function represents a sequence of instructions and the associated metadata required at runtime, which is currently only the number of registers and their types necessary for the garbage collector.
@@ -60,6 +62,63 @@ namespace kiddo::dolang {
         uint32_t numRegisters_ = 0;
     }; 
 
+    /** Native function entry.
+     
+        Also defines a native function call wrappers. 
+     */
+    class NativeFunction {
+    public:
+
+        using Wrapper = void (*)(VM &, uint32_t, void *, uint32_t);
+
+        template<typename RET, typename ... ARGS>
+        NativeFunction(RET (*func)(ARGS...)):
+            funcPtr_{reinterpret_cast<void *>(func)},
+            wrapper_{& wrapper<RET, ARGS...>} {
+        }
+
+        void * funcPtr() const { return funcPtr_; }
+        Wrapper wrapper() const { return wrapper_; }
+
+        void call(VM & vm, uint32_t retIndex, void * func, uint32_t argIndex) const {
+            wrapper_(vm, retIndex, func, argIndex);
+        }
+
+    private:
+
+        void * funcPtr_ = nullptr;
+        Wrapper wrapper_ = nullptr;
+
+        /** Wrapper for calling native functions. 
+         
+            Templated by the return type and the argument types of the native function. Takes the running VM, the index of start of the arguments in the register file, the indes of the return register and the function pointer itself. 
+
+            The wrapper reads the arguments from the register file, advancing the argIndex (note that based on the size of the arguments, the register file advances accordingly), then calls the native function with those argument values and then stores there return value in the return register, unless it is void).
+         */
+        template<typename RET, typename... ARGS>
+        static void wrapper(VM & vm, uint32_t retIndex, void * func, uint32_t argIndex) {
+            wrapperImpl(
+                vm,
+                retIndex,
+                reinterpret_cast<RET (*)(ARGS...)>(func),
+                argIndex,
+                std::index_sequence_for<ARGS...>{}
+            );
+        }   
+
+        /** Calculates the offset of the given argument in the register file based on types of all arguments. 
+         
+            Works by the base case with first argument being always index 0 and the subsequent arguments recursively by adding the sizes of previous arguments to the offset. The returned offset is offset in slots, not bytes (each slot is 4 bytes).
+         */
+        template<size_t I, typename... Ts>
+        struct ArgOffset;
+
+        /** Native call wrapper implementation. 
+         */
+        template<typename RET, typename... ARGS, size_t... I>
+        static void wrapperImpl(VM & vm, uint32_t retIndex, RET (*func)(ARGS...), uint32_t argIndex, std::index_sequence<I...>);
+    }; 
+
     /** Whole program code.
 
         The program is simply a collection of functions and a constant pool, together with its type metadata for the garbage collector. 
@@ -74,12 +133,30 @@ namespace kiddo::dolang {
 
         uint32_t numFunctions() const { return functions_.size(); }
 
+        NativeFunction const & nativeFunction(uint32_t index) const {
+            ASSERT(index < nativeFunctions_.size());
+            return nativeFunctions_[index];
+        }
+
+        uint32_t numNativeFunctions() const { return nativeFunctions_.size(); }
+
         Program(Function function) {
             functions_.push_back(std::move(function));
         }
 
+        Program & operator << (Function function) {
+            functions_.push_back(std::move(function));
+            return *this;
+        }
+
+        Program & operator << (NativeFunction nativeFunction) {
+            nativeFunctions_.push_back(std::move(nativeFunction));
+            return *this;
+        }
+
     private:
         std::vector<Function> functions_;
+        std::vector<NativeFunction> nativeFunctions_;
     };
 
     /** doLang virtual machine.
@@ -146,19 +223,31 @@ namespace kiddo::dolang {
             loop();
         }
 
+        /** Returns current frame register at given offset converted to the specified type.
+         */
         template<typename T>
-        T const & getRegister(uint32_t offset) { 
-            RegisterFile * rf = registers_;
-            while (true) {
-                ASSERT(rf != nullptr);
-                if (offset < rf->size())
-                    return * reinterpret_cast<T *>(rf->begin() + offset);
-                offset -= rf->size();
-                rf = rf->parent();
-            }
+        T & r(uint8_t offset) { return * reinterpret_cast<T *>(bp_ + offset); }
+
+        template<typename T>
+        T const & r(uint8_t offset) const { return * reinterpret_cast<T const *>(bp_ + offset); }
+
+
+        /** Returns constant pool at given offset converted to the specified type.
+         */
+        template<typename T>
+        T const & cp(uint8_t offset) const { return * reinterpret_cast<T const *>(cp_ + offset); }
+
+
+        /** Returns the size of given type in the VM slots (each slot is uint32_t, and therefore 4 bytes long).
+          */
+        template<typename T>
+        static constexpr uint32_t sizeInSlots() {
+            return (sizeof(T) + sizeof(uint32_t) - 1) / sizeof(uint32_t);
         }
 
+
     private:
+
 
         void resetRegisters() {
             if (registers_ == nullptr) {
@@ -198,17 +287,6 @@ namespace kiddo::dolang {
          */
         RegisterFile * registers_ = nullptr;
 
-        /** Returns current frame register at given offset converted to the specified type.
-         */
-        template<typename T>
-        T & r(uint8_t offset) { return * reinterpret_cast<T *>(bp_ + offset); }
-
-        /** Returns constant pool at given offset converted to the specified type.
-         */
-        template<typename T>
-        T & cp(uint8_t offset) { return * reinterpret_cast<T *>(cp_ + offset); }
-
-
         /** Program counter,
          */
         Instruction const * pc_ = nullptr;
@@ -233,6 +311,39 @@ namespace kiddo::dolang {
 
 
     }; // dolang::VM
+
+
+    template<typename T, typename... Ts>
+    struct NativeFunction::ArgOffset<0, T, Ts...> {
+        static constexpr uint32_t value = 0;
+    };
+
+
+    template<size_t I, typename T, typename... Ts>
+    struct NativeFunction::ArgOffset<I, T, Ts...> {
+        static constexpr uint32_t value =
+            VM::sizeInSlots<T>() + ArgOffset<I - 1, Ts...>::value;
+    };
+
+    /** Native call wrapper implementation. 
+     */
+    template<typename RET, typename... ARGS, size_t... I>
+    inline void NativeFunction::wrapperImpl(VM & vm, uint32_t retIndex, RET (*func)(ARGS...), uint32_t argIndex, std::index_sequence<I...>) {
+        if constexpr (std::is_void_v<RET>) {
+            func(
+                vm.r<ARGS>(
+                    argIndex + ArgOffset<I, ARGS...>::value
+                )...
+            );
+        } else {
+            RET ret = func(
+                vm.r<ARGS>(
+                    argIndex + ArgOffset<I, ARGS...>::value
+                )...
+            );
+            vm.r<RET>(retIndex) = ret;
+        }
+    }
 
 } // namespace kiddo::dolang
 

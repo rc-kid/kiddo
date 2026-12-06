@@ -9,7 +9,7 @@ namespace {
     T run(Program const & program) {
         VM vm;
         vm.run(& program);
-        return vm.getRegister<T>(0);
+        return vm.r<T>(0);
     }
 }
 
@@ -42,4 +42,24 @@ TEST(dolang, vm_subi) {
         Instruction::HALT()
     }};
     EXPECT(run<int32_t>(p), -1);
+}
+
+
+namespace {
+    int32_t nativeAdd(int32_t a, int32_t b) {
+        return a + b;
+    }
+}
+
+TEST(dolang, vm_nativeCall) {
+
+    Program p{Function{
+        Instruction::LOADI(1, 3),
+        Instruction::LOADI(2, 33),
+        Instruction::LOADI(3, 0),
+        Instruction::CALL_NATIVE(0, 3, 1),
+        Instruction::HALT()
+    }};
+    p << NativeFunction{nativeAdd};
+    EXPECT(run<int32_t>(p), 36);
 }
