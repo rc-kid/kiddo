@@ -19,6 +19,8 @@ INS(HALT, OpcodeOnly,
 )
 
 /** Calls the function in the source1 register. The arguments start at source2 register. 
+ 
+    CALL targetReg, funReg, argStartReg
  */
 INS(CALL, Reg_Reg_Reg, 
     UNIMPLEMENTED;
@@ -131,7 +133,45 @@ INS(LOAD_CONST64, Reg_U16,
     r<uint64_t>(ins.target()) = cp<uint64_t>(ins.imm_u16());
 )
 
+/** Creates a bitwise copy of a 32bit long value from source to target regster.
+ */
+INS(MOV32, Reg_Reg, 
+    r<uint32_t>(ins.target()) = r<uint32_t>(ins.source1());
+)
 
+/** Creates a bitwise copy of a 64bit long value from source to target register.
+ */
+INS(MOV64, Reg_Reg, 
+    r<uint64_t>(ins.target()) = r<uint64_t>(ins.source1());
+)
+
+/** Comparsion Operators or Integers
+ */
+INS(LTI, Reg_Reg_Reg, 
+    r<int32_t>(ins.target()) = (r<int32_t>(ins.source1()) < r<int32_t>(ins.source2()));
+)
+INS(LTEI, Reg_Reg_Reg, 
+    r<int32_t>(ins.target()) = (r<int32_t>(ins.source1()) <= r<int32_t>(ins.source2()));
+)
+INS(GTI, Reg_Reg_Reg, 
+    r<int32_t>(ins.target()) = (r<int32_t>(ins.source1()) > r<int32_t>(ins.source2()));
+)
+INS(GTEI, Reg_Reg_Reg, 
+    r<int32_t>(ins.target()) = (r<int32_t>(ins.source1()) >= r<int32_t>(ins.source2()));
+)
+
+/** Logic operators (on integers only) 
+ */
+INS(ANDI, Reg_Reg_Reg, 
+    r<int32_t>(ins.target()) = r<int32_t>(ins.source1()) & r<int32_t>(ins.source2());
+)
+INS(ORI, Reg_Reg_Reg, 
+    r<int32_t>(ins.target()) = r<int32_t>(ins.source1()) | r<int32_t>(ins.source2());
+)
+INS(XORI, Reg_Reg_Reg, 
+    r<int32_t>(ins.target()) = r<int32_t>(ins.source1()) ^ r<int32_t>(ins.source2());
+)
+    
 /** Integer Arithmetics. 
  */
 INS(ADDI, Reg_Reg_Reg, 

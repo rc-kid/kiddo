@@ -22,6 +22,7 @@ namespace kiddo::dolang {
             | int16_t             |          | opcode   | I16
             | int16_t             | reg(t)   | opcode   | Reg_I16
             | uint16_t            | reg(t)   | opcode   | Reg_U16
+            |          | reg(s1)  | reg(t)   | opcode   | Reg_Reg
             | reg(s2)  | reg(s1)  | int8_t   | opcode   | Reg_Reg_I8
             | reg(s2)  | reg(s1)  | reg(t)   | opcode   | Reg_Reg_Reg
 
@@ -31,6 +32,7 @@ namespace kiddo::dolang {
             I16,
             Reg_U16,
             Reg_I16,
+            Reg_Reg,
             Reg_Reg_I8,
             Reg_Reg_Reg
         }; 
@@ -39,12 +41,14 @@ namespace kiddo::dolang {
         #define ARGS_IN_I16 int16_t imm 
         #define ARGS_IN_Reg_U16 uint8_t target, uint16_t imm
         #define ARGS_IN_Reg_I16 uint8_t target, int16_t imm
+        #define ARGS_IN_Reg_Reg uint8_t target, uint8_t source
         #define ARGS_IN_Reg_Reg_I8 int8_t imm, uint8_t source1, uint8_t source2
         #define ARGS_IN_Reg_Reg_Reg uint8_t target, uint8_t source1, uint8_t source2
         #define ARGS_OUT_OpcodeOnly opcode
         #define ARGS_OUT_I16 opcode, imm
         #define ARGS_OUT_Reg_U16 opcode, target, imm
         #define ARGS_OUT_Reg_I16 opcode, target, imm
+        #define ARGS_OUT_Reg_Reg opcode, target, source
         #define ARGS_OUT_Reg_Reg_I8 opcode, imm, source1, source2
         #define ARGS_OUT_Reg_Reg_Reg opcode, target, source1, source2
 
@@ -59,12 +63,14 @@ namespace kiddo::dolang {
         #undef ARGS_IN_I16
         #undef ARGS_IN_Reg_U16
         #undef ARGS_IN_Reg_I16
+        #undef ARGS_IN_Reg_Reg
         #undef ARGS_IN_Reg_Reg_I8
         #undef ARGS_IN_Reg_Reg_Reg
         #undef ARGS_OUT_OpcodeOnly
         #undef ARGS_OUT_I16
         #undef ARGS_OUT_Reg_U16
         #undef ARGS_OUT_Reg_I16
+        #undef ARGS_OUT_Reg_Reg
         #undef ARGS_OUT_Reg_Reg_I8
         #undef ARGS_OUT_Reg_Reg_Reg
 
@@ -133,6 +139,10 @@ namespace kiddo::dolang {
             return (static_cast<uint32_t>(static_cast<uint16_t>(imm)) << 16) | (static_cast<uint32_t>(regTarget) << 8) | static_cast<uint32_t>(opcode);
         }
 
+        static constexpr uint32_t makeBits_Reg_Reg(Opcode opcode, uint8_t regTarget, uint8_t regSource) {
+            return (static_cast<uint32_t>(regSource) << 16) | (static_cast<uint32_t>(regTarget) << 8) | static_cast<uint32_t>(opcode);
+        }
+        
         static constexpr uint32_t makeBits_Reg_Reg_I8(Opcode opcode, int8_t imm, uint8_t regSource1, uint8_t regSource2) {
             return (static_cast<uint32_t>(regSource2) << 24) | (static_cast<uint32_t>(regSource1) << 16) | (static_cast<uint32_t>(imm) << 8) | static_cast<uint32_t>(opcode);
         }
