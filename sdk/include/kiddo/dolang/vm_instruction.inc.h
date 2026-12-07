@@ -206,18 +206,6 @@ INS(STORE_EXT64, Reg_U16,
     r<uint64_t>(ins.imm_u16()) = r<uint64_t>(ins.target());
 )
 
-/** Creates a bitwise copy of a 32bit long value from source to target regster.
- */
-INS(MOV32, Reg_Reg, 
-    r<uint32_t>(ins.target()) = r<uint32_t>(ins.source1());
-)
-
-/** Creates a bitwise copy of a 64bit long value from source to target register.
- */
-INS(MOV64, Reg_Reg, 
-    r<uint64_t>(ins.target()) = r<uint64_t>(ins.source1());
-)
-
 /** Comparsion Operators or Integers
  */
 INS(LTI, Reg_Reg_Reg, 

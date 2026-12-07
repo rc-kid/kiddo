@@ -47,7 +47,14 @@ namespace kiddo::dolang {
 
             uint32_t * begin() const { return slots_; }
             uint32_t * end() const { return slots_ + numSlots_; }
-            uint32_t size() const { return numSlots_; }
+            uint32_t numSlots() const { return numSlots_; }
+
+
+            /** Returns the number of available slots in the regfile from the given register ptr.
+             */
+            uint32_t availableSlotsFrom(uint32_t * regPtr) {
+                return end() - regPtr;
+            }
 
             RegisterFile * parent() { return parent_; }
 
@@ -155,7 +162,9 @@ namespace kiddo::dolang {
             bp_ = bp_ + argStart;
             rr_ = returnValue;
             // TODO this needs to change, we might have to create new registers file and copy the arguments over
-            ASSERT(function_->numRegisters() <= NUM_REGISTERS);
+            if (registers_->availableSlotsFrom(bp_ + argStart) < function_->numRegisters()) {
+                UNIMPLEMENTED;
+            }
         }
 
         void leaveFunction() {
