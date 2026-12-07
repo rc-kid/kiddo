@@ -2,6 +2,7 @@
 
 namespace kiddo::dolang {
 
+    // TODO this does nottake into account if the largest slot is 64 bits long, which would require 2 slots instead.
     uint32_t Function::getLargestRegister() const {
         int32_t largest = -1;
         for (Instruction const & ins : instructions_) {

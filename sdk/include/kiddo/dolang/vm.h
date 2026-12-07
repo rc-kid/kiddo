@@ -39,6 +39,8 @@ namespace kiddo::dolang {
                 parent_(parent) {
             }
 
+            RegisterFile(RegisterFile const &) = delete;
+
             ~RegisterFile() {
                 delete[] slots_;
             }
@@ -56,17 +58,16 @@ namespace kiddo::dolang {
             RegisterFile * parent_ = 0;
         }; 
 
-
-
         VM() {}
 
         ~VM() {
+            // globals and registers belong to us, rest belongs to the program
             while (registers_ != nullptr) {
                 RegisterFile * x = registers_;
                 registers_ = x->parent();
                 delete x;
             }
-            delete gp_;
+            delete [] gp_;
         }
 
         void run(Program const * program, uint32_t functionIndex = 0) {
