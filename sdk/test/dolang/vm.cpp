@@ -23,6 +23,11 @@ namespace {
         return callbackVM->run<int32_t>(1, x, int32_t{2});
     }
 
+    int32_t nativeCallbackVoid(int32_t) {
+        callbackVM->run(1);
+        return 0;
+    }
+
 }
 
 TEST(dolang, vm_function_largestRegister) {
@@ -284,5 +289,63 @@ TEST(dolang, vm_run_reentrant) {
     VM vm{p};
     callbackVM = & vm;
     EXPECT(vm.run<int32_t>(0), 110);
+    callbackVM = nullptr;
+}
+
+TEST(dolang, vm_function_numRegisters_64bit) {
+    EXPECT((Function{ Instruction::LOAD_GLOBAL64(4, 0), Instruction::RET() }.numRegisters()), 6);
+    EXPECT((Function{ Instruction::LOAD_CONST64(4, 0), Instruction::RET() }.numRegisters()), 6);
+    EXPECT((Function{ Instruction::STORE_GLOBAL64(4, 0), Instruction::RET() }.numRegisters()), 6);
+    EXPECT((Function{ Instruction::BREQ64(1, 2, 4), Instruction::RET() }.numRegisters()), 6);
+    EXPECT((Function{ Instruction::BRNE64(1, 4, 2), Instruction::RET() }.numRegisters()), 6);
+    EXPECT((Function{ Instruction::RET64(4) }.numRegisters()), 6);
+    // 32bit variants are still a single slot
+    EXPECT((Function{ Instruction::LOAD_GLOBAL32(4, 0), Instruction::RET() }.numRegisters()), 5);
+    EXPECT((Function{ Instruction::RET32(4) }.numRegisters()), 5);
+}
+
+TEST(dolang, vm_function_numRegisters_ext) {
+    EXPECT((Function{ Instruction::LOAD_EXT32(0, 300), Instruction::RET() }.numRegisters()), 301);
+    EXPECT((Function{ Instruction::STORE_EXT32(0, 300), Instruction::RET() }.numRegisters()), 301);
+    EXPECT((Function{ Instruction::LOAD_EXT64(0, 300), Instruction::RET() }.numRegisters()), 302);
+    EXPECT((Function{ Instruction::STORE_EXT64(0, 300), Instruction::RET() }.numRegisters()), 302);
+    // immediates of other Reg_U16 instructions are not registers
+    EXPECT((Function{ Instruction::LOAD_GLOBAL32(0, 300), Instruction::RET() }.numRegisters()), 1);
+}
+
+TEST(dolang, vm_function_numRegisters_callTarget) {
+    // the call target width is not known from the call itself, it is counted as single slot
+    EXPECT((Function{ Instruction::CALL(4, 0, 1), Instruction::RET() }.numRegisters()), 5);
+    EXPECT((Function{ Instruction::CALL_NATIVE(4, 0, 1), Instruction::RET() }.numRegisters()), 5);
+    // but a wide return value is accounted for by the instructions that use it
+    EXPECT((Function{ Instruction::CALL(4, 0, 1), Instruction::RET64(4) }.numRegisters()), 6);
+}
+
+TEST(dolang, vm_run_reentrant_preserves64bitTop) {
+    // main keeps a 64bit global value in r2-r3 (its top registers, r3 only touched as the upper half) across a native call that calls back into the VM, f1 clobbers its r0
+    Program p;
+    p.addGlobalSlots(2);
+    p << Function{
+        Instruction::LOADI(0, 0),
+        Instruction::LOADI(1, 0),
+        Instruction::LOAD_GLOBAL64(2, 0),
+        Instruction::CALL_NATIVE(0, 0, 1),
+        Instruction::RET64(2)
+    };
+    p << Function{
+        Instruction::LOADI(0, 77),
+        Instruction::RET()
+    };
+    // init(uint64_t x) stores x in the global
+    p << Function{
+        Instruction::STORE_GLOBAL64(0, 0),
+        Instruction::RET()
+    };
+    p << NativeFunction{nativeCallbackVoid};
+    VM vm{p};
+    callbackVM = & vm;
+    uint64_t x = (uint64_t{2} << 32) | 1;
+    vm.run(2, x);
+    EXPECT(vm.run<uint64_t>(0), x);
     callbackVM = nullptr;
 }

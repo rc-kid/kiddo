@@ -24,7 +24,7 @@ namespace kiddo::dolang {
         Function(std::initializer_list<Instruction> instructions):
             instructions_{instructions} 
         {
-            numRegisters_ = getLargestRegister();
+            numRegisters_ = computeNumRegisters();
         }
 
         Function(Function && other):
@@ -34,9 +34,15 @@ namespace kiddo::dolang {
 
     private:
 
-        /** Returns the largest register used by the function.
+        /** Returns the number of register slots used by the function.
+
+            This is one past the last slot accessed by any instruction, taking into account 64bit values (which occupy two slots) and extended registers accessed by the LOAD_EXT and STORE_EXT instructions.
+
+            Call return values are counted as a single slot, as their width is not known from the call instruction. Wider return values are accounted for by the instructions that use them, so this undercounts only when a wide return value is never used.
+
+            TODO eventually the compiler will generate this information together with the rest of the function metadata.
          */
-        uint32_t getLargestRegister() const;
+        uint32_t computeNumRegisters() const;
 
         std::vector<Instruction> instructions_;
         uint32_t numRegisters_ = 0;
