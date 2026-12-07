@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include <kiddo/dolang/vm_instruction.h>
 
 namespace kiddo::dolang {

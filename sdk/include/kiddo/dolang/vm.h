@@ -4,6 +4,20 @@
 
 namespace kiddo::dolang {
 
+    /** View of a value of type T stored in the VM's uint32_t slots (registers, globals, constants).
+
+        The slots are reinterpreted as other types (int32_t, uint64_t, floats, object pointers...), which would violate C++ strict aliasing rules and could be miscompiled. The may_alias attribute tells the compiler that accesses through this type may alias anything, so values are always reloaded. Packed + aligned(4) lowers the alignment requirement to that of a slot, because 64bit values in slots are only 4-byte aligned.
+     */
+    template<typename T>
+    struct __attribute__((may_alias, packed, aligned(4))) Aliased {
+        static_assert(std::is_trivially_copyable_v<T>, "VM slots can only hold trivially copyable values");
+
+        T value;
+
+        operator T() const { return value; }
+
+        Aliased & operator = (T v) { value = v; return *this; }
+    }; 
 
     /** doLang virtual machine.
      
@@ -75,23 +89,23 @@ namespace kiddo::dolang {
         /** Returns current frame register at given offset converted to the specified type.
          */
         template<typename T>
-        T & r(uint32_t offset) { return * reinterpret_cast<T *>(bp_ + offset); }
+        Aliased<T> & r(uint32_t offset) { return * reinterpret_cast<Aliased<T> *>(bp_ + offset); }
 
         template<typename T>
-        T const & r(uint32_t offset) const { return * reinterpret_cast<T const *>(bp_ + offset); }
+        Aliased<T> const & r(uint32_t offset) const { return * reinterpret_cast<Aliased<T> const *>(bp_ + offset); }
 
         /** Returns the global pool at given offset converted to the specified type. 
          */
         template<typename T>
-        T & gp(uint32_t offset) { return * reinterpret_cast<T *>(gp_ + offset); }
+        Aliased<T> & gp(uint32_t offset) { return * reinterpret_cast<Aliased<T> *>(gp_ + offset); }
 
         template<typename T>
-        T const & gp(uint32_t offset) const { return * reinterpret_cast<T const *>(gp_ + offset); }
+        Aliased<T> const & gp(uint32_t offset) const { return * reinterpret_cast<Aliased<T> const *>(gp_ + offset); }
 
         /** Returns constant pool at given offset converted to the specified type.
          */
         template<typename T>
-        T const & cp(uint32_t offset) const { return * reinterpret_cast<T const *>(cp_ + offset); }
+        Aliased<T> const & cp(uint32_t offset) const { return * reinterpret_cast<Aliased<T> const *>(cp_ + offset); }
 
         /** Returns the size of given type in the VM slots (each slot is uint32_t, and therefore 4 bytes long).
           */

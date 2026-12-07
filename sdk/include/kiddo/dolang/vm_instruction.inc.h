@@ -23,7 +23,7 @@ INS(HALT, OpcodeOnly,
     CALL targetReg, funReg, argStartReg
  */
 INS(CALL, Reg_Reg_Reg, 
-    enterFunction(program_->function(r<uint32_t>(ins.source1())), ins.source2(), & r<uint32_t>(ins.target()));
+    enterFunction(program_->function(r<uint32_t>(ins.source1())), ins.source2(), bp_ + ins.target());
 )
 
 /** Returns from a void function with no value returned.
@@ -44,7 +44,7 @@ INS(RET32, Reg,
  */
 INS(RET64, Reg,
     ASSERT(rr_ != nullptr);
-    *reinterpret_cast<uint64_t *>(rr_) = r<uint64_t>(ins.source1());
+    *reinterpret_cast<Aliased<uint64_t> *>(rr_) = r<uint64_t>(ins.source1());
     leaveFunction();
 )
 
