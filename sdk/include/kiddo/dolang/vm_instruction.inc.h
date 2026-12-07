@@ -10,26 +10,22 @@ INS(NOP, OpcodeOnly,
     {}
 )
 
-/** Halts the execution and exits the VM loop. 
- 
-    Mostly useful for debugging purposes, not really in games, where the VM loop can be exitted by returning from the top function via the RET instruction.
- */
-INS(HALT, OpcodeOnly,
-    goto loopExit;
-)
-
 /** Calls the function in the source1 register. The arguments start at source2 register. 
  
     CALL targetReg, funReg, argStartReg
  */
 INS(CALL, Reg_Reg_Reg, 
-    enterFunction(program_->function(r<uint32_t>(ins.source1())), ins.source2(), bp_ + ins.target());
+    enterFunction(program_->function(r<uint32_t>(ins.source1())), bp_ + ins.source2(), bp_ + ins.target());
 )
 
 /** Returns from a void function with no value returned.
+
+    If the function was entered from native code via VM::run(), the interpreter loop exits.
  */
 INS(RET, OpcodeOnly,
     leaveFunction();
+    if (callStack_.size() == exitDepth)
+        goto loopExit;
 )
 
 /** Returns from a function returning a copyable 32-bit value. 
@@ -38,6 +34,8 @@ INS(RET32, Reg,
     ASSERT(rr_ != nullptr);
     *rr_ = r<uint32_t>(ins.source1());
     leaveFunction();
+    if (callStack_.size() == exitDepth)
+        goto loopExit;
 )
 
 /** Returns from a function returning a copyable 64-bit value. 
@@ -46,6 +44,8 @@ INS(RET64, Reg,
     ASSERT(rr_ != nullptr);
     *reinterpret_cast<Aliased<uint64_t> *>(rr_) = r<uint64_t>(ins.source1());
     leaveFunction();
+    if (callStack_.size() == exitDepth)
+        goto loopExit;
 )
 
 /** Calls given native function with dolang's calling convetion.

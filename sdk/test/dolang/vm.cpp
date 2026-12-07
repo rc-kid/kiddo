@@ -7,13 +7,20 @@ using namespace kiddo::dolang;
 namespace {
     template<typename T>
     T run(Program const & program) {
-        VM vm;
-        vm.run(& program);
-        return vm.r<T>(0);
+        VM vm{program};
+        return vm.run<T>(0);
     }
 
     int32_t nativeAdd(int32_t a, int32_t b) {
         return a + b;
+    }
+
+    /** VM used by native functions that call back into the VM.
+     */
+    VM * callbackVM = nullptr;
+
+    int32_t nativeCallback(int32_t x) {
+        return callbackVM->run<int32_t>(1, x, int32_t{2});
     }
 
 }
@@ -24,7 +31,7 @@ TEST(dolang, vm_function_largestRegister) {
         Instruction::LOADI(0, 1),
         Instruction::LOADI(1, 2),
         Instruction::ADDI(3,4,5),
-        Instruction::HALT()
+        Instruction::RET()
     };
     EXPECT(f.numRegisters(), 6);
 }
@@ -35,7 +42,7 @@ TEST(dolang, vm_addi) {
         Instruction::LOADI(1, 1),
         Instruction::LOADI(2, 2),
         Instruction::ADDI(0, 1, 2),
-        Instruction::HALT()
+        Instruction::RET32(0)
     };
     EXPECT(run<int32_t>(p), 3);
 }
@@ -46,7 +53,7 @@ TEST(dolang, vm_subi) {
         Instruction::LOADI(1, 1),
         Instruction::LOADI(2, 2),
         Instruction::SUBI(0, 1, 2),
-        Instruction::HALT()
+        Instruction::RET32(0)
     };
     EXPECT(run<int32_t>(p), -1);
 }
@@ -58,7 +65,7 @@ TEST(dolang, vm_call) {
         Instruction::LOADI(2, 4),
         Instruction::LOADI(3, 3),
         Instruction::CALL(0, 1, 2),
-        Instruction::HALT()
+        Instruction::RET32(0)
     };
     p << Function{
         Instruction::ADDI(2, 0, 1),
@@ -75,7 +82,7 @@ TEST(dolang, vm_nativeCall) {
         Instruction::LOADI(2, 33),
         Instruction::LOADI(3, 0),
         Instruction::CALL_NATIVE(0, 3, 1),
-        Instruction::HALT()
+        Instruction::RET32(0)
     };
     p << NativeFunction{nativeAdd};
     EXPECT(run<int32_t>(p), 36);
@@ -101,7 +108,7 @@ TEST(dolang, vm_loadi_negative) {
     Program p;
     p << Function{
         Instruction::LOADI(0, -42),
-        Instruction::HALT()
+        Instruction::RET32(0)
     };
     EXPECT(run<int32_t>(p), -42);
 }
@@ -110,7 +117,7 @@ TEST(dolang, vm_function_largestRegister_branch) {
     Function f{
         Instruction::LOADI(0, 1),
         Instruction::BRLTI(-1, 3, 10),
-        Instruction::HALT()
+        Instruction::RET()
     };
     EXPECT(f.numRegisters(), 11);
 }
@@ -125,7 +132,7 @@ TEST(dolang, vm_backwardBranch_i16) {
         Instruction::ADDI(0, 0, 2),
         Instruction::SUBI(1, 1, 2),
         Instruction::BRIT(1, -3),
-        Instruction::HALT()
+        Instruction::RET32(0)
     };
     EXPECT(run<int32_t>(p), 3);
 }
@@ -141,7 +148,7 @@ TEST(dolang, vm_backwardBranch_i8) {
         Instruction::ADDI(0, 0, 1),
         Instruction::SUBI(1, 1, 3),
         Instruction::BRGTI(-3, 1, 2),
-        Instruction::HALT()
+        Instruction::RET32(0)
     };
     EXPECT(run<int32_t>(p), 15);
 }
@@ -153,7 +160,7 @@ TEST(dolang, vm_ret64) {
         Instruction::LOADI(1, 0),
         Instruction::LOADI(2, 1),
         Instruction::CALL(0, 2, 3),
-        Instruction::HALT()
+        Instruction::RET64(0)
     };
     p << Function{
         Instruction::LOADI(0, 1),
@@ -174,7 +181,108 @@ TEST(dolang, vm_globals_above255) {
         Instruction::LOAD_GLOBAL32(3, 0),
         Instruction::LOAD_GLOBAL32(4, 256),
         Instruction::SUBI(0, 4, 3),
-        Instruction::HALT()
+        Instruction::RET32(0)
     };
     EXPECT(run<int32_t>(p), 11);
+}
+
+TEST(dolang, vm_run_args) {
+    Program p;
+    p << Function{
+        Instruction::SUBI(2, 0, 1),
+        Instruction::RET32(2)
+    };
+    VM vm{p};
+    EXPECT(vm.run<int32_t>(0, int32_t{10}, int32_t{3}), 7);
+    EXPECT(vm.run<int32_t>(0, int32_t{3}, int32_t{10}), -7);
+}
+
+TEST(dolang, vm_run_args64) {
+    // f(uint64_t a, int32_t b) returns a (a is in r0-r1, b in r2)
+    Program p;
+    p << Function{
+        Instruction::RET64(0)
+    };
+    VM vm{p};
+    uint64_t x = (uint64_t{0xdeadbeef} << 32) | 0x12345678;
+    EXPECT(vm.run<uint64_t>(0, x, int32_t{5}), x);
+}
+
+TEST(dolang, vm_run_nonZeroFunction) {
+    Program p;
+    p << Function{
+        Instruction::LOADI(0, 1),
+        Instruction::RET32(0)
+    };
+    p << Function{
+        Instruction::LOADI(0, 2),
+        Instruction::RET32(0)
+    };
+    VM vm{p};
+    EXPECT(vm.run<int32_t>(1), 2);
+    EXPECT(vm.run<int32_t>(0), 1);
+}
+
+TEST(dolang, vm_run_void_globalsPersist) {
+    // void inc() { ++g; }  int get() { return g; }
+    Program p;
+    p.addGlobalSlots(1);
+    p << Function{
+        Instruction::LOAD_GLOBAL32(0, 0),
+        Instruction::LOADI(1, 1),
+        Instruction::ADDI(0, 0, 1),
+        Instruction::STORE_GLOBAL32(0, 0),
+        Instruction::RET()
+    };
+    p << Function{
+        Instruction::LOAD_GLOBAL32(0, 0),
+        Instruction::RET32(0)
+    };
+    VM vm{p};
+    EXPECT(vm.run<int32_t>(1), 0);
+    vm.run(0);
+    vm.run(0);
+    vm.run(0);
+    EXPECT(vm.run<int32_t>(1), 3);
+}
+
+TEST(dolang, vm_run_nested) {
+    // function called from run() calls another dolang function
+    Program p;
+    p << Function{
+        Instruction::LOADI(3, 1),
+        Instruction::CALL(2, 3, 0),
+        Instruction::RET32(2)
+    };
+    p << Function{
+        Instruction::ADDI(2, 0, 1),
+        Instruction::RET32(2)
+    };
+    VM vm{p};
+    EXPECT(vm.run<int32_t>(0, int32_t{20}, int32_t{22}), 42);
+    EXPECT(vm.run<int32_t>(0, int32_t{1}, int32_t{2}), 3);
+}
+
+TEST(dolang, vm_run_reentrant) {
+    // main: r3 = 100, r0 = nativeCallback(5), return r0 + r3
+    // nativeCallback(x) calls back into the VM with f1(x, 2) = x * 2
+    Program p;
+    p << Function{
+        Instruction::LOADI(3, 100),
+        Instruction::LOADI(1, 5),
+        Instruction::LOADI(2, 0),
+        Instruction::CALL_NATIVE(0, 2, 1),
+        Instruction::ADDI(0, 0, 3),
+        Instruction::RET32(0)
+    };
+    p << Function{
+        // uses r3 as scratch, which would clobber main's r3 if the nested frame overlapped it
+        Instruction::MULI(3, 0, 1),
+        Instruction::RET32(3)
+    };
+    p << NativeFunction{nativeCallback};
+    VM vm{p};
+    callbackVM = & vm;
+    EXPECT(vm.run<int32_t>(0), 110);
+    callbackVM = nullptr;
 }

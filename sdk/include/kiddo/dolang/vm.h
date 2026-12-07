@@ -65,9 +65,23 @@ namespace kiddo::dolang {
             RegisterFile * parent_ = 0;
         }; 
 
-        VM() {}
+        /** Creates a VM bound to the given program.
+
+            The program must outlive the VM. The global pool is allocated (and zero initialized) here, so global values persist across multiple run() calls.
+         */
+        explicit VM(Program const & program):
+            program_{& program},
+            registers_{new RegisterFile{NUM_REGISTERS}},
+            gp_{new uint32_t[program.numGlobalSlots()]()} {
+            // TODO set cp_ once the program has a constant pool
+        }
+
+        VM(Program &&) = delete;
+        VM(VM const &) = delete;
+        VM & operator = (VM const &) = delete;
 
         ~VM() {
+            ASSERT(callStack_.empty());
             // globals and registers belong to us, rest belongs to the program
             while (registers_ != nullptr) {
                 RegisterFile * x = registers_;
@@ -77,19 +91,36 @@ namespace kiddo::dolang {
             delete [] gp_;
         }
 
-        void run(Program const * program, uint32_t functionIndex = 0) {
-            ASSERT(program_ == nullptr);
-            program_ = program;
-            // reset the register file
-            resetRegisters();
-            bp_ = registers_->begin();
-            // initialize the global pool
-            ASSERT(gp_ == nullptr);
-            gp_ = new uint32_t[program_->numGlobalSlots()];
-            // and enter the main function with no arguments and no return value
-            enterFunction(program_->function(functionIndex), 0, nullptr);
+        Program const & program() const { return *program_; }
 
-            loop();
+        /** Runs the given program function with the given arguments and returns its result.
+
+            This is the reverse of the native function call: the arguments are laid out in the register file using the dolang calling convention, the function is executed until it returns and its return value is returned to the caller.
+
+            The call is reentrant, i.e. it can be used from a native function called by the VM. In that case the new frame starts right after the registers of the currently executing function and the complete state of the VM (function, register file, pc, bp and return register) is saved on the call stack and restored when the called function returns.
+
+            NOTE the RET and ARGS types must match the function signature, which is not checked as functions do not carry signature metadata yet.
+         */
+        template<typename RET = void, typename... ARGS>
+        RET run(uint32_t functionIndex, ARGS... args) {
+            Function const * f = program_->function(functionIndex);
+            // when called from a native function the new frame starts right after the current function's frame
+            uint32_t * base = (function_ == nullptr) ? registers_->begin() : bp_ + function_->numRegisters();
+            constexpr uint32_t argSlots = (0 + ... + sizeInSlots<ARGS>());
+            // TODO allocate new register file instead
+            if (registers_->availableSlotsFrom(base) < argSlots)
+                UNIMPLEMENTED;
+            // copy the arguments into the register file
+            [[maybe_unused]] uint32_t * argPtr = base;
+            ((*reinterpret_cast<Aliased<ARGS> *>(argPtr) = args, argPtr += sizeInSlots<ARGS>()), ...);
+            // enter the function and execute it until it returns to the current call stack depth, which restores the VM state from before the call
+            if constexpr (std::is_void_v<RET>) {
+                runFunction(f, base, nullptr);
+            } else {
+                uint32_t result[sizeInSlots<RET>()];
+                runFunction(f, base, result);
+                return *reinterpret_cast<Aliased<RET> *>(result);
+            }
         }
 
         // TODO move those inside, and make the outside interface do the long reads through absolute reg numbers? 
@@ -140,33 +171,35 @@ namespace kiddo::dolang {
             uint32_t * rr;
         };
 
-        void resetRegisters() {
-            if (registers_ == nullptr) {
-                registers_ = new RegisterFile{NUM_REGISTERS};
-            } else {
-                while (registers_->parent() != nullptr) {
-                    RegisterFile * x = registers_;
-                    registers_ = x->parent();
-                    delete x;
-                }
-            }
-            ASSERT(registers_ != nullptr);
-            ASSERT(registers_->parent() == nullptr);
+        /** Enters the function and executes it until it returns.
+
+            Saves the current state on the call stack so that it is restored after the function returns.
+         */
+        void runFunction(Function const * f, uint32_t * bp, uint32_t * returnValue) {
+            size_t exitDepth = callStack_.size();
+            enterFunction(f, bp, returnValue);
+            loop(exitDepth);
+            ASSERT(callStack_.size() == exitDepth);
         }
 
-        void enterFunction(Function const * f, uint32_t argStart, uint32_t * returnValue) {
-            if (function_ != nullptr)
-                callStack_.emplace_back(FunctionContext{*this});
+        /** Enters given function whose frame (starting with the arguments) begins at the given bp and whose return value will be stored at returnValue.
+
+            The current state is pushed on the call stack.
+         */
+        void enterFunction(Function const * f, uint32_t * bp, uint32_t * returnValue) {
+            callStack_.emplace_back(FunctionContext{*this});
             function_ = f;
             pc_ = function_->address();
-            bp_ = bp_ + argStart;
+            bp_ = bp;
             rr_ = returnValue;
             // TODO this needs to change, we might have to create new registers file and copy the arguments over
-            if (registers_->availableSlotsFrom(bp_ + argStart) < function_->numRegisters()) {
+            if (registers_->availableSlotsFrom(bp_) < function_->numRegisters()) {
                 UNIMPLEMENTED;
             }
         }
 
+        /** Leaves the current function, restoring the state saved by enterFunction().
+         */
         void leaveFunction() {
             ASSERT(function_ != nullptr);
             ASSERT(!callStack_.empty());
@@ -180,9 +213,11 @@ namespace kiddo::dolang {
             callStack_.pop_back();
         }
 
-        /** Interpreter main loop 
+        /** Interpreter main loop.
+
+            Executes instructions until a function returns and the call stack drops to the given exit depth, i.e. until the function entered by run() returns.
          */
-        void loop() {
+        void loop(size_t exitDepth) {
             while (true) {
                 Instruction ins = *(pc_++);
                 //LOG(LL_INFO, ins);
@@ -194,7 +229,6 @@ namespace kiddo::dolang {
                 }
             }
         loopExit:
-            // TODO handle exit
             return;
         }
 
