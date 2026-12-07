@@ -75,23 +75,23 @@ namespace kiddo::dolang {
         /** Returns current frame register at given offset converted to the specified type.
          */
         template<typename T>
-        T & r(uint8_t offset) { return * reinterpret_cast<T *>(bp_ + offset); }
+        T & r(uint32_t offset) { return * reinterpret_cast<T *>(bp_ + offset); }
 
         template<typename T>
-        T const & r(uint8_t offset) const { return * reinterpret_cast<T const *>(bp_ + offset); }
+        T const & r(uint32_t offset) const { return * reinterpret_cast<T const *>(bp_ + offset); }
 
         /** Returns the global pool at given offset converted to the specified type. 
          */
         template<typename T>
-        T & gp(uint8_t offset) { return * reinterpret_cast<T *>(gp_ + offset); }
+        T & gp(uint32_t offset) { return * reinterpret_cast<T *>(gp_ + offset); }
 
         template<typename T>
-        T const & gp(uint8_t offset) const { return * reinterpret_cast<T const *>(gp_ + offset); }
+        T const & gp(uint32_t offset) const { return * reinterpret_cast<T const *>(gp_ + offset); }
 
         /** Returns constant pool at given offset converted to the specified type.
          */
         template<typename T>
-        T const & cp(uint8_t offset) const { return * reinterpret_cast<T const *>(cp_ + offset); }
+        T const & cp(uint32_t offset) const { return * reinterpret_cast<T const *>(cp_ + offset); }
 
         /** Returns the size of given type in the VM slots (each slot is uint32_t, and therefore 4 bytes long).
           */

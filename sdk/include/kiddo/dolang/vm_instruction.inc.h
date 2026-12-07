@@ -44,7 +44,7 @@ INS(RET32, Reg,
  */
 INS(RET64, Reg,
     ASSERT(rr_ != nullptr);
-    *rr_ = r<uint64_t>(ins.source1());
+    *reinterpret_cast<uint64_t *>(rr_) = r<uint64_t>(ins.source1());
     leaveFunction();
 )
 

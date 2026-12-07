@@ -119,12 +119,12 @@ namespace kiddo::dolang {
 
         constexpr int32_t imm_i8() const {
             // TODO assert
-            return static_cast<int32_t>((bits_ >> 8) & 0xff);
+            return static_cast<int8_t>((bits_ >> 8) & 0xff);
         }
 
         constexpr int32_t imm_i16() const {
             // TODO assert
-            return static_cast<int32_t>((bits_ >> 16) & 0xffff);
+            return static_cast<int16_t>((bits_ >> 16) & 0xffff);
         }
 
         constexpr uint16_t imm_u16() const {
@@ -173,7 +173,7 @@ namespace kiddo::dolang {
         }
 
         static constexpr uint32_t makeBits_I16(Opcode opcode, int16_t imm) {
-            return (static_cast<uint32_t>(imm) << 16) | static_cast<uint32_t>(opcode);
+            return (static_cast<uint32_t>(static_cast<uint16_t>(imm)) << 16) | static_cast<uint32_t>(opcode);
         }
 
         static constexpr uint32_t makeBits_Reg(Opcode opcode, uint8_t source) {
@@ -193,7 +193,7 @@ namespace kiddo::dolang {
         }
         
         static constexpr uint32_t makeBits_Reg_Reg_I8(Opcode opcode, int8_t imm, uint8_t regSource1, uint8_t regSource2) {
-            return (static_cast<uint32_t>(regSource2) << 24) | (static_cast<uint32_t>(regSource1) << 16) | (static_cast<uint32_t>(imm) << 8) | static_cast<uint32_t>(opcode);
+            return (static_cast<uint32_t>(regSource2) << 24) | (static_cast<uint32_t>(regSource1) << 16) | (static_cast<uint32_t>(static_cast<uint8_t>(imm)) << 8) | static_cast<uint32_t>(opcode);
         }
 
         static constexpr uint32_t makeBits_Reg_Reg_Reg(Opcode opcode, uint8_t regTarget, uint8_t regSource1, uint8_t regSource2) {

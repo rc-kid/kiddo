@@ -24,6 +24,12 @@ namespace kiddo::dolang {
                     if (ins.source1() > largest)
                         largest = ins.source1();
                     break;
+                case Instruction::Encoding::Reg_Reg_I8:
+                    if (ins.source1() > largest)
+                        largest = ins.source1();
+                    if (ins.source2() > largest)
+                        largest = ins.source2();
+                    break;
                 case Instruction::Encoding::Reg_Reg_Reg:
                     if (ins.target() > largest) 
                         largest = ins.target();
