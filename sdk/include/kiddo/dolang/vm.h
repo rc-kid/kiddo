@@ -40,6 +40,7 @@ namespace kiddo::dolang {
             }
 
             RegisterFile(RegisterFile const &) = delete;
+            RegisterFile & operator = (RegisterFile const &) = delete;
 
             ~RegisterFile() {
                 delete[] slots_;
@@ -51,12 +52,17 @@ namespace kiddo::dolang {
 
 
             /** Returns the number of available slots in the regfile from the given register ptr.
+
+                The pointer must be within the register file, or one past its end (in which case there are no available slots).
              */
             uint32_t availableSlotsFrom(uint32_t * regPtr) {
+                ASSERT(regPtr >= begin() && regPtr <= end());
                 return end() - regPtr;
             }
 
             RegisterFile * parent() { return parent_; }
+
+            void setParent(RegisterFile * parent) { parent_ = parent; }
 
         private:
             uint32_t * slots_;
@@ -88,6 +94,8 @@ namespace kiddo::dolang {
                 registers_ = x->parent();
                 delete x;
             }
+            if (cachedRegisters_ != nullptr)
+                delete cachedRegisters_;
             delete [] gp_;
         }
 
@@ -97,7 +105,7 @@ namespace kiddo::dolang {
 
             This is the reverse of the native function call: the arguments are laid out in the register file using the dolang calling convention, the function is executed until it returns and its return value is returned to the caller.
 
-            The call is reentrant, i.e. it can be used from a native function called by the VM. In that case the new frame starts right after the registers of the currently executing function and the complete state of the VM (function, register file, pc, bp and return register) is saved on the call stack and restored when the called function returns.
+            The call is reentrant, i.e. it can be used from a native function called by the VM. In that case the new frame starts right after the registers of the currently executing function and the complete state of the VM (function, register file, pc, bp and return register) is saved on the call stack and restored when the called function returns. If there is not enough space for the arguments after the current function's frame, the new frame starts in a fresh register file straight away and the arguments are written there.
 
             NOTE the RET and ARGS types must match the function signature, which is not checked as functions do not carry signature metadata yet.
          */
@@ -107,18 +115,26 @@ namespace kiddo::dolang {
             // when called from a native function the new frame starts right after the current function's frame
             uint32_t * base = (function_ == nullptr) ? registers_->begin() : bp_ + function_->numRegisters();
             constexpr uint32_t argSlots = (0 + ... + sizeInSlots<ARGS>());
-            // TODO allocate new register file instead
-            if (registers_->availableSlotsFrom(base) < argSlots)
-                UNIMPLEMENTED;
+            ASSERT(argSlots == f->numArgSlots());
+            // if the frame does not fit, start it in a new register file straight away so that the arguments do not have to be copied. We need to do this here because the runFunction() call below will icorrectly attribute the curent function to the new register file (since it assumes it is the single place where register files are pushed and popped) 
+            bool newRegisterFile = registers_->availableSlotsFrom(base) < f->numRegisters();
+            if (newRegisterFile) {
+                pushNewRegisterFile();
+                base = registers_->begin();
+            }
             // copy the arguments into the register file
             [[maybe_unused]] uint32_t * argPtr = base;
             ((*reinterpret_cast<Aliased<ARGS> *>(argPtr) = args, argPtr += sizeInSlots<ARGS>()), ...);
             // enter the function and execute it until it returns to the current call stack depth, which restores the VM state from before the call
             if constexpr (std::is_void_v<RET>) {
                 runFunction(f, base, nullptr);
+                if (newRegisterFile)
+                    popRegisterFile();
             } else {
                 uint32_t result[sizeInSlots<RET>()];
                 runFunction(f, base, result);
+                if (newRegisterFile)
+                    popRegisterFile();
                 return *reinterpret_cast<Aliased<RET> *>(result);
             }
         }
@@ -192,9 +208,37 @@ namespace kiddo::dolang {
             pc_ = function_->address();
             bp_ = bp;
             rr_ = returnValue;
-            // TODO this needs to change, we might have to create new registers file and copy the arguments over
+            // if the frame does not fit, continue in a new register file
             if (registers_->availableSlotsFrom(bp_) < function_->numRegisters()) {
-                UNIMPLEMENTED;
+                pushNewRegisterFile();
+                // copy the arguments from the previous context's register file to the new one
+                memcpy(registers_->begin(), bp_, function_->numArgSlots() * sizeof(uint32_t));
+                bp_ = registers_->begin();
+            }
+            // the whole frame must fit in a fresh register file
+            ASSERT(function_->numRegisters() <= NUM_REGISTERS);
+        }
+
+        /** Pushes a new register file (the cached one if available) on top of the register files stack.
+         */
+        void pushNewRegisterFile() {
+            RegisterFile * rf = cachedRegisters_ != nullptr ? cachedRegisters_ : new RegisterFile{NUM_REGISTERS};
+            cachedRegisters_ = nullptr;
+            rf->setParent(registers_);
+            registers_ = rf;
+        }
+
+        /** Pops the top register file, keeping it as the cached one if there is none, deleting it otherwise.
+         */
+        void popRegisterFile() {
+            RegisterFile * rf = registers_;
+            ASSERT(rf->parent() != nullptr);
+            registers_ = rf->parent();
+            if (cachedRegisters_ == nullptr) {
+                rf->setParent(nullptr);
+                cachedRegisters_ = rf;
+            } else {
+                delete rf;
             }
         }
 
@@ -204,12 +248,15 @@ namespace kiddo::dolang {
             ASSERT(function_ != nullptr);
             ASSERT(!callStack_.empty());
             FunctionContext const & ctx = callStack_.back();
+            // if the function we are leaving created a new register file, pop it to get back to the caller's one
+            if (ctx.registers != registers_) {
+                ASSERT(registers_->parent() == ctx.registers);
+                popRegisterFile();
+            }
             function_ = ctx.function;
-            registers_ = ctx.registers;
             pc_ = ctx.pc;
             bp_ = ctx.bp;
             rr_ = ctx.rr;
-            // TODO also ensure that the same registers file is used
             callStack_.pop_back();
         }
 
@@ -244,6 +291,8 @@ namespace kiddo::dolang {
         /** The top register file.
          */
         RegisterFile * registers_ = nullptr;
+        
+        RegisterFile * cachedRegisters_ = nullptr;
 
         /** Program counter,
          */

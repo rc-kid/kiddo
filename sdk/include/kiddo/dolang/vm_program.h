@@ -11,6 +11,8 @@ namespace kiddo::dolang {
     /** Function code. 
      
         Each function represents a sequence of instructions and the associated metadata required at runtime, which is currently only the number of registers and their types necessary for the garbage collector.
+
+        The function's frame starts with its arguments, laid out by the caller using the dolang calling convention. The number of slots they occupy is part of the function metadata, as it cannot be inferred from the instructions (an argument the function never reads still occupies its slots) and the VM needs it to copy the arguments when the function's frame does not fit in the current register file.
      */
     class Function {
     public:
@@ -21,15 +23,32 @@ namespace kiddo::dolang {
 
         uint32_t numRegisters() const { return numRegisters_; }
 
+        /** Returns the number of slots occupied by the function's arguments, which are at the beginning of its frame.
+         */
+        uint32_t numArgSlots() const { return numArgSlots_; }
+
+        /** Creates a function that takes no arguments.
+         */
         Function(std::initializer_list<Instruction> instructions):
-            instructions_{instructions} 
+            Function{0, instructions} {
+        }
+
+        /** Creates a function whose arguments occupy the given number of slots.
+
+            NOTE use parentheses, i.e. Function(2, { ... }), as with braces the initializer list constructor would be preferred.
+         */
+        Function(uint32_t numArgSlots, std::initializer_list<Instruction> instructions):
+            instructions_{instructions},
+            numArgSlots_{numArgSlots}
         {
+            // TODO this is a quick hack for now
             numRegisters_ = computeNumRegisters();
         }
 
         Function(Function && other):
             instructions_{std::move(other.instructions_)},
-            numRegisters_{other.numRegisters_} {
+            numRegisters_{other.numRegisters_},
+            numArgSlots_{other.numArgSlots_} {
         }
 
     private:
@@ -46,6 +65,7 @@ namespace kiddo::dolang {
 
         std::vector<Instruction> instructions_;
         uint32_t numRegisters_ = 0;
+        uint32_t numArgSlots_ = 0;
     }; 
 
     /** Native function entry.
