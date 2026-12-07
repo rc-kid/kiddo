@@ -183,6 +183,29 @@ INS(STORE_GLOBAL64, Reg_U16,
     gp<uint64_t>(ins.imm_u16()) = r<uint64_t>(ins.target());
 )
 
+/** Loads and stores of values from an extended register (above 255) to a short local register.
+ 
+    This is to ensure that we can compile functions that would require more than 255 local slots, albeit at the costs of a lot more instructions for this copying. 
+
+    Note that due to the encoding simplicity, the target register of store instructions is used to store the source value(!).
+
+ */
+INS(LOAD_EXT32, Reg_U16,
+    r<uint32_t>(ins.target()) = r<uint32_t>(ins.imm_u16());
+)
+
+INS(LOAD_EXT64, Reg_U16,
+    r<uint64_t>(ins.target()) = r<uint64_t>(ins.imm_u16());
+)
+
+INS(STORE_EXT32, Reg_U16,
+    r<uint32_t>(ins.imm_u16()) = r<uint32_t>(ins.target());
+)
+
+INS(STORE_EXT64, Reg_U16,
+    r<uint64_t>(ins.imm_u16()) = r<uint64_t>(ins.target());
+)
+
 /** Creates a bitwise copy of a 32bit long value from source to target regster.
  */
 INS(MOV32, Reg_Reg, 
