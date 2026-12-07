@@ -1,0 +1,143 @@
+#pragma once
+
+#include <kiddo/dolang/vm_instruction.h>
+
+namespace kiddo::dolang {
+
+        class VM;
+
+    /** Function code. 
+     
+        Each function represents a sequence of instructions and the associated metadata required at runtime, which is currently only the number of registers and their types necessary for the garbage collector.
+     */
+    class Function {
+    public:
+
+        Instruction const * address() const { return instructions_.data(); }
+
+        uint32_t numInstructions() const { return instructions_.size(); }
+
+        uint32_t numRegisters() const { return numRegisters_; }
+
+        Function(std::initializer_list<Instruction> instructions):
+            instructions_{instructions} 
+        {
+            numRegisters_ = getLargestRegister();
+        }
+
+        Function(Function && other):
+            instructions_{std::move(other.instructions_)},
+            numRegisters_{other.numRegisters_} {
+        }
+
+    private:
+
+        /** Returns the largest register used by the function.
+         */
+        uint32_t getLargestRegister() const;
+
+        std::vector<Instruction> instructions_;
+        uint32_t numRegisters_ = 0;
+    }; 
+
+    /** Native function entry.
+     
+        Also defines a native function call wrappers. 
+     */
+    class NativeFunction {
+    public:
+
+        using Wrapper = void (*)(VM &, uint32_t, void *, uint32_t);
+
+        template<typename RET, typename ... ARGS>
+        NativeFunction(RET (*func)(ARGS...)):
+            funcPtr_{reinterpret_cast<void *>(func)},
+            wrapper_{& wrapper<RET, ARGS...>} {
+        }
+
+        void * funcPtr() const { return funcPtr_; }
+        Wrapper wrapper() const { return wrapper_; }
+
+        void call(VM & vm, uint32_t retIndex, void * func, uint32_t argIndex) const {
+            wrapper_(vm, retIndex, func, argIndex);
+        }
+
+    private:
+
+        void * funcPtr_ = nullptr;
+        Wrapper wrapper_ = nullptr;
+
+        /** Wrapper for calling native functions. 
+         
+            Templated by the return type and the argument types of the native function. Takes the running VM, the index of start of the arguments in the register file, the indes of the return register and the function pointer itself. 
+
+            The wrapper reads the arguments from the register file, advancing the argIndex (note that based on the size of the arguments, the register file advances accordingly), then calls the native function with those argument values and then stores there return value in the return register, unless it is void).
+         */
+        template<typename RET, typename... ARGS>
+        static void wrapper(VM & vm, uint32_t retIndex, void * func, uint32_t argIndex) {
+            wrapperImpl(
+                vm,
+                retIndex,
+                reinterpret_cast<RET (*)(ARGS...)>(func),
+                argIndex,
+                std::index_sequence_for<ARGS...>{}
+            );
+        }   
+
+        /** Calculates the offset of the given argument in the register file based on types of all arguments. 
+         
+            Works by the base case with first argument being always index 0 and the subsequent arguments recursively by adding the sizes of previous arguments to the offset. The returned offset is offset in slots, not bytes (each slot is 4 bytes).
+
+            NOTE this is specialized inside vm.h where the VM class internals required for the implementation are avilable. 
+         */
+        template<size_t I, typename... Ts>
+        struct ArgOffset;
+
+        /** Native call wrapper implementation. 
+
+            NOTE this is specialized inside vm.h where the VM class internals required for the implementation are avilable. 
+         */
+        template<typename RET, typename... ARGS, size_t... I>
+        static void wrapperImpl(VM & vm, uint32_t retIndex, RET (*func)(ARGS...), uint32_t argIndex, std::index_sequence<I...>);
+    }; 
+
+    /** Whole program code.
+
+        The program is simply a collection of functions and a constant pool, together with its type metadata for the garbage collector. 
+     */
+    class Program {
+    public:
+
+        Function const * function(uint32_t index) const {
+            ASSERT(index < functions_.size());
+            return & functions_[index];
+        }
+
+        uint32_t numFunctions() const { return functions_.size(); }
+
+        NativeFunction const & nativeFunction(uint32_t index) const {
+            ASSERT(index < nativeFunctions_.size());
+            return nativeFunctions_[index];
+        }
+
+        uint32_t numNativeFunctions() const { return nativeFunctions_.size(); }
+
+        Program() = default;
+
+        Program & operator << (Function function) {
+            functions_.emplace_back(std::move(function));
+            return *this;
+        }
+
+        Program & operator << (NativeFunction nativeFunction) {
+            nativeFunctions_.emplace_back(std::move(nativeFunction));
+            return *this;
+        }
+
+    private:
+        std::vector<Function> functions_;
+        std::vector<NativeFunction> nativeFunctions_;
+    };
+
+
+} // namespace kiddo::dolang

@@ -23,7 +23,29 @@ INS(HALT, OpcodeOnly,
     CALL targetReg, funReg, argStartReg
  */
 INS(CALL, Reg_Reg_Reg, 
-    UNIMPLEMENTED;
+    enterFunction(program_->function(r<uint32_t>(ins.source1())), ins.source2(), & r<uint32_t>(ins.target()));
+)
+
+/** Returns from a void function with no value returned.
+ */
+INS(RET, OpcodeOnly,
+    leaveFunction();
+)
+
+/** Returns from a function returning a copyable 32-bit value. 
+ */
+INS(RET32, Reg,
+    ASSERT(rr_ != nullptr);
+    *rr_ = r<uint32_t>(ins.source1());
+    leaveFunction();
+)
+
+/** Returns from a function returning a copyable 64-bit value. 
+ */
+INS(RET64, Reg,
+    ASSERT(rr_ != nullptr);
+    *rr_ = r<uint64_t>(ins.source1());
+    leaveFunction();
 )
 
 /** Calls given native function with dolang's calling convetion.

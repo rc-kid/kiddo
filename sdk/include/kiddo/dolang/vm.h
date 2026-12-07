@@ -1,163 +1,9 @@
 #pragma once
 
-#include <kiddo/dolang/vm_instruction.h>
+#include <kiddo/dolang/vm_program.h>
 
 namespace kiddo::dolang {
 
-    class VM;
-
-    /** Function code. 
-     
-        Each function represents a sequence of instructions and the associated metadata required at runtime, which is currently only the number of registers and their types necessary for the garbage collector.
-     */
-    class Function {
-    public:
-
-        Instruction const * address() const { return instructions_.data(); }
-
-        uint32_t numInstructions() const { return instructions_.size(); }
-
-        uint32_t numRegisters() const { return numRegisters_; }
-
-        Function(std::initializer_list<Instruction> instructions):
-            instructions_{instructions} 
-        {
-            numRegisters_ = getLargestRegister();
-        }
-
-        Function(Function && other):
-            instructions_{std::move(other.instructions_)},
-            numRegisters_{other.numRegisters_} {
-        }
-
-    private:
-
-        uint32_t getLargestRegister() const {
-            int32_t largest = -1;
-            for (Instruction const & ins : instructions_) {
-                switch (Instruction::encoding(ins.opcode())) {
-                    case Instruction::Encoding::OpcodeOnly:
-                        break;
-                    case Instruction::Encoding::Reg_U16:
-                    case Instruction::Encoding::Reg_I16:
-                        if (ins.target() > largest)
-                            largest = ins.target();
-                        break;
-                    case Instruction::Encoding::Reg_Reg_Reg:
-                        if (ins.target() > largest) 
-                            largest = ins.target();
-                        if (ins.source1() > largest) 
-                            largest = ins.source1();
-                        if (ins.source2() > largest) 
-                            largest = ins.source2();
-                        break;
-                    default:
-                        UNREACHABLE;
-                }
-            }
-            return largest + 1;
-        }
-
-        std::vector<Instruction> instructions_;
-        uint32_t numRegisters_ = 0;
-    }; 
-
-    /** Native function entry.
-     
-        Also defines a native function call wrappers. 
-     */
-    class NativeFunction {
-    public:
-
-        using Wrapper = void (*)(VM &, uint32_t, void *, uint32_t);
-
-        template<typename RET, typename ... ARGS>
-        NativeFunction(RET (*func)(ARGS...)):
-            funcPtr_{reinterpret_cast<void *>(func)},
-            wrapper_{& wrapper<RET, ARGS...>} {
-        }
-
-        void * funcPtr() const { return funcPtr_; }
-        Wrapper wrapper() const { return wrapper_; }
-
-        void call(VM & vm, uint32_t retIndex, void * func, uint32_t argIndex) const {
-            wrapper_(vm, retIndex, func, argIndex);
-        }
-
-    private:
-
-        void * funcPtr_ = nullptr;
-        Wrapper wrapper_ = nullptr;
-
-        /** Wrapper for calling native functions. 
-         
-            Templated by the return type and the argument types of the native function. Takes the running VM, the index of start of the arguments in the register file, the indes of the return register and the function pointer itself. 
-
-            The wrapper reads the arguments from the register file, advancing the argIndex (note that based on the size of the arguments, the register file advances accordingly), then calls the native function with those argument values and then stores there return value in the return register, unless it is void).
-         */
-        template<typename RET, typename... ARGS>
-        static void wrapper(VM & vm, uint32_t retIndex, void * func, uint32_t argIndex) {
-            wrapperImpl(
-                vm,
-                retIndex,
-                reinterpret_cast<RET (*)(ARGS...)>(func),
-                argIndex,
-                std::index_sequence_for<ARGS...>{}
-            );
-        }   
-
-        /** Calculates the offset of the given argument in the register file based on types of all arguments. 
-         
-            Works by the base case with first argument being always index 0 and the subsequent arguments recursively by adding the sizes of previous arguments to the offset. The returned offset is offset in slots, not bytes (each slot is 4 bytes).
-         */
-        template<size_t I, typename... Ts>
-        struct ArgOffset;
-
-        /** Native call wrapper implementation. 
-         */
-        template<typename RET, typename... ARGS, size_t... I>
-        static void wrapperImpl(VM & vm, uint32_t retIndex, RET (*func)(ARGS...), uint32_t argIndex, std::index_sequence<I...>);
-    }; 
-
-    /** Whole program code.
-
-        The program is simply a collection of functions and a constant pool, together with its type metadata for the garbage collector. 
-     */
-    class Program {
-    public:
-
-        Function const * function(uint32_t index) const {
-            ASSERT(index < functions_.size());
-            return & functions_[index];
-        }
-
-        uint32_t numFunctions() const { return functions_.size(); }
-
-        NativeFunction const & nativeFunction(uint32_t index) const {
-            ASSERT(index < nativeFunctions_.size());
-            return nativeFunctions_[index];
-        }
-
-        uint32_t numNativeFunctions() const { return nativeFunctions_.size(); }
-
-        Program(Function function) {
-            functions_.push_back(std::move(function));
-        }
-
-        Program & operator << (Function function) {
-            functions_.push_back(std::move(function));
-            return *this;
-        }
-
-        Program & operator << (NativeFunction nativeFunction) {
-            nativeFunctions_.push_back(std::move(nativeFunction));
-            return *this;
-        }
-
-    private:
-        std::vector<Function> functions_;
-        std::vector<NativeFunction> nativeFunctions_;
-    };
 
     /** doLang virtual machine.
      
@@ -213,15 +59,14 @@ namespace kiddo::dolang {
             program_ = program;
             // reset the register file
             resetRegisters();
-            // start executing the first function, which has to return void and take no arguments itself
-            function_ = program_->function(functionIndex);
-            pc_ = function_->address();
             bp_ = registers_->begin();
-            sp_ = bp_ + function_->numRegisters();
-            ASSERT(function_->numRegisters() <= NUM_REGISTERS);
+            // and enter the main function with no arguments and no return value
+            enterFunction(program_->function(functionIndex), 0, nullptr);
 
             loop();
         }
+
+        // TODO move those inside, and make the outside interface do the long reads through absolute reg numbers? 
 
         /** Returns current frame register at given offset converted to the specified type.
          */
@@ -248,6 +93,21 @@ namespace kiddo::dolang {
 
     private:
 
+        class FunctionContext {
+        public:
+            FunctionContext(VM & vm):
+                function{vm.function_},
+                registers{vm.registers_},
+                pc{vm.pc_},
+                bp{vm.bp_},
+                rr{vm.rr_} {
+            }
+            Function const * function;
+            RegisterFile * registers;
+            Instruction const * pc;
+            uint32_t * bp;
+            uint32_t * rr;
+        };
 
         void resetRegisters() {
             if (registers_ == nullptr) {
@@ -263,11 +123,36 @@ namespace kiddo::dolang {
             ASSERT(registers_->parent() == nullptr);
         }
 
+        void enterFunction(Function const * f, uint32_t argStart, uint32_t * returnValue) {
+            if (function_ != nullptr)
+                callStack_.emplace_back(FunctionContext{*this});
+            function_ = f;
+            pc_ = function_->address();
+            bp_ = bp_ + argStart;
+            rr_ = returnValue;
+            // TODO this needs to change, we might have to create new registers file and copy the arguments over
+            ASSERT(function_->numRegisters() <= NUM_REGISTERS);
+        }
+
+        void leaveFunction() {
+            ASSERT(function_ != nullptr);
+            ASSERT(!callStack_.empty());
+            FunctionContext const & ctx = callStack_.back();
+            function_ = ctx.function;
+            registers_ = ctx.registers;
+            pc_ = ctx.pc;
+            bp_ = ctx.bp;
+            rr_ = ctx.rr;
+            // TODO also ensure that the same registers file is used
+            callStack_.pop_back();
+        }
+
         /** Interpreter main loop 
          */
         void loop() {
             while (true) {
                 Instruction ins = *(pc_++);
+                //LOG(LL_INFO, ins);
                 switch (ins.opcode()) {
                     #define INS(NAME, ENCODING, ...) case Instruction::Opcode::NAME: { __VA_ARGS__ } break;
                     #include "vm_instruction.inc.h"
@@ -283,6 +168,12 @@ namespace kiddo::dolang {
         Program const * program_ = nullptr;
         Function const * function_ = nullptr;
 
+        /** Open function contexts. 
+         
+            NOTE currently this is just vector, but might be better to create own representation. 
+         */
+        std::vector<FunctionContext> callStack_;
+
         /** The top register file.
          */
         RegisterFile * registers_ = nullptr;
@@ -296,10 +187,6 @@ namespace kiddo::dolang {
             The stack frame contains the function's arguments first, which are already loaded by the caller and can be followed by arbitrary number of local variables and temporary values. 
          */
         uint32_t * bp_ = nullptr;
-
-        /** End of the stack, where call arguments are stored by the callers.
-         */
-        uint32_t * sp_ = nullptr;
 
         /** Constant pool. 
          */

@@ -20,6 +20,7 @@ namespace kiddo::dolang {
             | -------- | -------- | -------- | -------- |
             |                                | opcode   | OpcodeOnly
             | int16_t             |          | opcode   | I16
+            |          | reg(s1)  |          | opcode   | Reg
             | int16_t             | reg(t)   | opcode   | Reg_I16
             | uint16_t            | reg(t)   | opcode   | Reg_U16
             |          | reg(s1)  | reg(t)   | opcode   | Reg_Reg
@@ -30,6 +31,7 @@ namespace kiddo::dolang {
         enum class Encoding {
             OpcodeOnly,
             I16,
+            Reg,
             Reg_U16,
             Reg_I16,
             Reg_Reg,
@@ -39,6 +41,7 @@ namespace kiddo::dolang {
 
         #define ARGS_IN_OpcodeOnly
         #define ARGS_IN_I16 int16_t imm 
+        #define ARGS_IN_Reg uint8_t source
         #define ARGS_IN_Reg_U16 uint8_t target, uint16_t imm
         #define ARGS_IN_Reg_I16 uint8_t target, int16_t imm
         #define ARGS_IN_Reg_Reg uint8_t target, uint8_t source
@@ -46,6 +49,7 @@ namespace kiddo::dolang {
         #define ARGS_IN_Reg_Reg_Reg uint8_t target, uint8_t source1, uint8_t source2
         #define ARGS_OUT_OpcodeOnly opcode
         #define ARGS_OUT_I16 opcode, imm
+        #define ARGS_OUT_Reg opcode, source
         #define ARGS_OUT_Reg_U16 opcode, target, imm
         #define ARGS_OUT_Reg_I16 opcode, target, imm
         #define ARGS_OUT_Reg_Reg opcode, target, source
@@ -61,6 +65,7 @@ namespace kiddo::dolang {
 
         #undef ARGS_IN_OpcodeOnly
         #undef ARGS_IN_I16
+        #undef ARGS_IN_Reg
         #undef ARGS_IN_Reg_U16
         #undef ARGS_IN_Reg_I16
         #undef ARGS_IN_Reg_Reg
@@ -68,6 +73,7 @@ namespace kiddo::dolang {
         #undef ARGS_IN_Reg_Reg_Reg
         #undef ARGS_OUT_OpcodeOnly
         #undef ARGS_OUT_I16
+        #undef ARGS_OUT_Reg
         #undef ARGS_OUT_Reg_U16
         #undef ARGS_OUT_Reg_I16
         #undef ARGS_OUT_Reg_Reg
@@ -82,6 +88,16 @@ namespace kiddo::dolang {
                     UNREACHABLE;
             }
             return Encoding::OpcodeOnly;
+        }
+
+        static char const * opcodeToStr(Opcode opcode) {
+            switch (opcode) {
+                #define INS(NAME, ENCODING, ...) case Opcode::NAME: return #NAME;
+                #include "vm_instruction.inc.h"
+                default:
+                    UNREACHABLE;
+            }
+            return nullptr;
         }
 
         constexpr Opcode opcode() const { return static_cast<Opcode>(bits_ & 0xff); }
@@ -118,6 +134,35 @@ namespace kiddo::dolang {
 
         Instruction() = default;
 
+        friend void write(Writer & w, Instruction const & ins) {
+            w << Instruction::opcodeToStr(ins.opcode());
+            switch (encoding(ins.opcode())) {
+                case Encoding::OpcodeOnly:
+                    break;
+                case Encoding::I16:
+                    w << " " << ins.imm_i16();
+                    break;
+                case Encoding::Reg:
+                    w << " " << static_cast<int>(ins.source1());
+                    break;
+                case Encoding::Reg_U16:
+                    w << " " << static_cast<int>(ins.target()) << ", " << ins.imm_u16();
+                    break;
+                case Encoding::Reg_I16:
+                    w << " " << static_cast<int>(ins.target()) << ", " << ins.imm_i16();
+                    break;
+                case Encoding::Reg_Reg:
+                    w << " " << static_cast<int>(ins.target()) << ", " << static_cast<int>(ins.source1());
+                    break;
+                case Encoding::Reg_Reg_I8:
+                    w << " " << static_cast<int>(ins.source2()) << ", " << static_cast<int>(ins.source1()) << ", " << ins.imm_i8();
+                    break;
+                case Encoding::Reg_Reg_Reg:
+                    w << " " << static_cast<int>(ins.target()) << ", " << static_cast<int>(ins.source1()) << ", " << static_cast<int>(ins.source2());
+                    break;
+            }
+        }
+
     private:
 
         constexpr Instruction(uint32_t bits): bits_{bits} {}
@@ -129,6 +174,10 @@ namespace kiddo::dolang {
 
         static constexpr uint32_t makeBits_I16(Opcode opcode, int16_t imm) {
             return (static_cast<uint32_t>(imm) << 16) | static_cast<uint32_t>(opcode);
+        }
+
+        static constexpr uint32_t makeBits_Reg(Opcode opcode, uint8_t source) {
+            return (static_cast<uint32_t>(source) << 16) | static_cast<uint32_t>(opcode);
         }
 
         static constexpr uint32_t makeBits_Reg_U16(Opcode opcode, uint8_t regTarget, uint16_t imm) {
