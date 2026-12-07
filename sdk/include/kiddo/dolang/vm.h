@@ -52,6 +52,7 @@ namespace kiddo::dolang {
                 registers_ = x->parent();
                 delete x;
             }
+            delete gp_;
         }
 
         void run(Program const * program, uint32_t functionIndex = 0) {
@@ -60,6 +61,9 @@ namespace kiddo::dolang {
             // reset the register file
             resetRegisters();
             bp_ = registers_->begin();
+            // initialize the global pool
+            ASSERT(gp_ == nullptr);
+            gp_ = new uint32_t[program_->numGlobalSlots()];
             // and enter the main function with no arguments and no return value
             enterFunction(program_->function(functionIndex), 0, nullptr);
 
@@ -76,12 +80,18 @@ namespace kiddo::dolang {
         template<typename T>
         T const & r(uint8_t offset) const { return * reinterpret_cast<T const *>(bp_ + offset); }
 
+        /** Returns the global pool at given offset converted to the specified type. 
+         */
+        template<typename T>
+        T & gp(uint8_t offset) { return * reinterpret_cast<T *>(gp_ + offset); }
+
+        template<typename T>
+        T const & gp(uint8_t offset) const { return * reinterpret_cast<T const *>(gp_ + offset); }
 
         /** Returns constant pool at given offset converted to the specified type.
          */
         template<typename T>
         T const & cp(uint8_t offset) const { return * reinterpret_cast<T const *>(cp_ + offset); }
-
 
         /** Returns the size of given type in the VM slots (each slot is uint32_t, and therefore 4 bytes long).
           */
@@ -89,7 +99,6 @@ namespace kiddo::dolang {
         static constexpr uint32_t sizeInSlots() {
             return (sizeof(T) + sizeof(uint32_t) - 1) / sizeof(uint32_t);
         }
-
 
     private:
 
@@ -187,6 +196,10 @@ namespace kiddo::dolang {
             The stack frame contains the function's arguments first, which are already loaded by the caller and can be followed by arbitrary number of local variables and temporary values. 
          */
         uint32_t * bp_ = nullptr;
+
+        /** Globals pool.
+         */
+        uint32_t * gp_ = nullptr;
 
         /** Constant pool. 
          */

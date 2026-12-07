@@ -122,6 +122,19 @@ namespace kiddo::dolang {
 
         uint32_t numNativeFunctions() const { return nativeFunctions_.size(); }
 
+        /** Returns the number of global slots required by the program. 
+         
+            TODO eventually this is constructed from the global variables metadata (type map required for the GC). 
+         */
+        uint32_t numGlobalSlots() const {
+            return numGlobalSlots_;
+        }
+
+        // TODO remove this and replace with proper global variable metadata.
+        void addGlobalSlots(uint32_t num) {
+            numGlobalSlots_ += num;
+        }
+
         Program() = default;
 
         Program & operator << (Function function) {
@@ -137,6 +150,7 @@ namespace kiddo::dolang {
     private:
         std::vector<Function> functions_;
         std::vector<NativeFunction> nativeFunctions_;
+        uint32_t numGlobalSlots_ = 0;
     };
 
 

@@ -155,6 +155,34 @@ INS(LOAD_CONST64, Reg_U16,
     r<uint64_t>(ins.target()) = cp<uint64_t>(ins.imm_u16());
 )
 
+/** Loads copyable global value at given index to local register.
+ */
+INS(LOAD_GLOBAL32, Reg_U16,
+    r<uint32_t>(ins.target()) = gp<uint32_t>(ins.imm_u16());
+)
+
+/** Loads a 64bit global value at the given index to a local register.
+ */
+INS(LOAD_GLOBAL64, Reg_U16,
+    r<uint64_t>(ins.target()) = gp<uint64_t>(ins.imm_u16());
+)
+
+/** Stores a 32bit value from a local register to a global location.
+ 
+    Note that due to the encoding simplicity, the target register is used to store the source value(!).
+ */
+INS(STORE_GLOBAL32, Reg_U16,
+    gp<uint32_t>(ins.imm_u16()) = r<uint32_t>(ins.target());
+)
+
+/** Stores a 64bit value from a local register to a global location.
+ 
+    Note that due to the encoding simplicity, the target register is used to store the source value(!).
+ */
+INS(STORE_GLOBAL64, Reg_U16,
+    gp<uint64_t>(ins.imm_u16()) = r<uint64_t>(ins.target());
+)
+
 /** Creates a bitwise copy of a 32bit long value from source to target regster.
  */
 INS(MOV32, Reg_Reg, 
