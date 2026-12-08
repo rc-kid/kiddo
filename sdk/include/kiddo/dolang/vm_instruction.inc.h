@@ -30,19 +30,9 @@ INS(RET, OpcodeOnly,
 
 /** Returns from a function returning a copyable 32-bit value. 
  */
-INS(RET32, Reg,
+INS(RETV, Reg,
     ASSERT(rr_ != nullptr);
     *rr_ = r<uint32_t>(ins.source1());
-    leaveFunction();
-    if (callStack_.size() == exitDepth)
-        goto loopExit;
-)
-
-/** Returns from a function returning a copyable 64-bit value. 
- */
-INS(RET64, Reg,
-    ASSERT(rr_ != nullptr);
-    *reinterpret_cast<Aliased<uint64_t> *>(rr_) = r<uint64_t>(ins.source1());
     leaveFunction();
     if (callStack_.size() == exitDepth)
         goto loopExit;
@@ -81,29 +71,15 @@ INS(BRIF, Reg_I16,
 
 /** Branch if 32bit values are identical.
  */
-INS(BREQ32, Reg_Reg_I8,
+INS(BREQ, Reg_Reg_I8,
     if (r<uint32_t>(ins.source1()) == r<uint32_t>(ins.source2()))
-        pc_ += ins.imm_i8();
-)
-
-/** Branch if 64bit values are identical. 
- */
-INS(BREQ64, Reg_Reg_I8,
-    if (r<uint64_t>(ins.source1()) == r<uint64_t>(ins.source2()))
         pc_ += ins.imm_i8();
 )
 
 /** Branch if 32bit values are not identical.
  */
-INS(BRNE32, Reg_Reg_I8,
+INS(BRNE, Reg_Reg_I8,
     if (r<uint32_t>(ins.source1()) != r<uint32_t>(ins.source2()))
-        pc_ += ins.imm_i8();
-)
-
-/** Branch if 64bit values are not identical. 
- */
-INS(BRNE64, Reg_Reg_I8,
-    if (r<uint64_t>(ins.source1()) != r<uint64_t>(ins.source2()))
         pc_ += ins.imm_i8();
 )
 
@@ -145,42 +121,22 @@ INS(LOADI, Reg_I16,
 
 /** Loads  32bit constant from constant pool into a register.
  */
-INS(LOAD_CONST32, Reg_U16,
+INS(LOAD_CONST, Reg_U16,
     r<uint32_t>(ins.target()) = cp<uint32_t>(ins.imm_u16());
-)
-
-/** Loads a 64bit constant from the constant pool into a register.
- */
-INS(LOAD_CONST64, Reg_U16,
-    r<uint64_t>(ins.target()) = cp<uint64_t>(ins.imm_u16());
 )
 
 /** Loads copyable global value at given index to local register.
  */
-INS(LOAD_GLOBAL32, Reg_U16,
+INS(LOAD_GLOBAL, Reg_U16,
     r<uint32_t>(ins.target()) = gp<uint32_t>(ins.imm_u16());
-)
-
-/** Loads a 64bit global value at the given index to a local register.
- */
-INS(LOAD_GLOBAL64, Reg_U16,
-    r<uint64_t>(ins.target()) = gp<uint64_t>(ins.imm_u16());
 )
 
 /** Stores a 32bit value from a local register to a global location.
  
     Note that due to the encoding simplicity, the target register is used to store the source value(!).
  */
-INS(STORE_GLOBAL32, Reg_U16,
+INS(STORE_GLOBAL, Reg_U16,
     gp<uint32_t>(ins.imm_u16()) = r<uint32_t>(ins.target());
-)
-
-/** Stores a 64bit value from a local register to a global location.
- 
-    Note that due to the encoding simplicity, the target register is used to store the source value(!).
- */
-INS(STORE_GLOBAL64, Reg_U16,
-    gp<uint64_t>(ins.imm_u16()) = r<uint64_t>(ins.target());
 )
 
 /** Loads and stores of values from an extended register (above 255) to a short local register.
@@ -190,20 +146,12 @@ INS(STORE_GLOBAL64, Reg_U16,
     Note that due to the encoding simplicity, the target register of store instructions is used to store the source value(!).
 
  */
-INS(LOAD_EXT32, Reg_U16,
+INS(LOAD_EXT, Reg_U16,
     r<uint32_t>(ins.target()) = r<uint32_t>(ins.imm_u16());
 )
 
-INS(LOAD_EXT64, Reg_U16,
-    r<uint64_t>(ins.target()) = r<uint64_t>(ins.imm_u16());
-)
-
-INS(STORE_EXT32, Reg_U16,
+INS(STORE_EXT, Reg_U16,
     r<uint32_t>(ins.imm_u16()) = r<uint32_t>(ins.target());
-)
-
-INS(STORE_EXT64, Reg_U16,
-    r<uint64_t>(ins.imm_u16()) = r<uint64_t>(ins.target());
 )
 
 /** Comparsion Operators or Integers

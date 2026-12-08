@@ -47,7 +47,7 @@ TEST(dolang, vm_addi) {
         Instruction::LOADI(1, 1),
         Instruction::LOADI(2, 2),
         Instruction::ADDI(0, 1, 2),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     EXPECT(run<int32_t>(p), 3);
 }
@@ -58,7 +58,7 @@ TEST(dolang, vm_subi) {
         Instruction::LOADI(1, 1),
         Instruction::LOADI(2, 2),
         Instruction::SUBI(0, 1, 2),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     EXPECT(run<int32_t>(p), -1);
 }
@@ -70,11 +70,11 @@ TEST(dolang, vm_call) {
         Instruction::LOADI(2, 4),
         Instruction::LOADI(3, 3),
         Instruction::CALL(0, 1, 2),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     p << Function(2, {
         Instruction::ADDI(2, 0, 1),
-        Instruction::RET32(2)
+        Instruction::RETV(2)
     });
     EXPECT(run<int32_t>(p), 7);
 }
@@ -87,7 +87,7 @@ TEST(dolang, vm_nativeCall) {
         Instruction::LOADI(2, 33),
         Instruction::LOADI(3, 0),
         Instruction::CALL_NATIVE(0, 3, 1),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     p << NativeFunction{nativeAdd};
     EXPECT(run<int32_t>(p), 36);
@@ -98,22 +98,22 @@ TEST(dolang, vm_encoding_negativeImmediates) {
     EXPECT(Instruction::LOADI(3, 32767).imm_i16(), 32767);
     EXPECT(Instruction::LOADI(3, -1).target(), 3);
     EXPECT(Instruction::BR(-5).imm_i16(), -5);
-    Instruction ins = Instruction::BREQ32(-3, 7, 9);
+    Instruction ins = Instruction::BREQ(-3, 7, 9);
     EXPECT(ins.imm_i8(), -3);
     EXPECT(ins.source1(), 7);
     EXPECT(ins.source2(), 9);
-    ins = Instruction::BREQ32(-128, 255, 254);
+    ins = Instruction::BREQ(-128, 255, 254);
     EXPECT(ins.imm_i8(), -128);
     EXPECT(ins.source1(), 255);
     EXPECT(ins.source2(), 254);
-    EXPECT(Instruction::BREQ32(127, 1, 2).imm_i8(), 127);
+    EXPECT(Instruction::BREQ(127, 1, 2).imm_i8(), 127);
 }
 
 TEST(dolang, vm_loadi_negative) {
     Program p;
     p << Function{
         Instruction::LOADI(0, -42),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     EXPECT(run<int32_t>(p), -42);
 }
@@ -137,7 +137,7 @@ TEST(dolang, vm_backwardBranch_i16) {
         Instruction::ADDI(0, 0, 2),
         Instruction::SUBI(1, 1, 2),
         Instruction::BRIT(1, -3),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     EXPECT(run<int32_t>(p), 3);
 }
@@ -153,26 +153,9 @@ TEST(dolang, vm_backwardBranch_i8) {
         Instruction::ADDI(0, 0, 1),
         Instruction::SUBI(1, 1, 3),
         Instruction::BRGTI(-3, 1, 2),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     EXPECT(run<int32_t>(p), 15);
-}
-
-TEST(dolang, vm_ret64) {
-    Program p;
-    p << Function{
-        Instruction::LOADI(0, 0),
-        Instruction::LOADI(1, 0),
-        Instruction::LOADI(2, 1),
-        Instruction::CALL(0, 2, 3),
-        Instruction::RET64(0)
-    };
-    p << Function{
-        Instruction::LOADI(0, 1),
-        Instruction::LOADI(1, 2),
-        Instruction::RET64(0)
-    };
-    EXPECT(run<uint64_t>(p), (uint64_t{2} << 32) | 1);
 }
 
 TEST(dolang, vm_globals_above255) {
@@ -181,12 +164,12 @@ TEST(dolang, vm_globals_above255) {
     p << Function{
         Instruction::LOADI(1, 11),
         Instruction::LOADI(2, 22),
-        Instruction::STORE_GLOBAL32(1, 0),
-        Instruction::STORE_GLOBAL32(2, 256),
-        Instruction::LOAD_GLOBAL32(3, 0),
-        Instruction::LOAD_GLOBAL32(4, 256),
+        Instruction::STORE_GLOBAL(1, 0),
+        Instruction::STORE_GLOBAL(2, 256),
+        Instruction::LOAD_GLOBAL(3, 0),
+        Instruction::LOAD_GLOBAL(4, 256),
         Instruction::SUBI(0, 4, 3),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     EXPECT(run<int32_t>(p), 11);
 }
@@ -195,33 +178,22 @@ TEST(dolang, vm_run_args) {
     Program p;
     p << Function(2, {
         Instruction::SUBI(2, 0, 1),
-        Instruction::RET32(2)
+        Instruction::RETV(2)
     });
     VM vm{p};
     EXPECT(vm.run<int32_t>(0, int32_t{10}, int32_t{3}), 7);
     EXPECT(vm.run<int32_t>(0, int32_t{3}, int32_t{10}), -7);
 }
 
-TEST(dolang, vm_run_args64) {
-    // f(uint64_t a, int32_t b) returns a (a is in r0-r1, b in r2)
-    Program p;
-    p << Function(3, {
-        Instruction::RET64(0)
-    });
-    VM vm{p};
-    uint64_t x = (uint64_t{0xdeadbeef} << 32) | 0x12345678;
-    EXPECT(vm.run<uint64_t>(0, x, int32_t{5}), x);
-}
-
 TEST(dolang, vm_run_nonZeroFunction) {
     Program p;
     p << Function{
         Instruction::LOADI(0, 1),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     p << Function{
         Instruction::LOADI(0, 2),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     VM vm{p};
     EXPECT(vm.run<int32_t>(1), 2);
@@ -233,15 +205,15 @@ TEST(dolang, vm_run_void_globalsPersist) {
     Program p;
     p.addGlobalSlots(1);
     p << Function{
-        Instruction::LOAD_GLOBAL32(0, 0),
+        Instruction::LOAD_GLOBAL(0, 0),
         Instruction::LOADI(1, 1),
         Instruction::ADDI(0, 0, 1),
-        Instruction::STORE_GLOBAL32(0, 0),
+        Instruction::STORE_GLOBAL(0, 0),
         Instruction::RET()
     };
     p << Function{
-        Instruction::LOAD_GLOBAL32(0, 0),
-        Instruction::RET32(0)
+        Instruction::LOAD_GLOBAL(0, 0),
+        Instruction::RETV(0)
     };
     VM vm{p};
     EXPECT(vm.run<int32_t>(1), 0);
@@ -257,11 +229,11 @@ TEST(dolang, vm_run_nested) {
     p << Function(2, {
         Instruction::LOADI(3, 1),
         Instruction::CALL(2, 3, 0),
-        Instruction::RET32(2)
+        Instruction::RETV(2)
     });
     p << Function(2, {
         Instruction::ADDI(2, 0, 1),
-        Instruction::RET32(2)
+        Instruction::RETV(2)
     });
     VM vm{p};
     EXPECT(vm.run<int32_t>(0, int32_t{20}, int32_t{22}), 42);
@@ -278,12 +250,12 @@ TEST(dolang, vm_run_reentrant) {
         Instruction::LOADI(2, 0),
         Instruction::CALL_NATIVE(0, 2, 1),
         Instruction::ADDI(0, 0, 3),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     p << Function(2, {
         // uses r3 as scratch, which would clobber main's r3 if the nested frame overlapped it
         Instruction::MULI(3, 0, 1),
-        Instruction::RET32(3)
+        Instruction::RETV(3)
     });
     p << NativeFunction{nativeCallback};
     VM vm{p};
@@ -292,62 +264,17 @@ TEST(dolang, vm_run_reentrant) {
     callbackVM = nullptr;
 }
 
-TEST(dolang, vm_function_numRegisters_64bit) {
-    EXPECT((Function{ Instruction::LOAD_GLOBAL64(4, 0), Instruction::RET() }.numRegisters()), 6);
-    EXPECT((Function{ Instruction::LOAD_CONST64(4, 0), Instruction::RET() }.numRegisters()), 6);
-    EXPECT((Function{ Instruction::STORE_GLOBAL64(4, 0), Instruction::RET() }.numRegisters()), 6);
-    EXPECT((Function{ Instruction::BREQ64(1, 2, 4), Instruction::RET() }.numRegisters()), 6);
-    EXPECT((Function{ Instruction::BRNE64(1, 4, 2), Instruction::RET() }.numRegisters()), 6);
-    EXPECT((Function{ Instruction::RET64(4) }.numRegisters()), 6);
-    // 32bit variants are still a single slot
-    EXPECT((Function{ Instruction::LOAD_GLOBAL32(4, 0), Instruction::RET() }.numRegisters()), 5);
-    EXPECT((Function{ Instruction::RET32(4) }.numRegisters()), 5);
-}
-
 TEST(dolang, vm_function_numRegisters_ext) {
-    EXPECT((Function{ Instruction::LOAD_EXT32(0, 300), Instruction::RET() }.numRegisters()), 301);
-    EXPECT((Function{ Instruction::STORE_EXT32(0, 300), Instruction::RET() }.numRegisters()), 301);
-    EXPECT((Function{ Instruction::LOAD_EXT64(0, 300), Instruction::RET() }.numRegisters()), 302);
-    EXPECT((Function{ Instruction::STORE_EXT64(0, 300), Instruction::RET() }.numRegisters()), 302);
+    EXPECT((Function{ Instruction::LOAD_EXT(0, 300), Instruction::RET() }.numRegisters()), 301);
+    EXPECT((Function{ Instruction::STORE_EXT(0, 300), Instruction::RET() }.numRegisters()), 301);
     // immediates of other Reg_U16 instructions are not registers
-    EXPECT((Function{ Instruction::LOAD_GLOBAL32(0, 300), Instruction::RET() }.numRegisters()), 1);
+    EXPECT((Function{ Instruction::LOAD_GLOBAL(0, 300), Instruction::RET() }.numRegisters()), 1);
 }
 
 TEST(dolang, vm_function_numRegisters_callTarget) {
     // the call target width is not known from the call itself, it is counted as single slot
     EXPECT((Function{ Instruction::CALL(4, 0, 1), Instruction::RET() }.numRegisters()), 5);
     EXPECT((Function{ Instruction::CALL_NATIVE(4, 0, 1), Instruction::RET() }.numRegisters()), 5);
-    // but a wide return value is accounted for by the instructions that use it
-    EXPECT((Function{ Instruction::CALL(4, 0, 1), Instruction::RET64(4) }.numRegisters()), 6);
-}
-
-TEST(dolang, vm_run_reentrant_preserves64bitTop) {
-    // main keeps a 64bit global value in r2-r3 (its top registers, r3 only touched as the upper half) across a native call that calls back into the VM, f1 clobbers its r0
-    Program p;
-    p.addGlobalSlots(2);
-    p << Function{
-        Instruction::LOADI(0, 0),
-        Instruction::LOADI(1, 0),
-        Instruction::LOAD_GLOBAL64(2, 0),
-        Instruction::CALL_NATIVE(0, 0, 1),
-        Instruction::RET64(2)
-    };
-    p << Function{
-        Instruction::LOADI(0, 77),
-        Instruction::RET()
-    };
-    // init(uint64_t x) stores x in the global
-    p << Function(2, {
-        Instruction::STORE_GLOBAL64(0, 0),
-        Instruction::RET()
-    });
-    p << NativeFunction{nativeCallbackVoid};
-    VM vm{p};
-    callbackVM = & vm;
-    uint64_t x = (uint64_t{2} << 32) | 1;
-    vm.run(2, x);
-    EXPECT(vm.run<uint64_t>(0), x);
-    callbackVM = nullptr;
 }
 
 TEST(dolang, vm_function_numArgSlots) {
@@ -366,14 +293,14 @@ namespace {
         uint8_t a1 = frameSize - 1;
         return Function(2, {
             Instruction::LOADI(2, 0),
-            Instruction::BRNE32(1, 0, 2),          // if n != 0, skip the return
-            Instruction::RET32(1),
+            Instruction::BRNE(1, 0, 2),          // if n != 0, skip the return
+            Instruction::RETV(1),
             Instruction::LOADI(3, 0),              // function index of itself
             Instruction::LOADI(4, 1),
             Instruction::SUBI(a0, 0, 4),           // n - 1
             Instruction::ADDI(a1, 1, 0),           // acc + n
             Instruction::CALL(2, 3, a0),
-            Instruction::RET32(2)
+            Instruction::RETV(2)
         });
     }
 
@@ -411,12 +338,12 @@ TEST(dolang, vm_registerFiles_boundaryLoop) {
         Instruction::CALL(0, 3, 4),
         Instruction::SUBI(1, 1, 2),
         Instruction::BRIT(1, -5),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     p << Function(2, {
         Instruction::ADDI(2, 0, 1),
-        Instruction::STORE_EXT32(2, pad),          // pads the frame
-        Instruction::RET32(2)
+        Instruction::STORE_EXT(2, pad),          // pads the frame
+        Instruction::RETV(2)
     });
     VM vm{p};
     EXPECT(vm.run<int32_t>(0), 100);
@@ -430,13 +357,13 @@ TEST(dolang, vm_registerFiles_reentrant) {
         Instruction::LOADI(1, 11),
         Instruction::LOADI(2, 0),
         Instruction::CALL_NATIVE(0, 2, 1),
-        Instruction::STORE_EXT32(0, pad),          // pads the frame
-        Instruction::RET32(0)
+        Instruction::STORE_EXT(0, pad),          // pads the frame
+        Instruction::RETV(0)
     };
     p << Function(2, {
         Instruction::MULI(2, 0, 1),
         Instruction::LOADI(10, 0),                 // makes the frame larger than the remaining slots
-        Instruction::RET32(2)
+        Instruction::RETV(2)
     });
     p << NativeFunction{nativeCallbackSum};
     VM vm{p};
@@ -464,14 +391,14 @@ TEST(dolang, vm_registerFiles_reentrantArgsDoNotFit) {
         Instruction::LOADI(2, 0),
         Instruction::LOADI(3, 1000),
         Instruction::CALL_NATIVE(0, 2, 1),
-        Instruction::STORE_EXT32(3, pad),          // pads the frame
+        Instruction::STORE_EXT(3, pad),          // pads the frame
         Instruction::ADDI(0, 0, 3),                // main's registers must survive the call
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     p << Function(3, {
         Instruction::ADDI(3, 0, 1),
         Instruction::ADDI(3, 3, 2),
-        Instruction::RET32(3)
+        Instruction::RETV(3)
     });
     p << NativeFunction{nativeCallbackSum3};
     VM vm{p};
@@ -490,40 +417,19 @@ TEST(dolang, vm_registerFiles_reentrantNoSlotsLeft) {
         Instruction::LOADI(1, 5),
         Instruction::LOADI(2, 0),
         Instruction::CALL_NATIVE(0, 2, 1),
-        Instruction::STORE_EXT32(0, pad),          // pads the frame
-        Instruction::RET32(0)
+        Instruction::STORE_EXT(0, pad),          // pads the frame
+        Instruction::RETV(0)
     };
     p << Function(3, {
         Instruction::ADDI(3, 0, 1),
         Instruction::ADDI(3, 3, 2),
-        Instruction::RET32(3)
+        Instruction::RETV(3)
     });
     p << NativeFunction{nativeCallbackSum3};
     VM vm{p};
     callbackVM = & vm;
     EXPECT(vm.run<int32_t>(0), 5 + 6 + 7);
     callbackVM = nullptr;
-}
-
-TEST(dolang, vm_registerFiles_call64bitArgs) {
-    // callee(uint64_t a, int32_t b) returns a + b, its frame only fits at the beginning of a register file, so all 3 argument slots must be copied, and the 64bit result returned to the caller's register file
-    Program p;
-    p << Function{
-        Instruction::LOADI(4, 7),                  // a low
-        Instruction::LOADI(5, 9),                  // a high
-        Instruction::LOADI(6, 3),                  // b
-        Instruction::LOADI(3, 1),
-        Instruction::CALL(0, 3, 4),
-        Instruction::RET64(0)
-    };
-    p << Function(3, {
-        Instruction::ADDI(0, 0, 2),
-        Instruction::STORE_EXT32(2, VM::NUM_REGISTERS - 2),  // pads the frame
-        Instruction::RET64(0)
-    });
-    VM vm{p};
-    EXPECT(vm.run<uint64_t>(0), (uint64_t{9} << 32) | 10);
-    EXPECT(vm.run<uint64_t>(0), (uint64_t{9} << 32) | 10);
 }
 
 TEST(dolang, vm_registerFiles_voidCall) {
@@ -535,13 +441,13 @@ TEST(dolang, vm_registerFiles_voidCall) {
         Instruction::LOADI(4, 1),
         Instruction::LOADI(5, 42),
         Instruction::CALL(3, 4, 5),
-        Instruction::LOAD_GLOBAL32(0, 0),
+        Instruction::LOAD_GLOBAL(0, 0),
         Instruction::ADDI(0, 0, 2),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     p << Function(1, {
-        Instruction::STORE_GLOBAL32(0, 0),
-        Instruction::STORE_EXT32(0, VM::NUM_REGISTERS - 2),  // pads the frame
+        Instruction::STORE_GLOBAL(0, 0),
+        Instruction::STORE_EXT(0, VM::NUM_REGISTERS - 2),  // pads the frame
         Instruction::RET()
     });
     VM vm{p};
@@ -569,22 +475,22 @@ TEST(dolang, vm_registerFiles_reentrantNestedCrossing) {
         Instruction::LOADI(2, 0),
         Instruction::CALL_NATIVE(0, 2, 1),
         Instruction::ADDI(0, 0, 3),
-        Instruction::STORE_EXT32(3, VM::NUM_REGISTERS - 1),  // pads the frame
-        Instruction::RET32(0)
+        Instruction::STORE_EXT(3, VM::NUM_REGISTERS - 1),  // pads the frame
+        Instruction::RETV(0)
     };
     // f1(x) = f2(x + x)
     p << Function(1, {
         Instruction::LOADI(1, 2),
         Instruction::ADDI(3, 0, 0),
         Instruction::CALL(2, 1, 3),
-        Instruction::RET32(2)
+        Instruction::RETV(2)
     });
     // f2(x) = x + 1
     p << Function(1, {
         Instruction::LOADI(1, 1),
         Instruction::ADDI(0, 0, 1),
-        Instruction::STORE_EXT32(0, VM::NUM_REGISTERS - 2),  // pads the frame
-        Instruction::RET32(0)
+        Instruction::STORE_EXT(0, VM::NUM_REGISTERS - 2),  // pads the frame
+        Instruction::RETV(0)
     });
     p << NativeFunction{nativeCallbackF1};
     VM vm{p};
@@ -602,21 +508,21 @@ TEST(dolang, vm_registerFiles_nativeCallbackFromSecondFile) {
         Instruction::LOADI(1, 1),
         Instruction::LOADI(2, 7),
         Instruction::CALL(0, 1, 2),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     };
     // f1(x) = native(x) + x
     p << Function(1, {
         Instruction::LOADI(1, 0),
         Instruction::CALL_NATIVE(2, 1, 0),
         Instruction::ADDI(2, 2, 0),
-        Instruction::STORE_EXT32(2, VM::NUM_REGISTERS - 1),  // pads the frame
-        Instruction::RET32(2)
+        Instruction::STORE_EXT(2, VM::NUM_REGISTERS - 1),  // pads the frame
+        Instruction::RETV(2)
     });
     // f2(x) = x * 3
     p << Function(1, {
         Instruction::LOADI(1, 3),
         Instruction::MULI(0, 0, 1),
-        Instruction::RET32(0)
+        Instruction::RETV(0)
     });
     p << NativeFunction{nativeCallbackF2};
     VM vm{p};
