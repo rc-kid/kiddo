@@ -12,7 +12,7 @@ Comments start with `#` characters and are always single line, i.e. from the com
 
 Boolean values `true` and `false` are available. Text must be enclosed in double quotes (`"`) with support for escape characters (`\n`, `\r`, `\t`, `\\`, `\"`).
 
-Numbers can be entered in either integer, or floating point notation, but both are stored internally as rational numbers. Rational values cannot be entered as immediate values, but can be constructed via the division operator, e.g. `2/3` for two thirds, etc. Floating points will be converted to their rational representation, i.e. `1.567` will become `1567/1000`.
+Numbers can be entered as whole numbers (`42`), or with a decimal point (`1.567`). Both are the same `num` type (see `num` below), i.e. `2` is the same value as `2.0`. Fractions cannot be entered as literals, but are simply the result of the division operator, e.g. `2/3` for two thirds. There is no exponent (engineering) notation.
 
 Numbers are decimal. Underscore can be used to separate the digits, such as thousands and their multiplies, i.e. `1_000_000`.
 
@@ -22,7 +22,7 @@ As there is no character type, single characters can be represented as text valu
 
 The following are reserved keywords and cannot be used as identifiers:
 
-    and, bool, break, clone, const, constructor, continue, do, else, enum, event, extends, false, for, fun, global, if, in, is, let, match, none, not, num, optional, or, orelse, return, self, step, test, text, then, true, type, use, when, while, write, xor
+    and, as, bool, break, clone, const, constructor, continue, div, do, else, enum, event, extends, false, for, fun, global, if, in, int, is, let, match, mod, none, not, num, optional, or, orelse, return, self, step, test, text, then, true, type, use, when, while, write, xor
 
 > TODO and others. Note that `xor` is reserved for the future bitwise operators.
 
@@ -130,17 +130,29 @@ Function bodies can appear inside brackets too, but only in the multi-line form.
 
 ## Built-in Types
 
-_doLang_ supports rational numbers, boolean values, text strings and simple enumerations as primitive types. Generic arrays, maps and tuples are supported as well. Contrary to mainstream languages, floating point values are *not* supported. 
+_doLang_ supports numbers, boolean values, text strings and simple enumerations as primitive types. Generic arrays, maps and tuples are supported as well. 
 
 ### `num`
 
-The basic numeric type. All numbers in the language are rational numbers underneath. Uses the `/` (division) character to differentiate between numerator and denominator. This works nicely as the division is *exactly* what constructs the rational number. 
+The basic numeric type. All numbers in the language, including whole number literals such as `2`, are `num`, which is a 32bit floating point number underneath. This means that division always does what it does in school maths, i.e. `7/2` is `3.5` and `2/3` is two thirds (and not `0` as in many other languages). Integer division is a separate operator, `div` (see Operators).
 
-When the numbers are printed or visualized, the same notion is used, i.e. `3/4`.
+Whole numbers are exact up to 16'777'216 (2^24), above which precision is lost (`16777216 + 1` is still `16777216`). This should be enough for most needs (scores, positions, counters), for larger whole numbers use `int`.
+
+When the numbers are printed or visualized, simple fractions whose decimal representation would never end are shown as fractions, so `2/3` is shown as `2/3` and not `0.6666667`. Whole numbers and fractions with finite decimal representation are shown as decimals (`3`, `0.5`, `0.1`) and numbers that are not simple fractions are shown as decimals as well (`3.1415927`). A number is only shown as a fraction if computing that fraction in the program gives exactly the same number, i.e. a number shown as `2/3` is always equal (`==`) to `2/3` and what is shown can always be typed back in to get the same value. Very large and very small numbers are shown in full, as there is no exponent notation.
 
 An iconic representation of a number is the number itself. 
 
 > I am thinking as an extension, very small numbers can be displayed as the number of the dots.
+
+### `int`
+
+32bit whole number (from -2'147'483'648 to 2'147'483'647). Unlike `num`, `int` is never inferred, a value is `int` only if it is declared as such (`let score : int = 0`), or if it is an argument of a function that takes `int`. Literals and results of `div`, `mod`, `floor`, `ceil` and `round` are always `num`, even though their values are whole.
+
+Every `int` can be used where `num` is expected (for numbers above 2^24 with loss of precision). A `num` can be used where `int` is expected, too, as long as its value is whole, otherwise it is a runtime error. This means that numbers can be used as array indices, or passed to functions expecting whole numbers without any conversion, as long as they are whole. When only whole numbers were used in the computation and its result is whole, the conversion always works, i.e. `a[i div 2]`, `a[i * 2 + 1]` or `a[len(a) - 1]` are fine, `a[i / 2]` is fine for even `i` only, but once a number that is not whole is part of the computation, small rounding errors may make the result not exactly whole (`0.1 * 30` is not exactly `3`). Use `floor`, `ceil` or `round` to convert numbers that are not whole explicitly.
+
+Arithmetic on two `int` values gives `int`, except for `/`, which always gives `num`. If any of the operands is `num`, the result is `num`.
+
+> `int` will also be the type for bitwise operators, once they are added. What happens when `int` arithmetic overflows is not yet decided.
 
 ### `bool`
 
@@ -484,7 +496,7 @@ User defined constructors are not supported, instead free functions can be defin
 
     global a = Im(56)
 
-However, this simple arcitecture makes construction of invalid object states possible. Canonical example of this is the rational number - and even though it makes no sense in _doLang_ context where rational is built-in - we will thus use it to illustrate as well. The problem is that certain values are invalid without fallback (denominator being zero), while some must be normalized. This can be done by specifying a `constructor` in the type definition, which is a function that is guaranteed to run after the object is created. As with any other function body, it starts with `fun` and is indented even though it is inside the parentheses:
+However, this simple arcitecture makes construction of invalid object states possible. Canonical example of this is the rational number, which we will use to illustrate. The problem is that certain values are invalid without fallback (denominator being zero), while some must be normalized. This can be done by specifying a `constructor` in the type definition, which is a function that is guaranteed to run after the object is created. As with any other function body, it starts with `fun` and is indented even though it is inside the parentheses:
 
     type Rational = (
         n = 0,
@@ -553,7 +565,7 @@ _doLang_ follows standard operator precedence so as not to confuse kids with spe
 
 - postfix operators: field access `.` (or enum value selection), indexing `[]` and function call `()`, optionally followed by `orelse` (see Optional return types)
 - prefix operators: unary `-` and `clone`
-- multiplication and division (`*`, `/`)
+- multiplication and division (`*`, `/`, `div`, `mod`)
 - addition and subtraction (`+`, `-`), text concatenation (also `+`)
 - comparison operators (`<`, `<=`, `>`, `>=`)
 - equality comparisons (`==`, `!=`)
@@ -566,6 +578,19 @@ _doLang_ follows standard operator precedence so as not to confuse kids with spe
 All postfix operators share the same precedence and are applied left to right, so that expressions such as `a[i].x` or `foo().bar[2]` work as expected. Prefix operators apply to the whole postfix expression that follows them, i.e. `-a.x` negates `a.x` and `clone a.items[2]` clones the element of `a.items`, not `a` itself.
 
 Unlike the arithmetic negation, logical `not` has lower precedence than comparisons, so that `not a == b` means `not (a == b)`, which is how it reads in English.
+
+### `/`, `div` and `mod`
+
+`/` is the division as in school maths, i.e. `7 / 2` is `3.5`. `div` is the integer division, which rounds the result down (towards negative infinity) and `mod` is the matching remainder, so that `a == (a div b) * b + (a mod b)` always holds:
+
+    7 div 2      # 3
+    7 mod 2      # 1
+    -7 div 2     # -4
+    -7 mod 2     # 1
+
+Rounding down (and not towards zero, as many languages do) means that the result of `mod` always has the same sign as the divisor, which is what wrapping around needs, e.g. `(x - 1) mod width` is always a valid column, even for `x` being `0`. Both work for numbers that are not whole as well, `7.5 mod 2` is `1.5` and `angle mod 360` keeps the angle within `0` and `360`.
+
+Division by zero (with any of the three operators) is a runtime error.
 
 ### `as`
 
@@ -793,8 +818,10 @@ _doLang_ does not support namespaces. The reason for this is that namespaces com
 
 ## Standard Library
 
-- mod(x, y)
-- pow(x, y)
+- floor(x) - largest whole number not greater than `x`, i.e. `floor(2.7)` is `2` and `floor(-2.3)` is `-3`
+- ceil(x) - smallest whole number not less than `x`, i.e. `ceil(2.3)` is `3` and `ceil(-2.7)` is `-2`
+- round(x) - nearest whole number, halves are rounded away from zero, as in school, i.e. `round(2.5)` is `3` and `round(-2.5)` is `-3`
+- pow(x, y) - `x` to the power of `y`. When `y` is whole, the result is computed by repeated multiplication, so that `pow(2, 10)` is exactly `1024`
 - sqrt(x)
 
 
@@ -805,7 +832,7 @@ The lexer turns the source into a stream of tokens. Line breaks are reported as 
 ## Tokens
 
 - *identifiers* start with a letter or `_`, followed by letters, digits and `_`. Identifiers are case sensitive. Keywords (see Keywords) are not identifiers.
-- *numbers* are decimal (`123`, `1_000`, `1.567`). Floating point requires digits on both sides of the `.`. A `-` is never part of the number, negative values are the unary minus.
+- *numbers* are decimal (`123`, `1_000`, `1.567`). Decimal point requires digits on both sides of the `.`, there is no exponent notation. A `-` is never part of the number, negative values are the unary minus. The value is the float closest to the decimal number, digits beyond the float precision are ignored. Numbers too large for float are an error.
 - *text* is enclosed in `"` and may contain the escapes described in Literal Values. Text cannot span multiple lines.
 - *operators and punctuation*, longest match wins (i.e. `->` is never `-` followed by `>`):
 
@@ -946,7 +973,7 @@ The `match` statement. The matched value is terminated by `when`, which is follo
     PATTERN_EXPR := NOT_PATTERN { 'or' NOT_PATTERN }
     NOT_PATTERN := { 'not' } ADD_PATTERN
     ADD_PATTERN := MUL_PATTERN { ( '+' | '-' ) MUL_PATTERN }
-    MUL_PATTERN := UNARY_PATTERN { ( '*' | '/' ) UNARY_PATTERN }
+    MUL_PATTERN := UNARY_PATTERN { ( '*' | '/' | 'div' | 'mod' ) UNARY_PATTERN }
     UNARY_PATTERN := { '-' } PATTERN_FACTOR
     PATTERN_FACTOR := number | string | 'true' | 'false' | TUPLE_PATTERN | ARRAY_PATTERN | '(' PATTERN_EXPR ')'
                    |= ident { '.' ident }
@@ -964,7 +991,7 @@ Patterns have their own small expression grammar with `or`, `not` and the arithm
 ## Types
 
     TYPE := POD_TYPE | ARRAY_TYPE | TUPLE_TYPE | MAP_TYPE | FUN_TYPE | EVENT_TYPE
-    POD_TYPE := 'num' | 'bool' | 'text' | ident
+    POD_TYPE := 'num' | 'int' | 'bool' | 'text' | ident
 
 A type is either number, boolean, text, or user defined type, which is parsed as identifier. Furthermore specific type literals exist for the built-in types:
 
@@ -1014,7 +1041,7 @@ Equality comparisons are as expected from other languages. Shortcircuiting works
 Note that relation operators can be chained. And the semantics require that each element is evaluated *once* and then for the inner ones might be compared twice. Shortcircuiting works based on the underlying traslation.
 
     ADD_EXPR := MUL_EXPR { ( '+' | '-' ) MUL_EXPR }
-    MUL_EXPR := UNARY_EXPR { ( '*' | '/' ) UNARY_EXPR }
+    MUL_EXPR := UNARY_EXPR { ( '*' | '/' | 'div' | 'mod' ) UNARY_EXPR }
     UNARY_EXPR := ( '-' | 'clone' ) UNARY_EXPR | POSTFIX_EXPR
 
 Arithmetic operators, all left associative, and the prefix operators, which apply to the entire postfix expression that follows them.
@@ -1078,7 +1105,7 @@ There is no main function per se.
 
 # Appendix D - Future Extensions
 
-- int type and bitwise operators
+- bitwise operators (on `int`)
 - hexadecimal (`0x7f`), binary (`0b101`) and octal (`0o17`) number literals and the `\imm` character code escape in text
 - single statement blocks on the same line as the keyword that introduces them (`if a then foo()`), which would also allow `else if` chains without nesting
 - guards of `match` cases, i.e. a condition after the pattern (`is (x is 0, *) and point.y > 0 then`)
@@ -1102,3 +1129,13 @@ Using `is` for both was tried (`let x is num = 78`). It reads naturally aloud ("
 - _doLang_ is statically typed, so the type of every value is known at compile time, with the exception of objects, which can be of a subtype. Matching against a type is therefore almost always decided before the program runs (`x is num` is always true for a number). Patterns thus never contain types, with the exception of the type pattern (`Point(x is 1, *)`) for objects, and the reason for the declaration and the test to share the keyword is gone.
 - Arguments of function literals need both: the type when the expected type is not known, and the pattern for event handler dispatch (`fun(btn : Btn is A)`). With a single keyword, `fun(a is X)` is either the type, or the pattern, depending on whether the expected type is known, which is only decided semantically. The parser would have to parse everything after `is` in a form valid for both (`[Point]` is both an array type and an array pattern) and the meaning would be decided later.
 - With separate symbols, a tuple type (`(x : num)`) and a tuple pattern (`(x is 1)`) never look the same.
+
+## Numbers are floats
+
+All numbers are 32bit floats (`num`), with `int` only for when whole numbers are explicitly required. Rational numbers (a 32bit numerator and a 32bit denominator) were used first and rejected because:
+
+- their main advantage, exact fractions, disappears in the code kids actually write. Games compute things like `x += vx * dt`, physics, or easing, where the denominators grow very quickly, so the numbers have to be approximated by the closest fraction that fits all the time, which makes them a slower float with odd rounding.
+- they are 64 bits wide, which makes every number take two registers in the VM and twice the memory, while floats have the same width as all other values.
+- every operation needs 64bit arithmetic and a gcd to keep the fraction in lowest terms, while floats are a single hardware instruction on the RP2350.
+
+What was good about rationals, i.e. that kids see `2/3` and not `0.6666667`, is kept by displaying numbers that are simple fractions as fractions (see `num`). Making all numbers floats by default (and not having whole number literals be `int`) means that `/` is always the school division, so `2/3` is never `0`, while `div` and `mod` make the integer division something you ask for by name. 32bit floats are precise enough for games and doubles would only make every value twice as large again.

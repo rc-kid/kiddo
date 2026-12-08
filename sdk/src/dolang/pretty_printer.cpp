@@ -118,10 +118,8 @@ namespace kiddo::dolang::ast {
                 break;
             case Kind::Number: {
                 auto n = static_cast<Number const *>(node);
-                // TODO we want a lot better printing here (floats, etc.)
-                w_ << n->num.n();
-                if (! n->num.isInteger())
-                    w_ << "/" << n->num.d();
+                // literals are always decimal in the source, so they are printed as such (in their shortest form)
+                w_ << n->num;
                 break;
             }
             case Kind::Text:

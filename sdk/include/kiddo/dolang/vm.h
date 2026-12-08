@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 #include <kiddo/dolang/vm_program.h>
 
 namespace kiddo::dolang {

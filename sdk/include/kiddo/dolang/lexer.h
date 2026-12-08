@@ -3,8 +3,10 @@
 #include <kiddo/kiddo.h>
 #include <kiddo/stream.h>
 
+#include <cmath>
+#include <cstring>
+
 #include <kiddo/dolang/symbol.h>
-#include <kiddo/dolang/num.h>
 
 namespace kiddo::dolang {
 
@@ -75,6 +77,7 @@ namespace kiddo::dolang {
         kwConst, 
         kwConstructor, 
         kwContinue, 
+        kwDiv, 
         kwDo, 
         kwElse, 
         kwEnum, 
@@ -86,9 +89,11 @@ namespace kiddo::dolang {
         kwGlobal, 
         kwIf, 
         kwIn, 
+        kwInt, 
         kwIs, 
         kwLet, 
         kwMatch, 
+        kwMod, 
         kwNone, 
         kwNot, 
         kwNum, 
@@ -134,8 +139,15 @@ namespace kiddo::dolang {
         Token(TokenKind kind, Location loc, TextLiteral text): 
             kind{kind}, payload{static_cast<int32_t>(text.id_)}, loc{loc} { }
 
-        Token(TokenKind kind, Location loc, Num num): 
-            kind{kind}, payload{num.n()}, payload2{num.d()}, loc{loc} { }
+        /** Number literals carry their float value (bit-cast into the payload). 
+         
+            This is a named function and not a constructor, because a float constructor would make Token{kind, loc, someInt} ambiguous on platforms where int32_t is not int.
+         */
+        static Token number(Location loc, float value) {
+            Token result{TokenKind::Number, loc};
+            std::memcpy(& result.payload, & value, sizeof(float));
+            return result;
+        }
 
         bool operator == (TokenKind k) const { return kind == k; }
         bool operator != (TokenKind k) const { return kind != k; }
@@ -160,6 +172,8 @@ namespace kiddo::dolang {
                 case TokenKind::opSubAssign:
                 case TokenKind::opMulAssign:
                 case TokenKind::opDivAssign:
+                case TokenKind::kwDiv:
+                case TokenKind::kwMod:
                 case TokenKind::opEquals:
                 case TokenKind::opNotEquals:
                 case TokenKind::opLess:
@@ -212,9 +226,11 @@ namespace kiddo::dolang {
             return TextLiteral{static_cast<uint32_t>(payload)}.c_str();
         }
 
-        Num asNum() const {
+        float asNum() const {
             ASSERT(kind == TokenKind::Number);
-            return Num{payload, payload2};
+            float result;
+            std::memcpy(& result, & payload, sizeof(float));
+            return result;
         }
 
         /** Indentation (number of leading spaces) of the line that starts with this newline token. */
@@ -472,35 +488,46 @@ namespace kiddo::dolang {
             return Token::error(loc_, "Unterminated text literal");
         }
 
+        /** Parses a decimal number literal (digits, optionally followed by `.` and more digits, `_` can separate digits) into a float.
+
+            The digits are accumulated in a 64bit mantissa with a decimal exponent, which is then converted to the closest float by Writer::floatFromDecimal(), the same conversion the writer uses, so that printed floats read back as the same values. Digits beyond the 18 that fit into the mantissa are way past the float precision, so they only count towards the exponent (integer part) or are ignored (fractional part).
+         */
         Token parseNumber(char first, Location loc) {
-            int32_t value = first - '0';
+            constexpr uint32_t MAX_DIGITS = 18;
+            uint64_t mantissa = 0;
+            int32_t exp10 = 0;
+            uint32_t digits = 0;
+            auto addDigit = [&](char c, bool fraction) {
+                if (digits < MAX_DIGITS) {
+                    mantissa = mantissa * 10 + static_cast<uint64_t>(c - '0');
+                    // leading zeros are not significant
+                    if (mantissa != 0)
+                        ++digits;
+                    if (fraction)
+                        --exp10;
+                } else if (! fraction) {
+                    ++exp10;
+                }
+            };
+            addDigit(first, false);
             while (! eof() && (isDigit(top()) || top() == '_')) {
                 if (condPop('_'))
                     continue;
-                // check if we would have overflowed (must be done before the signed overflow UB)
-                if (value > (Num::MAX - (top() - '0')) / 10)
-                    return Token::error(loc, "Number literal is too large");
-                value = value * 10 + (pop() - '0');
+                addDigit(pop(), false);
             }
             if (condPop('.')) {
                 if (! isDigit(top()))
                     return Token::error(loc, "Expected digit after decimal point");
-                int32_t frac = 0;
-                int64_t fracDivider = 1;
                 while (! eof() && (isDigit(top()) || top() == '_')) {
                     if (condPop('_'))
                         continue;
-                    // if fracDiider
-                    fracDivider *= 10;
-                    if (fracDivider > Num::MAX)
-                        return Token::error(loc, "Number literal is too large");
-                    frac = frac * 10 + (pop() - '0');
+                    addDigit(pop(), true);
                 }
-                // now we need to decrease
-                return Token{TokenKind::Number, loc, Num{value * fracDivider + frac, fracDivider}};
-            } else {
-                return Token{TokenKind::Number, loc, Num{value}};
             }
+            float value = Writer::floatFromDecimal(mantissa, exp10);
+            if (std::isinf(value))
+                return Token::error(loc, "Number literal is too large");
+            return Token::number(loc, value);
         }
 
         Token parseIdentifier(char first, Location loc) {
@@ -530,6 +557,7 @@ namespace kiddo::dolang {
             {"const", TokenKind::kwConst},
             {"constructor", TokenKind::kwConstructor},
             {"continue", TokenKind::kwContinue},
+            {"div", TokenKind::kwDiv},
             {"do", TokenKind::kwDo},
             {"else", TokenKind::kwElse},
             {"enum", TokenKind::kwEnum},
@@ -541,9 +569,11 @@ namespace kiddo::dolang {
             {"global", TokenKind::kwGlobal},
             {"if", TokenKind::kwIf},
             {"in", TokenKind::kwIn},
+            {"int", TokenKind::kwInt},
             {"is", TokenKind::kwIs},
             {"let", TokenKind::kwLet},
             {"match", TokenKind::kwMatch},
+            {"mod", TokenKind::kwMod},
             {"none", TokenKind::kwNone},
             {"not", TokenKind::kwNot},
             {"num", TokenKind::kwNum},
@@ -612,6 +642,7 @@ namespace kiddo::dolang {
             case TokenKind::kwConst: w << "const"; break;
             case TokenKind::kwConstructor: w << "constructor"; break;
             case TokenKind::kwContinue: w << "continue"; break;
+            case TokenKind::kwDiv: w << "div"; break;
             case TokenKind::kwDo: w << "do"; break;
             case TokenKind::kwElse: w << "else"; break;
             case TokenKind::kwEnum: w << "enum"; break;
@@ -623,9 +654,11 @@ namespace kiddo::dolang {
             case TokenKind::kwGlobal: w << "global"; break;
             case TokenKind::kwIf: w << "if"; break;
             case TokenKind::kwIn: w << "in"; break;
+            case TokenKind::kwInt: w << "int"; break;
             case TokenKind::kwIs: w << "is"; break;
             case TokenKind::kwLet: w << "let"; break;
             case TokenKind::kwMatch: w << "match"; break;
+            case TokenKind::kwMod: w << "mod"; break;
             case TokenKind::kwNone: w << "none"; break;
             case TokenKind::kwNot: w << "not"; break;
             case TokenKind::kwNum: w << "num"; break;

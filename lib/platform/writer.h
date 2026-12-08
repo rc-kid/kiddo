@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstring>
 #include <cstdint>
 #include <string>
@@ -36,6 +37,41 @@ public:
         uint64_t result = 0;
         memcpy(& result, & what, sizeof(T));
         return result;
+    }
+
+    /** Returns 10^e for e >= 0. Exact for e <= 22, as all the intermediate values are exact in double.
+     */
+    static double pow10(int32_t e) {
+        double result = 1;
+        while (e-- > 0)
+            result *= 10;
+        return result;
+    }
+
+    /** Returns the float closest to mantissa * 10^exp10, or infinity if the value is too large for a float.
+
+        This is the conversion of decimal numbers (without exponent) to floats that the float writer uses to check that the written text reads back as the same float, so anyone reading floats written by the writer (such as the doLang lexer) should use it as well. The value is computed in double and then rounded to float, which is correctly rounded whenever the mantissa fits in 53 bits and |exp10| <= 22, i.e. for all reasonable numbers.
+     */
+    static float floatFromDecimal(uint64_t mantissa, int32_t exp10) {
+        // exponents beyond this are outside of float range for any 64bit mantissa, so we do not loop for ages for silly inputs
+        constexpr int32_t MAX_EXP10 = 400;
+        if (mantissa == 0)
+            return 0;
+        // normalize so that the same value is always computed the same way regardless of trailing zeros
+        while (mantissa % 10 == 0) {
+            mantissa /= 10;
+            ++exp10;
+        }
+        if (exp10 > MAX_EXP10)
+            return INFINITY;
+        if (exp10 < -MAX_EXP10)
+            return 0;
+        double x = static_cast<double>(mantissa);
+        if (exp10 >= 0)
+            x *= pow10(exp10);
+        else
+            x /= pow10(-exp10);
+        return static_cast<float>(x);
     }
 
     void putChar(char c) { putChar_(c); }
@@ -134,6 +170,80 @@ inline void write(Writer & w, char const * str) {
 
 inline void write(Writer & w, bool b) {
     w.putChar(b ? 'T' : 'F');
+}
+
+/** Writes a float as the shortest decimal number that reads back as the same float.
+
+    No exponent is ever used, so very large and very small numbers are written with all their zeros (3.4e38 has 39 digits). Whole numbers are written without the decimal point (`3` and not `3.0`), negative zero is written as `0`, infinities as `inf` and `-inf` and NaN as `nan`. 
+
+    The digits are found by trying 1 to 9 significant digits (9 is always enough for a float) until the decimal number converts back to the same float (see Writer::floatFromDecimal()). The computation is done in doubles.
+ */
+inline void write(Writer & w, float x) {
+    if (std::isnan(x)) {
+        w << "nan";
+        return;
+    }
+    if (x == 0) {
+        w.putChar('0');
+        return;
+    }
+    if (x < 0) {
+        w.putChar('-');
+        x = -x;
+    }
+    if (std::isinf(x)) {
+        w << "inf";
+        return;
+    }
+    double a = x;
+    // find e such that 10^e <= a < 10^(e+1), log10 may be off by one at the boundaries, so fix it
+    auto power = [](int32_t e) { return e >= 0 ? Writer::pow10(e) : 1 / Writer::pow10(-e); };
+    int32_t e = static_cast<int32_t>(std::floor(std::log10(a)));
+    while (power(e) > a)
+        --e;
+    while (power(e + 1) <= a)
+        ++e;
+    uint64_t mantissa = 0;
+    int32_t exp10 = 0;
+    for (int32_t digits = 1; digits <= 9; ++digits) {
+        exp10 = e - digits + 1;
+        double scaled = exp10 >= 0 ? a / Writer::pow10(exp10) : a * Writer::pow10(-exp10);
+        mantissa = static_cast<uint64_t>(std::llround(scaled));
+        if (Writer::floatFromDecimal(mantissa, exp10) == x)
+            break;
+    }
+    // remove trailing zeros, so that there are none in the fractional part (and whole numbers have no decimal point)
+    while (mantissa % 10 == 0) {
+        mantissa /= 10;
+        ++exp10;
+    }
+    char digits[24];
+    int32_t n = 0;
+    while (mantissa != 0) {
+        digits[n++] = static_cast<char>('0' + mantissa % 10);
+        mantissa /= 10;
+    }
+    // digits are in reverse order now, i.e. digits[n - 1] is the most significant
+    if (exp10 >= 0) {
+        while (n > 0)
+            w.putChar(digits[--n]);
+        while (exp10-- > 0)
+            w.putChar('0');
+        return;
+    }
+    int32_t intDigits = n + exp10;
+    if (intDigits <= 0) {
+        w.putChar('0');
+        w.putChar('.');
+        while (intDigits++ < 0)
+            w.putChar('0');
+    } else {
+        while (intDigits-- > 0)
+            w.putChar(digits[--n]);
+        w.putChar('.');
+    }
+    while (n > 0)
+        w.putChar(digits[--n]);
 }
 
 template<typename T>

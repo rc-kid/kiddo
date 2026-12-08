@@ -98,9 +98,8 @@ namespace kiddo::dolang::ast {
             }
             case Kind::Number: {
                 auto n = static_cast<Number const *>(node);
-                w_ << " " << n->num.n();
-                if (! n->num.isInteger())
-                    w_ << "/" << n->num.d();
+                w_ << " ";
+                w_ << n->num;
                 break;
             }
             case Kind::Text: {

@@ -134,6 +134,7 @@ TEST(dolang, parser_multipleDeclarations) {
 TEST(dolang, parser_podTypes) {
     ClearPools clear_;
     EXPECT(roundTrips("global x : num\n"));
+    EXPECT(roundTrips("global x : int\n"));
     EXPECT(roundTrips("global x : bool\n"));
     EXPECT(roundTrips("global x : text\n"));
     // user defined types are identifiers
@@ -666,6 +667,55 @@ TEST(dolang, parser_arithmeticOperators) {
     EXPECT(roundTrips("fun f()\n  a + b - c\n"));
     EXPECT(roundTrips("fun f()\n  a * b / c\n"));
     EXPECT(roundTrips("fun f()\n  a + b * c - d / e\n"));
+    EXPECT(roundTrips("fun f()\n  a div b\n"));
+    EXPECT(roundTrips("fun f()\n  a mod b\n"));
+    EXPECT(roundTrips("fun f()\n  a div b mod c + d * e\n"));
+}
+
+TEST(dolang, parser_numberLiterals) {
+    ClearPools clear_;
+    EXPECT(roundTrips("global x = 0\n"));
+    EXPECT(roundTrips("global x = 42\n"));
+    EXPECT(roundTrips("global x = 1.5\n"));
+    EXPECT(roundTrips("global x = 0.001\n"));
+    EXPECT(roundTrips("global x = 3.1415927\n"));
+    EXPECT(roundTrips("global x = -0.25\n"));
+    EXPECT(roundTrips("global x = 2 / 3\n"));
+    // literals are printed in their shortest form
+    EXPECT(printsAs("global x = 1_000\n", "global x = 1000\n"));
+    EXPECT(printsAs("global x = 2.50\n", "global x = 2.5\n"));
+    EXPECT(printsAs("global x = 2.0\n", "global x = 2\n"));
+}
+
+TEST(dolang, parser_precedenceDivMod) {
+    ClearPools clear_;
+    // div and mod have the same precedence as * and /, left associative
+    EXPECT(debugPrints("global x = a + b div c\n",
+        "Program@(1:1)\n"
+        "  VarDecl@(1:1) global x\n"
+        "    BinaryOp@(1:14) +\n"
+        "      SymbolName@(1:12) a\n"
+        "      BinaryOp@(1:18) div\n"
+        "        SymbolName@(1:16) b\n"
+        "        SymbolName@(1:22) c\n"
+    ));
+    EXPECT(debugPrints("global x = a * b mod c\n",
+        "Program@(1:1)\n"
+        "  VarDecl@(1:1) global x\n"
+        "    BinaryOp@(1:18) mod\n"
+        "      BinaryOp@(1:14) *\n"
+        "        SymbolName@(1:12) a\n"
+        "        SymbolName@(1:16) b\n"
+        "      SymbolName@(1:22) c\n"
+    ));
+    EXPECT(debugPrints("global x = -a div 2.5\n",
+        "Program@(1:1)\n"
+        "  VarDecl@(1:1) global x\n"
+        "    BinaryOp@(1:15) div\n"
+        "      UnaryOp@(1:12) -\n"
+        "        SymbolName@(1:13) a\n"
+        "      Number@(1:19) 2.5\n"
+    ));
 }
 
 TEST(dolang, parser_comparisonOperators) {
@@ -1104,6 +1154,9 @@ TEST(dolang, parser_patternValues) {
     EXPECT(roundTrips("global x = a is lib.Dir.Left\n"));
     // constant arithmetic, including grouping
     EXPECT(roundTrips("global x = a is 1 / 2\n"));
+    EXPECT(roundTrips("global x = a is 7 div 2\n"));
+    EXPECT(roundTrips("global x = a is 7 mod 2\n"));
+    EXPECT(roundTrips("global x = a is 0.5\n"));
     EXPECT(roundTrips("global x = a is MAX - 1\n"));
     EXPECT(roundTrips("global x = a is (MAX - 1) * 2\n"));
     EXPECT(roundTrips("global x = a is -(MAX - 1)\n"));

@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include <platform/tests.h>
 #include <kiddo/dolang/vm.h>
 
@@ -27,6 +29,50 @@ namespace {
         callbackVM->run(1);
         return 0;
     }
+
+    /** Runs a single instruction that takes its operand in r0 and stores the result to r1, returns r1.
+     */
+    template<typename RET, typename ARG>
+    RET unary(Instruction ins, ARG a) {
+        Program p;
+        p << Function(1, {
+            ins,
+            Instruction::RETV(1)
+        });
+        VM vm{p};
+        return vm.run<RET>(0, a);
+    }
+
+    /** Runs a single instruction that takes its operands in r0 and r1 and stores the result to r2, returns r2.
+     */
+    template<typename RET, typename ARG>
+    RET binary(Instruction ins, ARG a, ARG b) {
+        Program p;
+        p << Function(2, {
+            ins,
+            Instruction::RETV(2)
+        });
+        VM vm{p};
+        return vm.run<RET>(0, a, b);
+    }
+
+    /** Runs a branch instruction comparing r0 and r1 (which must jump over 2 instructions) and returns whether the branch was taken.
+     */
+    template<typename ARG>
+    bool branches(Instruction br, ARG a, ARG b) {
+        Program p;
+        p << Function(2, {
+            br,
+            Instruction::LOADI(2, 0),
+            Instruction::RETV(2),
+            Instruction::LOADI(2, 1),
+            Instruction::RETV(2)
+        });
+        VM vm{p};
+        return vm.run<int32_t>(0, a, b) == 1;
+    }
+
+    bool isNegativeZero(float x) { return x == 0 && std::signbit(x); }
 
 }
 
@@ -530,4 +576,267 @@ TEST(dolang, vm_registerFiles_nativeCallbackFromSecondFile) {
     EXPECT(vm.run<int32_t>(0), 28);
     EXPECT(vm.run<int32_t>(0), 28);
     callbackVM = nullptr;
+}
+
+
+// ------------------------------------------------------------------------------------------------
+// floats & conversions
+// ------------------------------------------------------------------------------------------------
+
+TEST(dolang, vm_loadf) {
+    Program p;
+    p << Function{
+        Instruction::LOADF(0, -5),
+        Instruction::RETV(0)
+    };
+    EXPECT(run<float>(p) == -5.0f);
+}
+
+TEST(dolang, vm_floatArithmetic) {
+    EXPECT(binary<float>(Instruction::ADDF(2, 0, 1), 7.5f, 2.0f) == 9.5f);
+    EXPECT(binary<float>(Instruction::SUBF(2, 0, 1), 7.5f, 2.0f) == 5.5f);
+    EXPECT(binary<float>(Instruction::MULF(2, 0, 1), 7.5f, 2.0f) == 15.0f);
+    EXPECT(binary<float>(Instruction::DIVF(2, 0, 1), 7.5f, 2.0f) == 3.75f);
+    // division is the school one
+    EXPECT(binary<float>(Instruction::DIVF(2, 0, 1), 7.0f, 2.0f) == 3.5f);
+    EXPECT(binary<float>(Instruction::DIVF(2, 0, 1), 2.0f, 3.0f) == 2.0f / 3.0f);
+    EXPECT(binary<float>(Instruction::DIVF(2, 0, 1), -2.0f, 3.0f) == -2.0f / 3.0f);
+}
+
+TEST(dolang, vm_ftoi) {
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 3.0f), 3);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), -3.0f), -3);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 0.0f), 0);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), -0.0f), 0);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 16777216.0f), 16777216);
+    // largest and smallest floats in range
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 2147483520.0f), 2147483520);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), -2147483648.0f), INT32_MIN);
+}
+
+TEST(dolang, vm_ftoi_outOfRangeClamps) {
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 2147483648.0f), INT32_MAX);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 1e10f), INT32_MAX);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 3.4e38f), INT32_MAX);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), INFINITY), INT32_MAX);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), -2147483904.0f), INT32_MIN);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), -1e10f), INT32_MIN);
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), -INFINITY), INT32_MIN);
+}
+
+TEST(dolang, vm_itof) {
+    EXPECT(unary<float>(Instruction::ITOF(1, 0), int32_t{7}) == 7.0f);
+    EXPECT(unary<float>(Instruction::ITOF(1, 0), int32_t{-7}) == -7.0f);
+    EXPECT(unary<float>(Instruction::ITOF(1, 0), int32_t{16777216}) == 16777216.0f);
+    // precision is lost above 2^24
+    EXPECT(unary<float>(Instruction::ITOF(1, 0), int32_t{16777217}) == 16777216.0f);
+    EXPECT(unary<float>(Instruction::ITOF(1, 0), INT32_MAX) == 2147483648.0f);
+    EXPECT(unary<float>(Instruction::ITOF(1, 0), INT32_MIN) == -2147483648.0f);
+}
+
+TEST(dolang, vm_floor) {
+    EXPECT(unary<float>(Instruction::FLOOR(1, 0), 2.7f) == 2.0f);
+    EXPECT(unary<float>(Instruction::FLOOR(1, 0), 2.0f) == 2.0f);
+    EXPECT(unary<float>(Instruction::FLOOR(1, 0), -2.3f) == -3.0f);
+    EXPECT(unary<float>(Instruction::FLOOR(1, 0), -2.0f) == -2.0f);
+    EXPECT(unary<float>(Instruction::FLOOR(1, 0), 0.5f) == 0.0f);
+    // stays float, so values outside of int range are fine
+    EXPECT(unary<float>(Instruction::FLOOR(1, 0), 1e10f) == 1e10f);
+}
+
+TEST(dolang, vm_ceil) {
+    EXPECT(unary<float>(Instruction::CEIL(1, 0), 2.3f) == 3.0f);
+    EXPECT(unary<float>(Instruction::CEIL(1, 0), 2.0f) == 2.0f);
+    EXPECT(unary<float>(Instruction::CEIL(1, 0), -2.7f) == -2.0f);
+    EXPECT(unary<float>(Instruction::CEIL(1, 0), -2.0f) == -2.0f);
+    EXPECT(unary<float>(Instruction::CEIL(1, 0), 1e10f) == 1e10f);
+}
+
+TEST(dolang, vm_round) {
+    EXPECT(unary<float>(Instruction::ROUND(1, 0), 2.4f) == 2.0f);
+    EXPECT(unary<float>(Instruction::ROUND(1, 0), 2.6f) == 3.0f);
+    EXPECT(unary<float>(Instruction::ROUND(1, 0), -2.4f) == -2.0f);
+    EXPECT(unary<float>(Instruction::ROUND(1, 0), -2.6f) == -3.0f);
+    // halves are rounded away from zero, as in school (and not to even)
+    EXPECT(unary<float>(Instruction::ROUND(1, 0), 0.5f) == 1.0f);
+    EXPECT(unary<float>(Instruction::ROUND(1, 0), 1.5f) == 2.0f);
+    EXPECT(unary<float>(Instruction::ROUND(1, 0), 2.5f) == 3.0f);
+    EXPECT(unary<float>(Instruction::ROUND(1, 0), -2.5f) == -3.0f);
+    // the largest float below 0.5 must not round up
+    EXPECT(unary<float>(Instruction::ROUND(1, 0), 0.49999997f) == 0.0f);
+    EXPECT(unary<float>(Instruction::ROUND(1, 0), 1e10f) == 1e10f);
+}
+
+TEST(dolang, vm_roundThenFtoi) {
+    // the way the compiler converts non-whole numbers to integers
+    Program p;
+    p << Function(1, {
+        Instruction::ROUND(1, 0),
+        Instruction::FTOI(1, 1),
+        Instruction::RETV(1)
+    });
+    VM vm{p};
+    EXPECT(vm.run<int32_t>(0, 2.5f), 3);
+    EXPECT(vm.run<int32_t>(0, -7.2f), -7);
+}
+
+// ------------------------------------------------------------------------------------------------
+// div & mod
+// ------------------------------------------------------------------------------------------------
+
+TEST(dolang, vm_divi) {
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{7}, int32_t{2}), 3);
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{-7}, int32_t{2}), -4);
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{7}, int32_t{-2}), -4);
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{-7}, int32_t{-2}), 3);
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{6}, int32_t{3}), 2);
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{-6}, int32_t{3}), -2);
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{0}, int32_t{-3}), 0);
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{-1}, int32_t{3}), -1);
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{5}, int32_t{-1}), -5);
+    // overflows and wraps around, as all other integer arithmetic
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), INT32_MIN, int32_t{-1}), INT32_MIN);
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), INT32_MIN, int32_t{2}), INT32_MIN / 2);
+    EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), INT32_MAX, int32_t{-2}), -1073741824);
+}
+
+TEST(dolang, vm_modi) {
+    EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{7}, int32_t{2}), 1);
+    EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{-7}, int32_t{2}), 1);
+    EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{7}, int32_t{-2}), -1);
+    EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{-7}, int32_t{-2}), -1);
+    EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{6}, int32_t{3}), 0);
+    EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{-6}, int32_t{3}), 0);
+    // wrapping around
+    EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{-1}, int32_t{10}), 9);
+    EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{5}, int32_t{-1}), 0);
+    EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), INT32_MIN, int32_t{-1}), 0);
+    EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), INT32_MIN, int32_t{3}), 1);
+}
+
+TEST(dolang, vm_divModIdentity) {
+    // a == (a div b) * b + (a mod b) and the remainder has the sign of the divisor and is smaller than it
+    for (int32_t a = -20; a <= 20; ++a) {
+        for (int32_t b = -7; b <= 7; ++b) {
+            if (b == 0)
+                continue;
+            int32_t q = binary<int32_t>(Instruction::DIVI(2, 0, 1), a, b);
+            int32_t m = binary<int32_t>(Instruction::MODI(2, 0, 1), a, b);
+            EXPECT(q * b + m == a);
+            EXPECT(b > 0 ? (m >= 0 && m < b) : (m <= 0 && m > b));
+            // the float versions give the same results for whole numbers
+            float fa = static_cast<float>(a);
+            float fb = static_cast<float>(b);
+            EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), fa, fb) == static_cast<float>(q));
+            EXPECT(binary<float>(Instruction::MODF(2, 0, 1), fa, fb) == static_cast<float>(m));
+        }
+    }
+}
+
+TEST(dolang, vm_idivf) {
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), 7.0f, 2.0f) == 3.0f);
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), -7.0f, 2.0f) == -4.0f);
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), 7.0f, -2.0f) == -4.0f);
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), -7.0f, -2.0f) == 3.0f);
+    // non-whole numbers
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), 7.5f, 2.0f) == 3.0f);
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), -0.5f, 1.0f) == -1.0f);
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), 1.0f, 0.25f) == 4.0f);
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), -90.0f, 360.0f) == -1.0f);
+    // whole result even when the division is not exact in floats
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), 1.0f, 0.1f) == 9.0f);
+    // results outside of the exact range stay whole
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), 1e10f, 3.0f) == std::floor(1e10f / 3.0f));
+}
+
+TEST(dolang, vm_modf) {
+    EXPECT(binary<float>(Instruction::MODF(2, 0, 1), 7.0f, 2.0f) == 1.0f);
+    EXPECT(binary<float>(Instruction::MODF(2, 0, 1), -7.0f, 2.0f) == 1.0f);
+    EXPECT(binary<float>(Instruction::MODF(2, 0, 1), 7.0f, -2.0f) == -1.0f);
+    EXPECT(binary<float>(Instruction::MODF(2, 0, 1), -7.0f, -2.0f) == -1.0f);
+    // non-whole numbers
+    EXPECT(binary<float>(Instruction::MODF(2, 0, 1), 7.5f, 2.0f) == 1.5f);
+    EXPECT(binary<float>(Instruction::MODF(2, 0, 1), -0.5f, 1.0f) == 0.5f);
+    EXPECT(binary<float>(Instruction::MODF(2, 0, 1), 5.25f, 0.5f) == 0.25f);
+    // angles
+    EXPECT(binary<float>(Instruction::MODF(2, 0, 1), -90.0f, 360.0f) == 270.0f);
+    EXPECT(binary<float>(Instruction::MODF(2, 0, 1), 450.0f, 360.0f) == 90.0f);
+    EXPECT(binary<float>(Instruction::MODF(2, 0, 1), 360.0f, 360.0f) == 0.0f);
+    // the identity holds for non-whole numbers as well
+    EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), -7.5f, 2.0f) * 2.0f + binary<float>(Instruction::MODF(2, 0, 1), -7.5f, 2.0f) == -7.5f);
+}
+
+// ------------------------------------------------------------------------------------------------
+// float comparisons & branches
+// ------------------------------------------------------------------------------------------------
+
+TEST(dolang, vm_floatComparisons) {
+    EXPECT(binary<int32_t>(Instruction::LTF(2, 0, 1), 1.0f, 2.0f), 1);
+    EXPECT(binary<int32_t>(Instruction::LTF(2, 0, 1), 2.0f, 1.0f), 0);
+    EXPECT(binary<int32_t>(Instruction::LTF(2, 0, 1), 2.0f, 2.0f), 0);
+    EXPECT(binary<int32_t>(Instruction::LTEF(2, 0, 1), 2.0f, 2.0f), 1);
+    EXPECT(binary<int32_t>(Instruction::LTEF(2, 0, 1), 3.0f, 2.0f), 0);
+    EXPECT(binary<int32_t>(Instruction::GTF(2, 0, 1), 2.0f, 1.0f), 1);
+    EXPECT(binary<int32_t>(Instruction::GTF(2, 0, 1), 2.0f, 2.0f), 0);
+    EXPECT(binary<int32_t>(Instruction::GTEF(2, 0, 1), 2.0f, 2.0f), 1);
+    EXPECT(binary<int32_t>(Instruction::GTEF(2, 0, 1), 1.0f, 2.0f), 0);
+    // negative numbers, where comparing the bits as integers would give wrong results
+    EXPECT(binary<int32_t>(Instruction::LTF(2, 0, 1), -2.0f, -1.0f), 1);
+    EXPECT(binary<int32_t>(Instruction::GTF(2, 0, 1), -2.0f, -1.0f), 0);
+    EXPECT(binary<int32_t>(Instruction::LTF(2, 0, 1), -1.0f, 0.5f), 1);
+    // -0 and 0 are the same
+    EXPECT(binary<int32_t>(Instruction::LTF(2, 0, 1), -0.0f, 0.0f), 0);
+    EXPECT(binary<int32_t>(Instruction::GTEF(2, 0, 1), -0.0f, 0.0f), 1);
+    // NaN is not comparable
+    EXPECT(binary<int32_t>(Instruction::LTF(2, 0, 1), NAN, 1.0f), 0);
+    EXPECT(binary<int32_t>(Instruction::GTEF(2, 0, 1), NAN, 1.0f), 0);
+}
+
+TEST(dolang, vm_floatComparisonsAreBools) {
+    // results of float and integer comparisons can be combined
+    Program p;
+    p << Function{
+        Instruction::LOADI(1, 1),
+        Instruction::LOADI(2, 2),
+        Instruction::LTI(3, 1, 2),
+        Instruction::LOADF(1, 1),
+        Instruction::LOADF(2, 2),
+        Instruction::LTF(4, 1, 2),
+        Instruction::ANDI(0, 3, 4),
+        Instruction::RETV(0)
+    };
+    EXPECT(run<int32_t>(p), 1);
+}
+
+TEST(dolang, vm_floatBranches) {
+    EXPECT(branches(Instruction::BREQF(2, 0, 1), 1.5f, 1.5f));
+    EXPECT(! branches(Instruction::BREQF(2, 0, 1), 1.5f, 2.5f));
+    EXPECT(branches(Instruction::BRNEF(2, 0, 1), 1.5f, 2.5f));
+    EXPECT(! branches(Instruction::BRNEF(2, 0, 1), 1.5f, 1.5f));
+    EXPECT(branches(Instruction::BRLTF(2, 0, 1), -2.0f, -1.0f));
+    EXPECT(! branches(Instruction::BRLTF(2, 0, 1), -1.0f, -1.0f));
+    EXPECT(branches(Instruction::BRLTEF(2, 0, 1), -1.0f, -1.0f));
+    EXPECT(! branches(Instruction::BRLTEF(2, 0, 1), 0.5f, -1.0f));
+    EXPECT(branches(Instruction::BRGTF(2, 0, 1), 0.5f, -1.0f));
+    EXPECT(! branches(Instruction::BRGTF(2, 0, 1), -2.0f, -1.0f));
+    EXPECT(branches(Instruction::BRGTEF(2, 0, 1), -1.0f, -1.0f));
+    EXPECT(! branches(Instruction::BRGTEF(2, 0, 1), -2.0f, -1.0f));
+}
+
+TEST(dolang, vm_floatBranchesZeroAndNaN) {
+    // -0 and 0 are equal as floats, but not as bits
+    EXPECT(branches(Instruction::BREQF(2, 0, 1), -0.0f, 0.0f));
+    EXPECT(! branches(Instruction::BRNEF(2, 0, 1), -0.0f, 0.0f));
+    EXPECT(! branches(Instruction::BREQ(2, 0, 1), -0.0f, 0.0f));
+    // NaN is not equal to anything, including itself
+    EXPECT(! branches(Instruction::BREQF(2, 0, 1), NAN, NAN));
+    EXPECT(branches(Instruction::BRNEF(2, 0, 1), NAN, NAN));
+    EXPECT(! branches(Instruction::BRLTF(2, 0, 1), NAN, 1.0f));
+    EXPECT(! branches(Instruction::BRGTEF(2, 0, 1), NAN, 1.0f));
+}
+
+TEST(dolang, vm_floatNegativeZero) {
+    // FLOOR, CEIL & ROUND keep the sign of zero, which is fine as -0 == 0 and is printed as 0
+    EXPECT(isNegativeZero(unary<float>(Instruction::CEIL(1, 0), -0.5f)));
+    EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), unary<float>(Instruction::CEIL(1, 0), -0.5f)), 0);
 }

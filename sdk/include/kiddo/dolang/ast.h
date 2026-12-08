@@ -190,14 +190,14 @@ namespace kiddo::dolang::ast {
     class Number : public Node {
     public:
         
-        Number(Location loc, Num num): Node{Kind::Number, loc}, num{num} { }
+        Number(Location loc, float num): Node{Kind::Number, loc}, num{num} { }
 
         Number(Token const & t): 
             Node{Kind::Number, t.loc}, 
             num{t.asNum()} {
         }
 
-        Num num;
+        float num;
     };         
 
     class Text : public Node {

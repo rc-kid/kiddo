@@ -601,11 +601,11 @@ namespace kiddo::dolang {
             return result;
         }
 
-        /** MUL_PATTERN := UNARY_PATTERN { ( '*' | '/' ) UNARY_PATTERN }
+        /** MUL_PATTERN := UNARY_PATTERN { ( '*' | '/' | 'div' | 'mod' ) UNARY_PATTERN }
          */
         unique_ptr<ast::Node> MUL_PATTERN() {
             auto result = TRY(UNARY_PATTERN());
-            while (top() == TokenKind::opMul || top() == TokenKind::opDiv) {
+            while (top() == TokenKind::opMul || top() == TokenKind::opDiv || top() == TokenKind::kwDiv || top() == TokenKind::kwMod) {
                 auto op = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
                 op->setChild(op->right, TRY(UNARY_PATTERN()));
                 result = std::move(op);
@@ -795,12 +795,13 @@ namespace kiddo::dolang {
             }
         }
 
-        /** POD_TYPE := 'num' | 'bool' | 'text' | ident
+        /** POD_TYPE := 'num' | 'int' | 'bool' | 'text' | ident
          */
         unique_ptr<ast::SymbolName> POD_TYPE() {
             Location l = top().loc;
             switch (top().kind) {
                 case TokenKind::kwNum:
+                case TokenKind::kwInt:
                 case TokenKind::kwBool:
                 case TokenKind::kwText:
                 case TokenKind::Identifier:
@@ -1001,14 +1002,16 @@ namespace kiddo::dolang {
             }
         }
 
-        /** MUL_EXPR := UNARY_EXPR { ( '*' | '/' ) UNARY_EXPR }
+        /** MUL_EXPR := UNARY_EXPR { ( '*' | '/' | 'div' | 'mod' ) UNARY_EXPR }
          */
         unique_ptr<ast::Node> MUL_EXPR() {
            auto result = TRY(UNARY_EXPR());
             while (true) {
                 switch (top().kind) {
                     case TokenKind::opMul:
-                    case TokenKind::opDiv: { 
+                    case TokenKind::opDiv:
+                    case TokenKind::kwDiv:
+                    case TokenKind::kwMod: { 
                         auto cmpExpr = std::make_unique<ast::BinaryOp>(pop());
                         cmpExpr->setChild(cmpExpr->left, std::move(result));
                         cmpExpr->setChild(cmpExpr->right, TRY(UNARY_EXPR()));

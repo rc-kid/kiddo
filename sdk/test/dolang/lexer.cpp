@@ -53,6 +53,25 @@ namespace {
         return result;
     }
 
+    /** Read stream over a null terminated text that does not take ownership of it, for lexing texts that are not literals. 
+     */
+    class BufferStream : public ReadStream {
+    public:
+        BufferStream(char const * text): text_{text} {}
+
+        uint32_t read(uint8_t * buffer, uint32_t bufferSize) override {
+            uint32_t n = 0;
+            while (n < bufferSize && *text_ != 0)
+                buffer[n++] = static_cast<uint8_t>(*text_++);
+            return n;
+        }
+
+        bool eof() const override { return *text_ == 0; }
+
+    private:
+        char const * text_;
+    };
+
     /** Returns the first token of the source.
      */
     Token first(char const * source) {
@@ -71,7 +90,7 @@ namespace {
         return t == TokenKind::Identifier && t.asSymbol() == Symbol{name};
     }
 
-    bool isNumber(Token const & t, Num value) {
+    bool isNumber(Token const & t, float value) {
         return t == TokenKind::Number && t.asNum() == value;
     }
 
@@ -179,6 +198,9 @@ TEST(dolang, lexer_keywords) {
     EXPECT(single("as", TokenKind::kwAs));
     EXPECT(single("orelse", TokenKind::kwOrElse));
     EXPECT(single("xor", TokenKind::kwXor));
+    EXPECT(single("div", TokenKind::kwDiv));
+    EXPECT(single("mod", TokenKind::kwMod));
+    EXPECT(single("int", TokenKind::kwInt));
     // keywords carry their name as symbol as well
     EXPECT(first("while").asSymbol() == Symbol{"while"});
 }
@@ -195,26 +217,62 @@ TEST(dolang, lexer_keywordLookalikes) {
 
 TEST(dolang, lexer_integers) {
     ClearPools clear_;
-    EXPECT(isNumber(first("0"), Num{0}));
-    EXPECT(isNumber(first("7"), Num{7}));
-    EXPECT(isNumber(first("42"), Num{42}));
-    EXPECT(isNumber(first("1_000"), Num{1000}));
-    EXPECT(isNumber(first("2147483647"), Num{2147483647}));
+    EXPECT(isNumber(first("0"), 0.0f));
+    EXPECT(isNumber(first("7"), 7.0f));
+    EXPECT(isNumber(first("42"), 42.0f));
+    EXPECT(isNumber(first("007"), 7.0f));
+    EXPECT(isNumber(first("1_000"), 1000.0f));
+    EXPECT(isNumber(first("16777216"), 16777216.0f));
+    // all numbers are floats, so larger integers lose precision, but are fine
+    EXPECT(isNumber(first("2147483648"), 2147483648.0f));
+    EXPECT(isNumber(first("123456789012345678901234567890"), 123456789012345678901234567890.0f));
 }
 
-TEST(dolang, lexer_integerOverflow) {
+TEST(dolang, lexer_numberTooLarge) {
     ClearPools clear_;
-    EXPECT(first("2147483648") == TokenKind::Error);
+    EXPECT(isNumber(first("340282350000000000000000000000000000000"), 3.4028235e38f));
+    EXPECT(first("1000000000000000000000000000000000000000") == TokenKind::Error);
 }
 
 TEST(dolang, lexer_decimals) {
     ClearPools clear_;
-    EXPECT(isNumber(first("1.5"), Num{3, 2}));
-    EXPECT(isNumber(first("0.25"), Num{1, 4}));
-    EXPECT(isNumber(first("1.567"), Num{1567, 1000}));
-    EXPECT(isNumber(first("0.001"), Num{1, 1000}));
-    EXPECT(isNumber(first("2.0"), Num{2}));
-    EXPECT(isNumber(first("1_000.000_1"), Num{10000001, 10000}));
+    EXPECT(isNumber(first("1.5"), 1.5f));
+    EXPECT(isNumber(first("0.25"), 0.25f));
+    EXPECT(isNumber(first("1.567"), 1.567f));
+    EXPECT(isNumber(first("0.001"), 0.001f));
+    EXPECT(isNumber(first("1.05"), 1.05f));
+    EXPECT(isNumber(first("2.0"), 2.0f));
+    EXPECT(isNumber(first("0.0"), 0.0f));
+    EXPECT(isNumber(first("1_000.000_1"), 1000.0001f));
+    EXPECT(isNumber(first("3.14159265358979323846"), 3.14159265358979323846f));
+    // digits beyond the precision are ignored
+    EXPECT(isNumber(first("0.333333333333333333333333333333"), 1.0f / 3.0f));
+    EXPECT(isNumber(first("0.000000000000000000000000000001"), 1e-30f));
+}
+
+TEST(dolang, lexer_printedFloatsReadBack) {
+    // the platform writer prints floats so that the lexer reads them back as the same value
+    ClearPools clear_;
+    auto readsBack = [](float x) {
+        StringBuilder sb;
+        sb.writer() << x;
+        String text{sb.str()};
+        // the text is not a literal, so it cannot go through MemoryReadStream (which would free it), see BufferStream
+        BufferStream stream{text.c_str()};
+        Lexer lexer{stream};
+        if (lexer.next() != TokenKind::Newline)
+            return false;
+        Token t = lexer.next();
+        return t == TokenKind::Number && t.asNum() == x;
+    };
+    for (int32_t i = 0; i <= 1000; ++i) {
+        EXPECT(readsBack(static_cast<float>(i) / 7.0f));
+        EXPECT(readsBack(static_cast<float>(i) * 0.37f));
+        EXPECT(readsBack(static_cast<float>(i) * 12345.678f));
+        EXPECT(readsBack(static_cast<float>(i) / 98765.43f));
+    }
+    EXPECT(readsBack(1.17549435e-38f));
+    EXPECT(readsBack(3.4028235e38f));
 }
 
 TEST(dolang, lexer_decimalNeedsDigitsAfterDot) {
@@ -450,7 +508,7 @@ TEST(dolang, lexer_lineCountingAcrossEverything) {
     EXPECT(isNewline(t[3], 0));
     EXPECT(t[4] == TokenKind::kwLet);
     EXPECT(isAt(t[4], 4, 1));
-    EXPECT(isNumber(t[7], Num{1}));
+    EXPECT(isNumber(t[7], 1.0f));
     EXPECT(isAt(t[7], 4, 9));
     EXPECT(isNewline(t[8], 4));
     EXPECT(isIdentifier(t[9], "b"));
@@ -479,14 +537,23 @@ TEST(dolang, lexer_longestOperatorWins) {
     EXPECT(kinds("a===b") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::opEquals, TokenKind::opAssign, TokenKind::Identifier});
 }
 
-TEST(dolang, lexer_rational) {
+TEST(dolang, lexer_division) {
     ClearPools clear_;
     auto t = lex("x += 2/3");
     CHECK(t.size() == 5);
     EXPECT(t[1] == TokenKind::opAddAssign);
-    EXPECT(isNumber(t[2], Num{2}));
+    EXPECT(isNumber(t[2], 2.0f));
     EXPECT(t[3] == TokenKind::opDiv);
-    EXPECT(isNumber(t[4], Num{3}));
+    EXPECT(isNumber(t[4], 3.0f));
+}
+
+TEST(dolang, lexer_divMod) {
+    ClearPools clear_;
+    EXPECT(kinds("a div b mod 2") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::kwDiv, TokenKind::Identifier, TokenKind::kwMod, TokenKind::Number});
+    // only whole words
+    EXPECT(isIdentifier(first("divide"), "divide"));
+    EXPECT(isIdentifier(first("model"), "model"));
+    EXPECT(isIdentifier(first("integer"), "integer"));
 }
 
 TEST(dolang, lexer_memberAccess) {
@@ -508,7 +575,7 @@ TEST(dolang, lexer_mapLookup) {
     CHECK(t.size() == 6);
     EXPECT(isIdentifier(t[0], "m"));
     EXPECT(t[1] == TokenKind::opParOpen);
-    EXPECT(isNumber(t[2], Num{1}));
+    EXPECT(isNumber(t[2], 1.0f));
     EXPECT(t[3] == TokenKind::opParClose);
     EXPECT(t[4] == TokenKind::kwOrElse);
     EXPECT(isText(t[5], "none"));
@@ -526,7 +593,7 @@ TEST(dolang, lexer_ifElseBlock) {
     EXPECT(t[0] == TokenKind::kwIf);
     EXPECT(isIdentifier(t[1], "a"));
     EXPECT(t[2] == TokenKind::opLessEquals);
-    EXPECT(isNumber(t[3], Num{10}));
+    EXPECT(isNumber(t[3], 10.0f));
     EXPECT(t[4] == TokenKind::kwThen);
     EXPECT(isNewline(t[5], 4));
     EXPECT(t[6] == TokenKind::kwWrite);
