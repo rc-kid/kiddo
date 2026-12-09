@@ -30,22 +30,23 @@ namespace kiddo {
 
         initializePinsBitBang();
 
-        // TODO check the init sequence
-        // the reset is also called from the fatal error handler, which happens inside an IRQ: busy waits there (canYield false)
+        // The waits are the ST7789V datasheet's (v1.3, 9.1.2 SWRESET and 9.1.12 SLPOUT). The reset is also called from
+        // the fatal error handler, which happens inside an IRQ: busy waits there (canYield false).
+        //
+        // The software reset leaves the display in sleep in mode, but keeps the frame memory. The registers are
+        // loaded with their defaults within 5 ms, then they can be set already. Sleep out may only come 120 ms after
+        // the reset: entering sleep in (when the display was running, e.g. after a reboot) takes up to 120 ms, and
+        // the datasheet asks for 120 ms after a reset in sleep in too.
         sendCommand(SWRESET);
-        waitMs(150);
+        waitMs(5);
         sendCommand(VSCSAD, (uint8_t)0);
         setRefreshDirection(hal::display::RefreshDirection::ColumnFirst);
         sendCommand(TEON, TE_VSYNC);
-        sendCommand(SLPOUT);
-        waitMs(150);
-        sendCommand(DISPON);
-        waitMs(150);
-        //sendCommand(MADCTL, (uint8_t)(MADCTL_MV));
-        //sendCommand(MADCTL, (uint8_t)(MADCTL_MY | MADCTL_MV ));
-        //sendCommand(MADCTL, 0_u8);
-        //setRefreshDirection(ST7789::DisplayMode::Native);
         sendCommand(INVON);
+        waitMs(115);
+        // 5 ms for the supply voltages and clocks to stabilize before the next command
+        sendCommand(SLPOUT);
+        waitMs(5);
         updateRegion_ = fullScreen();
         setUpdateRegion(updateRegion_);
         // and now do the png file
@@ -67,6 +68,9 @@ namespace kiddo {
         setRefreshDirection(hal::display::RefreshDirection::ColumnFirst);
         setUpdateRegion(updateRegion_);
 #endif
+        // only now, so that the display shows the cleared screen (or the logo) and not the frame memory left from
+        // before (random after power up, the last picture after a reboot)
+        sendCommand(DISPON);
     }
 
     void ST7789::setRefreshDirection(hal::display::RefreshDirection dir) {
