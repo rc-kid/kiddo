@@ -17,7 +17,8 @@ namespace kiddo {
     hal::display::RefreshDirection ST7789::refreshDir_ = hal::display::RefreshDirection::ColumnFirst;
     ST7789::Region ST7789::updateRegion_ = ST7789::fullScreen();
 
-    void ST7789::reset() {
+    void ST7789::reset(bool canYield) {
+        auto waitMs = canYield ? hal::device::delayMs : busy_wait_ms;
 
         gpio_init(RP_PIN_DISP_TE);
         gpio_set_dir(RP_PIN_DISP_TE, GPIO_IN);
@@ -30,16 +31,16 @@ namespace kiddo {
         initializePinsBitBang();
 
         // TODO check the init sequence
-        // we need to use busy waits since the reset is also called from the fatal error handler, which happens inside an IRQ 
+        // the reset is also called from the fatal error handler, which happens inside an IRQ: busy waits there (canYield false)
         sendCommand(SWRESET);
-        busy_wait_ms(150);
+        waitMs(150);
         sendCommand(VSCSAD, (uint8_t)0);
         setRefreshDirection(hal::display::RefreshDirection::ColumnFirst);
         sendCommand(TEON, TE_VSYNC);
         sendCommand(SLPOUT);
-        busy_wait_ms(150);
+        waitMs(150);
         sendCommand(DISPON);
-        busy_wait_ms(150);
+        waitMs(150);
         //sendCommand(MADCTL, (uint8_t)(MADCTL_MV));
         //sendCommand(MADCTL, (uint8_t)(MADCTL_MY | MADCTL_MV ));
         //sendCommand(MADCTL, 0_u8);

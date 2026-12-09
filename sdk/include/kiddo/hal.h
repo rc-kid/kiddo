@@ -59,6 +59,12 @@ namespace hal {
         */
         void sleep();
 
+        /** Waits the given number of milliseconds, calling onYield() meanwhile, so that the runtime can do its background processing (USB, other fibers, ...) instead of blocking.
+
+            Not for interrupts or the fatal error path, where onYield() must not run: busy wait there. Defined at the end of this file, as it needs time::uptimeUs().
+         */
+        inline void delayMs(uint32_t ms);
+
         /** Schedules wakeup with given timeout in seconds and optional payload.
          
             When the timeout expires, calls the onWakeup function with the given payload. If the device is turned off, then it will be first turned on and then the onWakeup function is called during the first tick() after wakeup. Only one wakeup can be active at a time, scheduling a new wakeup overrides any previously scheduled one. 
@@ -296,6 +302,12 @@ namespace hal {
          */
         void setEffectAll(RGBEffect const & effect);
     } // namespace kiddo::hal::led
+
+    inline void device::delayMs(uint32_t ms) {
+        uint64_t end = time::uptimeUs() + static_cast<uint64_t>(ms) * 1000;
+        while (time::uptimeUs() < end)
+            onYield();
+    }
 
 } // namespace kiddo::hal
 } // namespace kiddo

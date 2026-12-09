@@ -113,7 +113,7 @@ namespace kiddo {
         static void reset() {
             LOG(LL_INFO, "Resetting codec");
             setRegister(REG_RESET, 0xff);
-            cpu::delayMs(10);
+            hal::device::delayMs(10);
             LOG(LL_INFO, "  rev " << hex(getRegister(REG_DEV_REVISION)));
             LOG(LL_INFO, "   id " << hex(getRegister(REG_DEV_ID)));
             pio_sm_set_enabled(pio1, i2sSm_, false);
@@ -132,7 +132,7 @@ namespace kiddo {
             // allow the ref voltage to charge slowly by the internal coupling resistors
             setRegister(REG_PWR_MGMT_1, REF_IMP_80K | IOBUFEN | ABIASEN);
             // wait 250ms for the charging to complete
-            cpu::delayMs(250);
+            hal::device::delayMs(250);
             // ensure that we use mclk and not the pll (MCLK direct, no PLL, slave mode, no MCLK divider)
             setRegister(REG_CLK_CTRL_1, CLKM_MCLK); 
 

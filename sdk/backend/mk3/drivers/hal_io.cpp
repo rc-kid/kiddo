@@ -110,10 +110,7 @@ namespace hal {
         void powerOff() {
             while (true) {
                 i2c::sendAvrCommand(cmd::PowerOff{});
-                for (uint32_t i = 0; i < 50; ++i) {
-                    hal::device::onYield();
-                    cpu::delayMs(1);
-                }
+                hal::device::delayMs(50);
             }
         }
 
@@ -202,7 +199,7 @@ namespace hal {
             i2c::enqueueSync([start, buffer, numBytes](){
                 cmd::ReadStorage cmd{start};
                 i2c_write_blocking(i2c0, KIDDO_MCU_I2C_ADDRESS, reinterpret_cast<uint8_t const *>(& cmd), sizeof(cmd), false);
-                cpu::delayMs(5);
+                hal::device::delayMs(5);
                 i2c_read_blocking(i2c0, KIDDO_MCU_I2C_ADDRESS, buffer, numBytes, false);
             });
         }

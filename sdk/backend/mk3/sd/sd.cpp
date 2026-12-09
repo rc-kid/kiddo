@@ -239,8 +239,7 @@ namespace kiddo::internal::sd {
             status = sdSendCommand(ACMD41);
             if (status == SD_NO_ERROR)
                 break;
-            yield();
-            cpu::delayMs(10);
+            hal::device::delayMs(10);
         }
         if (status != SD_NO_ERROR) {
             LOG(LL_ERROR, "  power up timeout: " << hex(status));

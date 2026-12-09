@@ -87,8 +87,10 @@ namespace kiddo {
         /** Performs reeset of the display into bitbanging mode. 
          
             Configures the display into a know state, big banging mode, 320x240 resolution, RGB565 color, column first update mode and full screen update region. Must be the first function called. 
+
+            The reset waits for the display several times. With canYield it waits with hal::device::delayMs(), so that the runtime can do its background processing meanwhile, otherwise it busy waits (from an interrupt or the fatal error handler).
          */
-        static void reset();
+        static void reset(bool canYield = true);
 
         /** Initializes the pins used for communication with the display for bit banging mode.
             

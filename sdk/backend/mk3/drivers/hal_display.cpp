@@ -131,7 +131,8 @@ namespace display {
         LOG(LL_ERROR, buffer << " - " << bufferSize);
         LOG(LL_ERROR, backBuffer << " - " << backBufferSize);
         enterCommandMode();
-        ST7789::reset();
+        // from the fatal error handler: no yielding
+        ST7789::reset(false);
         enterUpdateMode();
     }
 
