@@ -19,6 +19,8 @@
 
 # General SDK
 
+- determine how to get firmware versions for cartridge builds
+
 - implement the left-right animation style for widgets
 
 - no check of the LauncherMenu type so we get overlay even when none should be there (segfaults)

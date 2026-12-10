@@ -27,11 +27,27 @@ namespace hal {
 
 
     namespace device {
+
+        /** Device identification. 
+         
+            Each physical device reports the id of the device (RP2350 chip id), id of the cartridge (the flash chip inside the cartridge id) and a firmware id, which identifies the actual firmware type the cartridge was running. In fantasy builds, device and cartridge ids are 0. 
+         */
+        class ID {
+        public:
+            uint64_t deviceId;
+            uint64_t cartridgeId;
+            uint64_t firmwareId;
+        }; 
+
         /** Initializes the hardware abstraction layer, and brings up the device.
          
             This must be the *first* HAL function called.
         */
         void initialize();
+
+        /** Returns the device and cartridge identifiers.
+         */
+        ID identify();
         
         /** Sets the device power mode. 
          

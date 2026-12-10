@@ -262,6 +262,14 @@ namespace kiddo::hal {
             App::run<SplashScreen>(nullptr);
         }
 
+        ID identify() {
+            ID result;
+            result.cartridgeId = 0;
+            result.deviceId = 0;
+            // TODO determine the firmware ID properly
+            return result;
+        }
+
         void setDebugMode(bool value) {
             LOG(LL_INFO, "Debug mode: " << value);
             internal::io::state.setDebugMode(value);

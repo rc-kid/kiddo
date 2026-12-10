@@ -5,6 +5,9 @@
 
 #include <platform.h>
 
+#include <hardware/flash.h>
+#include <pico/unique_id.h>
+
 #include <platform/peripherals/lsm6dsv.h>
 #include <platform/peripherals/ltr390uv.h>
 
@@ -43,6 +46,11 @@ namespace io {
         LOG(LL_INFO, "AVR version:    " << ts.version);
         LOG(LL_INFO, "Device uptime:  " << ts.uptime());
         LOG(LL_INFO, "AVR temp:       " << ts.temp());
+        // determine the flash chip id
+        hal::device::ID id = hal::device::identify();
+        LOG(LL_INFO, "Device id:      " << id.deviceId);
+        LOG(LL_INFO, "Cartridge id:   " << id.cartridgeId);
+        LOG(LL_INFO, "Firmware id:    " << id.firmwareId);
 
         // initialize I2C devices
         LOG(LL_INFO, "Detecting I2C devices...");
@@ -93,6 +101,40 @@ namespace io {
 namespace hal {
 
     namespace device {
+
+        ID identify() {
+            ID result;
+            // determine device id
+            {
+                pico_get_unique_board_id(reinterpret_cast<pico_unique_board_id_t*>(& result.deviceId));
+            }
+            // determine the cartridge id - this is complicated because different flash manufacturers use different sized ids apparently, so we do this in two steps - first identify the chip's vendor, then read the id accordingly.
+            {
+                constexpr uint32_t BUFFER_SIZE = 1 + 4 + 16;
+                uint8_t tx[BUFFER_SIZE] = {0x9f}; // JEDEC ID Command
+                uint8_t rx[BUFFER_SIZE];
+                flash_do_cmd(tx, rx, 4);
+                switch (rx[0]) {
+                    case 0xba: { // Zetta (128bit ID)
+                        tx[0] = 0x4b;
+                        flash_do_cmd(tx, rx, BUFFER_SIZE);
+                        uint64_t a = 0, b = 0;
+                        for (uint32_t i = 0; i < 8; ++i) {
+                            a = (a << 8) + rx[5+i];
+                            b = (b << 8) + rx[5 + 8 + i];
+                        }
+                        result.cartridgeId = a + b;
+                        break;
+                    }
+                    case 0xef: // WinBond (64bit ID)
+                    default:
+                        flash_get_unique_id(reinterpret_cast<uint8_t*>(& result.cartridgeId));
+                        break;
+                }
+            }
+            // TODO determine the firmware id of the cartridge
+            return result;
+        }
 
         void setDebugMode(bool value) {
             i2c::sendAvrCommand(cmd::SetDebugMode{value});
