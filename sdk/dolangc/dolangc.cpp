@@ -44,6 +44,8 @@ int main(int argc, char * argv[]) {
     }
     MemoryStream s{std::move(file), static_cast<uint32_t>(size)};
 
+    dolang::meta::Context ctx;
+
     dolang::Parser parser{s};
     
     auto ast = parser.parse();
@@ -53,7 +55,7 @@ int main(int argc, char * argv[]) {
         std::cerr << sb.str().c_str() << std::endl;        
         return 1;
     }
-    dolang::Typechecker::check(ast.get());
+    dolang::Typechecker::check(ast.get(), ctx);
 
     StringBuilder sb;
     dolang::ast::PrettyPrinter::print(sb.writer(), ast.get());

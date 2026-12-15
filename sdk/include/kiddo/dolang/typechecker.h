@@ -14,14 +14,20 @@ namespace kiddo::dolang {
     class Typechecker {
     public:
 
-        static meta::Type const * check(ast::Node * node) {
-            Typechecker t;
+        static meta::Type const * check(ast::Node * node, meta::Context & ctx) {
+            Typechecker t{ctx};
             return t.getTypeFor(node);
         }
 
     private:
 
+        Typechecker(meta::Context & ctx): 
+            ctx_{ctx} {
+        }
+
         meta::Type const * getTypeFor(ast::Node * node);
+
+        meta::Context & ctx_;
 
     }; 
 

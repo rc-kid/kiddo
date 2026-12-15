@@ -147,6 +147,24 @@ namespace kiddo::dolang::ast {
 
         Node * child(uint32_t i) const { return children_[i].get(); }
 
+        /** Iterator over the children. Dereferences to the raw child pointer, so that the children can be read (and modified), but not moved out of the sequence, which must go through releaseChild to keep the parent pointers valid.
+         */
+        class Iterator {
+        public:
+            Node * operator * () const { return i_->get(); }
+            Iterator & operator ++ () { ++i_; return *this; }
+            bool operator == (Iterator const & other) const { return i_ == other.i_; }
+            bool operator != (Iterator const & other) const { return i_ != other.i_; }
+        private:
+            friend class SequenceNode;
+            using Base = std::vector<unique_ptr<Node>>::const_iterator;
+            Iterator(Base i): i_{i} { }
+            Base i_;
+        };
+
+        Iterator begin() const { return Iterator{children_.begin()}; }
+        Iterator end() const { return Iterator{children_.end()}; }
+
         /** Removes the i-th child from the sequence and returns it, without a parent.
          */
         unique_ptr<Node> releaseChild(uint32_t i) {
@@ -158,11 +176,14 @@ namespace kiddo::dolang::ast {
 
     protected:
         
-        std::vector<std::unique_ptr<Node>> children_;
+        std::vector<unique_ptr<Node>> children_;
     }; 
 
     class Program : public SequenceNode {
     public:
+
+        static constexpr Kind KIND = Kind::Program;
+
         Program(Location loc): SequenceNode{Kind::Program, loc} { }
     };
 

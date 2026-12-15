@@ -20,9 +20,9 @@ namespace {
 
     /** Parses and typechecks the source, returning the typechecked ast.
      */
-    unique_ptr<ast::Node> typecheck(char const * source) {
+    unique_ptr<ast::Node> typecheck(char const * source, meta::Context & ctx) {
         auto result = parse(source);
-        Typechecker::check(result.get());
+        Typechecker::check(result.get(), ctx);
         return result;
     }
 
@@ -31,7 +31,6 @@ namespace {
     class ClearPools {
     public:
         ~ClearPools() {
-            meta::NamedType::clear();
             Symbol::clear();
             TextLiteral::clear();
         }
@@ -40,9 +39,8 @@ namespace {
 } // anonymous namespace
 
 TEST(dolang, typechecker_empty) {
-    /*
-    ClearPools clear_;
-    auto program = typecheck("\n");
-    EXPECT(program->type == meta::Type::Void());
-    */
+    meta::Context ctx;
+    ClearPools _;
+    auto program = typecheck("\n", ctx);
+    EXPECT(program->type == ctx.voidType());
 }

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 #include <kiddo/kiddo.h>
 #include <kiddo/dolang/symbol.h>
@@ -10,44 +12,13 @@
  */
 namespace kiddo::dolang::meta {
 
+
+
+
     class FunctionType;
 
     class Type {
     public:
-
-        /** Returns the built-in void type. 
-         
-            The void type cannot be created or referenced by dolang itself, but is used internally for void returning functions. Internally it reads as a named type with empty name.
-         */
-        static Type const * Void();
-
-        /** Returns the built-in int type.
-         */
-        static Type const * Int();
-
-        /** Returns the built-in num type. 
-         */
-        static Type const * Num();
-
-        /** Returns the built-in bool type.
-         */
-        static Type const * Bool();
-
-        /** Returns the built-in text type.
-         */
-        static Type const * Text();
-
-        /** Returns type corresponding to array of given items.
-         */
-        static Type const * Array(Type const * item);
-
-        /** Returns type corresponding to a map from given keys to values.
-         */
-        static Type const * Map(Type const * key, Type const * value);
-
-        /** Returns type corresponding to a function. 
-         */
-        static FunctionType const * Function(Type const * ret, std::vector<Type const *> args);
 
     }; // kiddo::dolang::type
 
@@ -55,29 +26,13 @@ namespace kiddo::dolang::meta {
     public:
         Symbol name;
 
-        static NamedType * getOrCreate(Symbol name, std::function<void(NamedType *)> atInsert = nullptr) {
-            auto i = instances_.find(name);
-            if (i == instances_.end()) {
-                NamedType * x = new NamedType{name};
-                if (atInsert != nullptr)
-                    atInsert(x);
-                i = instances_.insert(std::make_pair(name, x)).first;
-            }
-            return i->second;
-        }
-
-        static void clear() {
-            // TODO
-        }
-
     private:
         friend class Type;
+        friend class Context;
 
         NamedType(Symbol name):
             name{name} {
         }
-
-        static inline std::unordered_map<Symbol, NamedType *> instances_;
     }; 
 
     class ArrayType : public Type {
@@ -104,6 +59,7 @@ namespace kiddo::dolang::meta {
     private:
 
         friend class Type;
+        friend class Context;
 
         Type const * ret_;
         std::vector<Type const *> args_;
@@ -114,17 +70,6 @@ namespace kiddo::dolang::meta {
         }
 
         FunctionType(FunctionType &&) = default;
-
-        static FunctionType const * getOrCreate(Type const * ret, std::vector<Type const *> args) {
-            // create on stack first
-            FunctionType candidate{ret, std::move(args)};
-            auto i = instances_.find(&candidate);
-            if (i != instances_.end())
-                return *i;
-            FunctionType * result = new FunctionType{std::move(candidate)};
-            instances_.insert(result);
-            return result;
-        }
 
         struct Hash {
             size_t operator()(FunctionType const * t) const {
@@ -141,53 +86,67 @@ namespace kiddo::dolang::meta {
             }            
         };
 
-        static inline std::unordered_set<FunctionType *, Hash, Eq> instances_;
-        
     };
 
-    class EventType : public Type {
-
-    };
-
-
-
-
-
-    /** POD type singletons.
-     
-        Simply keep the POD type as 
+    /** Container for all metadata
      */
+    class Context {
+    public:
 
-    inline Type const * Type::Void() {
-        return NamedType::getOrCreate(Symbol{""});
-    }
+        Context() {
+            named_.insert(std::make_pair(Symbol{""}, new NamedType{Symbol{""}}));
+            named_.insert(std::make_pair(Symbol{"int"}, new NamedType{Symbol{"int"}}));
+            named_.insert(std::make_pair(Symbol{"num"}, new NamedType{Symbol{"num"}}));
+            named_.insert(std::make_pair(Symbol{"bool"}, new NamedType{Symbol{"bool"}}));
+            named_.insert(std::make_pair(Symbol{"text"}, new NamedType{Symbol{"text"}}));
+        }
 
-    inline Type const * Type::Int() {
-        return NamedType::getOrCreate(Symbol{"int"});
-    }
+        /** Deletes all types created by the context. Any type pointers obtained from it (including those stored in the ast nodes) are invalid afterwards.
+         */
+        ~Context() {
+            for (auto & i : named_)
+                delete i.second;
+            for (auto * f : functions_)
+                delete f;
+        }
 
-    inline Type const * Type::Num() {
-        return NamedType::getOrCreate(Symbol{"num"});
-    }
+        /** The context owns the types, so copying it would delete them twice.
+         */
+        Context(Context const &) = delete;
+        Context & operator = (Context const &) = delete;
 
-    inline Type const * Type::Bool() {
-        return NamedType::getOrCreate(Symbol{"bool"});
-    }
+        Type const * integer() { return named_[Symbol{"int"}]; }
+        Type const * number() { return named_[Symbol{"num"}]; }
+        Type const * boolean() { return named_[Symbol{"bool"}]; }
+        Type const * text() { return named_[Symbol{"text"}]; }
+        Type const * voidType() { return named_[Symbol{""}]; }
 
-    inline Type const * Type::Text() {
-        return NamedType::getOrCreate(Symbol{"text"});
-    }
+        FunctionType const * function(Type const * ret, std::vector<Type const *> args) {
+            FunctionType candidate{ret, std::move(args)};
+            auto i = functions_.find(&candidate);
+            if (i != functions_.end())
+                return *i;
+            FunctionType * result = new FunctionType{std::move(candidate)};
+            functions_.insert(result);
+            return result;
+        }
 
-    inline Type const * Type::Array(Type const * item) {
-        UNIMPLEMENTED;
-    }   
+        NamedType * getOrCreate(Symbol name) {
+            auto i = named_.find(name);
+            if (i == named_.end()) {
+                NamedType * x = new NamedType{name};
+                i = named_.insert(std::make_pair(name, x)).first;
+            }
+            return i->second;
+        }
 
-    inline Type const * Type::Map(Type const * key, Type const * value) {
-        UNIMPLEMENTED;
-    }
+    private:
 
-    inline FunctionType const * Type::Function(Type const * ret, std::vector<Type const *> args) {
-        return FunctionType::getOrCreate(ret, std::move(args));
-    }
+        std::unordered_map<Symbol, NamedType *> named_;
+        std::unordered_set<FunctionType *, FunctionType::Hash, FunctionType::Eq> functions_;
+
+    }; // meta::Context
+
+
 
 } // namespace kiddo::dolang
