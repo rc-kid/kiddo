@@ -46,6 +46,9 @@ namespace kiddo::dolang {
         bool operator == (Interner const & other) const { return id_ == other.id_; }
         bool operator != (Interner const & other) const { return id_ != other.id_; }
 
+        /** Hash of the interned value. As the id is unique for each interned string, the id itself is used, i.e. hashing is O(1) regardless of the string length. */
+        size_t hash() const { return std::hash<uint32_t>{}(id_); }
+
     private:
 
         friend class Token;
@@ -118,3 +121,17 @@ namespace kiddo::dolang {
     static_assert(sizeof(TextLiteral) == 4, "TextLiteral should be 4 bytes");
 
 } // namespace kiddo::dolang
+
+namespace std {
+
+    template<>
+    struct hash<kiddo::dolang::Symbol> {
+        size_t operator () (kiddo::dolang::Symbol const & s) const { return s.hash(); }
+    };
+
+    template<>
+    struct hash<kiddo::dolang::TextLiteral> {
+        size_t operator () (kiddo::dolang::TextLiteral const & s) const { return s.hash(); }
+    };
+
+}

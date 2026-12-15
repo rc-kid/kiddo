@@ -3,8 +3,12 @@
 #include <kiddo/kiddo.h>
 #include <kiddo/dolang/lexer.h>
 
+namespace kiddo::dolang::meta {
+    class Type;
+}
+
 namespace kiddo::dolang::ast {
-    
+
     enum class Kind {
         Error,
         Program,
@@ -70,6 +74,8 @@ namespace kiddo::dolang::ast {
         Kind kind;
         Location loc;
 
+        meta::Type const * type;
+
         virtual ~Node() = default;
 
         Node * parent() const { return parent_; }
@@ -115,6 +121,9 @@ namespace kiddo::dolang::ast {
 
     class Error : public Node {
     public:
+
+        static constexpr Kind KIND = Kind::Error;
+
         Error(Token const & t):
             Node{Kind::Error, t.loc},
             msg{t.asText()} {

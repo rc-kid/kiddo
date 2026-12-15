@@ -3,6 +3,7 @@
 #include <kiddo/kiddo.h>
 #include <kiddo/dolang/parser.h>
 #include <kiddo/dolang/pretty_printer.h>
+#include <kiddo/dolang/typechecker.h>
 
 namespace kiddo::hal::device {
     void initializeNoWindow();
@@ -52,6 +53,7 @@ int main(int argc, char * argv[]) {
         std::cerr << sb.str().c_str() << std::endl;        
         return 1;
     }
+    dolang::Typechecker::check(ast.get());
 
     StringBuilder sb;
     dolang::ast::PrettyPrinter::print(sb.writer(), ast.get());
