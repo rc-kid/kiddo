@@ -189,6 +189,8 @@ namespace kiddo::dolang::ast {
 
     class Block : public SequenceNode {
     public:
+        static constexpr Kind KIND = Kind::Block;
+
         Block(Location loc): SequenceNode{Kind::Block, loc} { }
     };
 
@@ -198,6 +200,8 @@ namespace kiddo::dolang::ast {
      */
     class List : public SequenceNode {
     public:
+        static constexpr Kind KIND = Kind::List;
+
         List(Location loc): SequenceNode{Kind::List, loc} { }
 
         bool multiLine = false;
@@ -208,6 +212,8 @@ namespace kiddo::dolang::ast {
 
     class SymbolName : public Node {
     public:
+        static constexpr Kind KIND = Kind::SymbolName;
+
         SymbolName(Location loc, Symbol name): Node{Kind::SymbolName, loc}, name{name} { }
         Symbol name;
 
@@ -219,6 +225,7 @@ namespace kiddo::dolang::ast {
 
     class Number : public Node {
     public:
+        static constexpr Kind KIND = Kind::Number;
         
         Number(Location loc, float num): Node{Kind::Number, loc}, num{num} { }
 
@@ -232,6 +239,7 @@ namespace kiddo::dolang::ast {
 
     class Text : public Node {
     public:
+        static constexpr Kind KIND = Kind::Text;
         
         Text(Location loc, TextLiteral text): Node{Kind::Text, loc}, text{text} { }
 
@@ -245,6 +253,8 @@ namespace kiddo::dolang::ast {
 
     class UseDecl : public Node {
     public:
+        static constexpr Kind KIND = Kind::UseDecl;
+
         UseDecl(Location loc, Symbol module): Node{Kind::UseDecl, loc}, module{module} { }
         Symbol module;
 
@@ -252,6 +262,8 @@ namespace kiddo::dolang::ast {
 
     class VarDecl : public Node {
     public:
+        static constexpr Kind KIND = Kind::VarDecl;
+
         VarDecl(TokenKind binding, Location loc, Symbol name): 
             Node{Kind::VarDecl, loc}, 
             binding{binding}, 
@@ -271,6 +283,8 @@ namespace kiddo::dolang::ast {
      */
     class FunType : public Node {
     public:
+        static constexpr Kind KIND = Kind::FunType;
+
         FunType(Location loc): Node{Kind::FunType, loc} { }
 
         unique_ptr<List> args;
@@ -290,6 +304,8 @@ namespace kiddo::dolang::ast {
      */
     class Function : public FunType {
     public:
+        static constexpr Kind KIND = Kind::Function;
+
         Function(Location loc): FunType{loc, Kind::Function} { }
 
         unique_ptr<Block> body;
@@ -303,6 +319,9 @@ namespace kiddo::dolang::ast {
      */
     class NamedFunction : public Function {
     public:
+
+        static constexpr Kind KIND = Kind::NamedFunction;
+
         NamedFunction(Location loc, Symbol name): Function{loc, Kind::NamedFunction}, name_{name} {}
 
         Symbol name() const { return name_; }
@@ -324,6 +343,8 @@ namespace kiddo::dolang::ast {
      */
     class Arg : public Node {
     public:
+        static constexpr Kind KIND = Kind::Arg;
+
         Arg(Token const & name): Node{Kind::Arg, name.loc}, name_{name.asSymbol()} { }
         Arg(Location loc, Symbol name): Node{Kind::Arg, loc}, name_{name} { }
 
@@ -347,6 +368,8 @@ namespace kiddo::dolang::ast {
      */
     class TypeDecl : public Node {
     public:
+        static constexpr Kind KIND = Kind::TypeDecl;
+
         TypeDecl(Location loc, Symbol name): Node{Kind::TypeDecl, loc}, name_{name} { } 
 
         Symbol name() const { return name_; }
@@ -368,6 +391,8 @@ namespace kiddo::dolang::ast {
      */
     class EnumDecl : public Node {
     public:
+        static constexpr Kind KIND = Kind::EnumDecl;
+
         EnumDecl(Location loc, Symbol name): Node{Kind::EnumDecl, loc}, name_{name} { }
 
         Symbol name() const { return name_; }
@@ -380,6 +405,8 @@ namespace kiddo::dolang::ast {
 
     class ArrayType : public Node {
     public:
+        static constexpr Kind KIND = Kind::ArrayType;
+
         ArrayType(Location loc): Node{Kind::ArrayType, loc} { }
 
         unique_ptr<Node> elementType;
@@ -387,11 +414,15 @@ namespace kiddo::dolang::ast {
 
     class TupleType : public List {
     public:
+        static constexpr Kind KIND = Kind::TupleType;
+
         TupleType(Location loc): List{Kind::TupleType, loc} { }
     };
 
     class FieldType : public Node {
     public:
+        static constexpr Kind KIND = Kind::FieldType;
+
         FieldType(Token const & name): Node{Kind::FieldType, name.loc}, name{name.asSymbol()} { }
         
         Symbol name;
@@ -401,6 +432,8 @@ namespace kiddo::dolang::ast {
 
     class MapType : public Node {
     public:
+        static constexpr Kind KIND = Kind::MapType;
+
         MapType(Location loc): Node{Kind::MapType, loc} { }
 
         unique_ptr<Node> keyType;
@@ -411,11 +444,15 @@ namespace kiddo::dolang::ast {
      */
     class EventType : public FunType {
     public:
+        static constexpr Kind KIND = Kind::EventType;
+
         EventType(Location loc): FunType{loc, Kind::EventType} { }
     };
 
     class Assign : public Node {
     public:
+        static constexpr Kind KIND = Kind::Assign;
+
         Assign(Token const & op): 
             Node{Kind::Assign, op.loc},
             op_{op.kind}
@@ -434,6 +471,8 @@ namespace kiddo::dolang::ast {
 
     class BinaryOp : public Node {
     public:
+        static constexpr Kind KIND = Kind::BinaryOp;
+
         BinaryOp(Token const & op): 
             Node{Kind::BinaryOp, op.loc},
             op_{op.kind} 
@@ -460,6 +499,8 @@ namespace kiddo::dolang::ast {
 
     class UnaryOp : public Node {
     public:
+        static constexpr Kind KIND = Kind::UnaryOp;
+
         UnaryOp(Token const & op): 
             Node{Kind::UnaryOp, op.loc},
             op_{op.kind} 
@@ -477,6 +518,8 @@ namespace kiddo::dolang::ast {
 
     class Member : public Node {
     public:
+        static constexpr Kind KIND = Kind::Member;
+
         Member(Location loc, unique_ptr<Node> obj, Symbol memberName): Node{Kind::Member, loc}, memberName_(memberName) { 
             setChild(object, std::move(obj));
         }
@@ -494,6 +537,8 @@ namespace kiddo::dolang::ast {
      */
     class Call : public List {
     public:
+        static constexpr Kind KIND = Kind::Call;
+
         Call(Location loc, unique_ptr<Node> fn): List{Kind::Call, loc} { 
             setChild(callee, std::move(fn));
         }
@@ -505,6 +550,8 @@ namespace kiddo::dolang::ast {
      */
     class NamedValue : public Node {
     public:
+        static constexpr Kind KIND = Kind::NamedValue;
+
         NamedValue(Location loc, Symbol name): Node{Kind::NamedValue, loc}, name_{name} { }
 
         Symbol name() const { return name_; }
@@ -519,6 +566,8 @@ namespace kiddo::dolang::ast {
      */
     class TupleLiteral : public List {
     public:
+        static constexpr Kind KIND = Kind::TupleLiteral;
+
         TupleLiteral(Location loc): List{Kind::TupleLiteral, loc} { }
     };
 
@@ -526,6 +575,8 @@ namespace kiddo::dolang::ast {
      */
     class Orelse : public Node {
     public:
+        static constexpr Kind KIND = Kind::Orelse;
+
         Orelse(Location loc, unique_ptr<Node> callExpr): Node{Kind::Orelse, loc} { 
             setChild(call, std::move(callExpr));
         }
@@ -538,6 +589,8 @@ namespace kiddo::dolang::ast {
      */
     class Paren : public Node {
     public:
+        static constexpr Kind KIND = Kind::Paren;
+
         Paren(Location loc): Node{Kind::Paren, loc} { }
 
         unique_ptr<Node> value;
@@ -547,6 +600,8 @@ namespace kiddo::dolang::ast {
      */
     class Is : public Node {
     public:
+        static constexpr Kind KIND = Kind::Is;
+
         Is(Token const & t): 
             Node{Kind::Is, t.loc} 
         {
@@ -561,6 +616,8 @@ namespace kiddo::dolang::ast {
      */
     class As : public Node {
     public:
+        static constexpr Kind KIND = Kind::As;
+
         As(Token const & t): 
             Node{Kind::As, t.loc} 
         {
@@ -576,6 +633,8 @@ namespace kiddo::dolang::ast {
      */
     class TuplePattern : public List {
     public:
+        static constexpr Kind KIND = Kind::TuplePattern;
+
         TuplePattern(Location loc): List{Kind::TuplePattern, loc} { }
     };
 
@@ -583,6 +642,8 @@ namespace kiddo::dolang::ast {
      */
     class ArrayPattern : public List {
     public:
+        static constexpr Kind KIND = Kind::ArrayPattern;
+
         ArrayPattern(Location loc): List{Kind::ArrayPattern, loc} { }
     };
 
@@ -590,6 +651,8 @@ namespace kiddo::dolang::ast {
      */
     class TypePattern : public Node {
     public:
+        static constexpr Kind KIND = Kind::TypePattern;
+
         TypePattern(Location loc, unique_ptr<Node> name): Node{Kind::TypePattern, loc} {
             setChild(typeName, std::move(name));
         }
@@ -609,11 +672,15 @@ namespace kiddo::dolang::ast {
 
     class ArrayLiteral : public List {
     public:
+        static constexpr Kind KIND = Kind::ArrayLiteral;
+
         ArrayLiteral(Location loc): List{Kind::ArrayLiteral, loc} { }
     };
 
     class MapLiteral : public List {
     public:
+        static constexpr Kind KIND = Kind::MapLiteral;
+
         MapLiteral(Location loc): List{Kind::MapLiteral, loc} { }
     };
 
@@ -621,6 +688,8 @@ namespace kiddo::dolang::ast {
      */
     class MapItem : public Node {
     public:
+        static constexpr Kind KIND = Kind::MapItem;
+
         MapItem(Location loc): Node{Kind::MapItem, loc} { }
 
         unique_ptr<Node> key;
@@ -629,6 +698,8 @@ namespace kiddo::dolang::ast {
 
     class Break : public Node {
     public:
+        static constexpr Kind KIND = Kind::Break;
+
         Break(Location loc): Node{Kind::Break, loc} { }
         Break(Token const & t): 
             Node{Kind::Break, t.loc} 
@@ -639,6 +710,8 @@ namespace kiddo::dolang::ast {
 
     class Continue : public Node {
     public:
+        static constexpr Kind KIND = Kind::Continue;
+
         Continue(Location loc): Node{Kind::Continue, loc} { }
         Continue(Token const & t): 
             Node{Kind::Continue, t.loc} 
@@ -649,6 +722,8 @@ namespace kiddo::dolang::ast {
 
     class Return : public Node {
     public:
+        static constexpr Kind KIND = Kind::Return;
+
         Return(Location loc): Node{Kind::Return, loc} { }
 
         unique_ptr<Node> value;
@@ -656,6 +731,8 @@ namespace kiddo::dolang::ast {
 
     class If : public Node {
     public:
+        static constexpr Kind KIND = Kind::If;
+
         If(Location loc): Node{Kind::If, loc} { }
 
         unique_ptr<Node> condition;
@@ -665,6 +742,8 @@ namespace kiddo::dolang::ast {
 
     class Match : public Node {
     public:
+        static constexpr Kind KIND = Kind::Match;
+
         Match(Location loc): Node{Kind::Match, loc} { }
 
         unique_ptr<Node> value;
@@ -684,6 +763,8 @@ namespace kiddo::dolang::ast {
 
     class MatchCase : public Node {
     public:
+        static constexpr Kind KIND = Kind::MatchCase;
+
         MatchCase(Location loc): Node{Kind::MatchCase, loc} { }
 
         unique_ptr<Node> pattern;
@@ -692,6 +773,8 @@ namespace kiddo::dolang::ast {
 
     class While : public Node {
     public:
+        static constexpr Kind KIND = Kind::While;
+
         While(Location loc): Node{Kind::While, loc} { }
 
         unique_ptr<Node> condition;
@@ -700,6 +783,8 @@ namespace kiddo::dolang::ast {
 
     class For : public Node {
     public:
+        static constexpr Kind KIND = Kind::For;
+
         For(Location loc): Node{Kind::For, loc} { }
 
         Symbol iter;
@@ -712,6 +797,8 @@ namespace kiddo::dolang::ast {
 
     class Test : public Node {
     public:
+        static constexpr Kind KIND = Kind::Test;
+
         Test(Location loc): Node{Kind::Test, loc} { }
 
         unique_ptr<Node> value;
@@ -719,6 +806,8 @@ namespace kiddo::dolang::ast {
 
     class Write : public Node {
     public:
+        static constexpr Kind KIND = Kind::Write;
+
         Write(Location loc): Node{Kind::Write, loc} { }
 
         unique_ptr<Node> value;

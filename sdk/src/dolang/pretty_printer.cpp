@@ -73,63 +73,61 @@ namespace kiddo::dolang::ast {
 
     void PrettyPrinter::visit(Node const * node, uint32_t indent) {
         switch (node->kind) {
-            case Kind::Error: {
-                auto n = static_cast<Error const *>(node);
+#define CASE(TYPE, ...) case TYPE::KIND: { auto n = static_cast<TYPE const *>(node); (void)n; __VA_ARGS__ break; }
+            CASE(Error,
                 w_ << "ERROR at (" << n->loc.line << ":" << n->loc.col << "): " << n->msg.c_str();
-                break;
-            }
-            case Kind::Program: {
+            )
+            CASE(Program,
                 // program does not extra indent and puts each child on its own line
-                auto n = static_cast<Program const *>(node);
-                for (uint32_t i = 0, e = n->size(); i < e; ++i) {
+                for (Node const * child : *n) {
                     spaces(indent);
-                    visit(n->child(i), indent);
+                    visit(child, indent);
                     w_.putChar('\n');
                 }
                 if (n->size() == 0)
                     w_.putChar('\n');
-                break;
-            }
-            case Kind::Block: {
-                auto n = static_cast<Block const *>(node);
-                for (uint32_t i = 0, e = n->size(); i < e; ++i) {
+            )
+            CASE(Block,
+                for (Node const * child : *n) {
                     newLine(indent + 2);
-                    visit(n->child(i), indent + 2);
+                    visit(child, indent + 2);
                 }
-                break;
-            }
-            case Kind::List:
-                listItems(static_cast<List const *>(node), indent);
-                break;
-            case Kind::TupleType:
-            case Kind::TupleLiteral:
-            case Kind::TuplePattern:
-                bracketed(static_cast<List const *>(node), '(', ')', indent);
-                break;
-            case Kind::ArrayPattern:
-            case Kind::ArrayLiteral:
-                bracketed(static_cast<List const *>(node), '[', ']', indent);
-                break;
-            case Kind::MapLiteral:
-                bracketed(static_cast<List const *>(node), '{', '}', indent);
-                break;
-            case Kind::SymbolName:
-                w_ << static_cast<SymbolName const *>(node)->name.c_str();
-                break;
-            case Kind::Number: {
-                auto n = static_cast<Number const *>(node);
+            )
+            CASE(List,
+                listItems(n, indent);
+            )
+            CASE(TupleType,
+                bracketed(n, '(', ')', indent);
+            )
+            CASE(TupleLiteral,
+                bracketed(n, '(', ')', indent);
+            )
+            CASE(TuplePattern,
+                bracketed(n, '(', ')', indent);
+            )
+            CASE(ArrayPattern,
+                bracketed(n, '[', ']', indent);
+            )
+            CASE(ArrayLiteral,
+                bracketed(n, '[', ']', indent);
+            )
+            CASE(MapLiteral,
+                bracketed(n, '{', '}', indent);
+            )
+            CASE(SymbolName,
+                w_ << n->name.c_str();
+            )
+            CASE(Number,
                 // literals are always decimal in the source, so they are printed as such (in their shortest form)
                 w_ << n->num;
-                break;
-            }
-            case Kind::Text:
-                text(static_cast<Text const *>(node)->text);
-                break;
-            case Kind::UseDecl:
-                w_ << "use " << static_cast<UseDecl const *>(node)->module.c_str();
-                break;
-            case Kind::VarDecl: {
-                auto n = static_cast<VarDecl const *>(node);
+            )
+            CASE(Text,
+                text(n->text);
+            )
+            CASE(UseDecl,
+                w_ << "use " << n->module.c_str();
+            )
+            CASE(VarDecl,
                 switch (n->binding) {
                     case TokenKind::kwGlobal:
                         w_ << "global ";
@@ -152,26 +150,22 @@ namespace kiddo::dolang::ast {
                     w_ << " = ";
                     visit(n->value.get(), indent);
                 }
-                break;
-            }
-            case Kind::FunType:
+            )
+            CASE(FunType,
                 w_ << "fun";
-                signature(static_cast<FunType const *>(node), indent);
-                break;
-            case Kind::EventType:
+                signature(n, indent);
+            )
+            CASE(EventType,
                 w_ << "event";
-                signature(static_cast<FunType const *>(node), indent);
-                break;
-            case Kind::Function: {
-                auto n = static_cast<Function const *>(node);
+                signature(n, indent);
+            )
+            CASE(Function,
                 w_ << "fun";
                 signature(n, indent);
                 ASSERT(n->body != nullptr);
                 visit(n->body.get(), indent);
-                break;
-            }
-            case Kind::NamedFunction: {
-                auto n = static_cast<NamedFunction const *>(node);
+            )
+            CASE(NamedFunction,
                 w_ << "fun ";
                 if (n->isMethod())
                     w_ << n->className().c_str() << ".";
@@ -179,10 +173,8 @@ namespace kiddo::dolang::ast {
                 signature(n, indent);
                 ASSERT(n->body != nullptr);
                 visit(n->body.get(), indent);
-                break;
-            }
-            case Kind::Arg: {
-                auto n = static_cast<Arg const *>(node);
+            )
+            CASE(Arg,
                 w_ << n->name().c_str();
                 if (n->type != nullptr) {
                     w_ << " : ";
@@ -196,65 +188,53 @@ namespace kiddo::dolang::ast {
                     w_ << " is ";
                     visit(n->pattern.get(), indent);
                 }
-                break;
-            }
-            case Kind::TypeDecl: {
-                auto n = static_cast<TypeDecl const *>(node);
+            )
+            CASE(TypeDecl,
                 w_ << "type " << n->name().c_str();
                 if (n->hasBase())
                     w_ << " extends " << n->base().c_str();
                 w_ << " = ";
                 bracketed(n->fields.get(), '(', ')', indent);
-                break;
-            }
-            case Kind::EnumDecl: {
+            )
+            CASE(EnumDecl,
                 // the values have no brackets, the multi-line form is a block of values, one per line
-                auto n = static_cast<EnumDecl const *>(node);
                 w_ << "enum " << n->name().c_str() << " =";
                 List const * values = n->values.get();
                 if (values->multiLine) {
-                    for (uint32_t i = 0, e = values->size(); i < e; ++i) {
+                    for (Node const * value : *values) {
                         newLine(indent + 2);
-                        visit(values->child(i), indent + 2);
+                        visit(value, indent + 2);
                     }
                 } else {
                     w_ << " ";
                     listItems(values, indent);
                 }
-                break;
-            }
-            case Kind::ArrayType:
+            )
+            CASE(ArrayType,
                 w_ << "[";
-                visit(static_cast<ArrayType const *>(node)->elementType.get(), indent);
+                visit(n->elementType.get(), indent);
                 w_ << "]";
-                break;
-            case Kind::FieldType: {
-                auto n = static_cast<FieldType const *>(node);
+            )
+            CASE(FieldType,
                 w_ << n->name.c_str();
                 if (n->type != nullptr) {
                     w_ << " : ";
                     visit(n->type.get(), indent);
                 }
-                break;
-            }
-            case Kind::MapType: {
-                auto n = static_cast<MapType const *>(node);
+            )
+            CASE(MapType,
                 w_ << "{";
                 visit(n->keyType.get(), indent);
                 w_ << " -> ";
                 visit(n->valueType.get(), indent);
                 w_ << "}";
-                break;
-            }
-            case Kind::Assign: {
-                auto n = static_cast<Assign const *>(node);
+            )
+            CASE(Assign,
                 visit(n->left.get(), indent);
                 w_ << " " << n->op() << " ";
                 visit(n->right.get(), indent);
-                break;
-            }
-            case Kind::BinaryOp: {
-                auto n = static_cast<BinaryOp const *>(node);
+            )
+            CASE(BinaryOp,
                 visit(n->left.get(), indent);
                 if (n->op() == TokenKind::opSquareOpen) {
                     w_ << "[";
@@ -264,55 +244,41 @@ namespace kiddo::dolang::ast {
                     w_ << " " << n->op() << " ";
                     visit(n->right.get(), indent);
                 }
-                break;
-            }
-            case Kind::UnaryOp: {
-                auto n = static_cast<UnaryOp const *>(node);
+            )
+            CASE(UnaryOp,
                 w_ << n->op();
                 if (n->op() != TokenKind::opSub) // no space for minus sign
                     w_ << " ";
                 visit(n->operand.get(), indent);
-                break;
-            }
-            case Kind::Member: {
-                auto n = static_cast<Member const *>(node);
+            )
+            CASE(Member,
                 visit(n->object.get(), indent);
                 w_ << "." << n->memberName().c_str();
-                break;
-            }
-            case Kind::Call: {
-                auto n = static_cast<Call const *>(node);
+            )
+            CASE(Call,
                 visit(n->callee.get(), indent);
                 bracketed(n, '(', ')', indent);
-                break;
-            }
-            case Kind::NamedValue: {
-                auto n = static_cast<NamedValue const *>(node);
+            )
+            CASE(NamedValue,
                 w_ << n->name().c_str() << " = ";
                 visit(n->value.get(), indent);
-                break;
-            }
-            case Kind::Orelse: {
-                auto n = static_cast<Orelse const *>(node);
+            )
+            CASE(Orelse,
                 visit(n->call.get(), indent);
                 w_ << " orelse ";
                 visit(n->value.get(), indent);
-                break;
-            }
-            case Kind::Paren:
+            )
+            CASE(Paren,
                 w_ << "(";
-                visit(static_cast<Paren const *>(node)->value.get(), indent);
+                visit(n->value.get(), indent);
                 w_ << ")";
-                break;
-            case Kind::Is: {
-                auto n = static_cast<Is const *>(node);
+            )
+            CASE(Is,
                 visit(n->value.get(), indent);
                 w_ << " is ";
                 visit(n->pattern.get(), indent);
-                break;
-            }
-            case Kind::As: {
-                auto n = static_cast<As const *>(node);
+            )
+            CASE(As,
                 visit(n->source.get(), indent);
                 w_ << " as ";
                 visit(n->targetType.get(), indent);
@@ -320,44 +286,37 @@ namespace kiddo::dolang::ast {
                     w_ << " orelse ";
                     visit(n->orElse.get(), indent);
                 }
-                break;
-            }
-            case Kind::TypePattern: {
-                auto n = static_cast<TypePattern const *>(node);
+            )
+            CASE(TypePattern,
                 visit(n->typeName.get(), indent);
                 visit(n->fields.get(), indent);
-                break;
-            }
+            )
+            // the wildcard class is used for both patterns, so it has no single KIND
             case Kind::AnyPattern:
                 w_ << "_";
                 break;
             case Kind::RestPattern:
                 w_ << "*";
                 break;
-            case Kind::MapItem: {
-                auto n = static_cast<MapItem const *>(node);
+            CASE(MapItem,
                 visit(n->key.get(), indent);
                 w_ << " -> ";
                 visit(n->value.get(), indent);
-                break;
-            }
-            case Kind::Break:
+            )
+            CASE(Break,
                 w_ << "break";
-                break;
-            case Kind::Continue:
+            )
+            CASE(Continue,
                 w_ << "continue";
-                break;
-            case Kind::Return: {
-                auto n = static_cast<Return const *>(node);
+            )
+            CASE(Return,
                 w_ << "return";
                 if (n->value != nullptr) {
                     w_ << " ";
                     visit(n->value.get(), indent);
                 }
-                break;
-            }
-            case Kind::If: {
-                auto n = static_cast<If const *>(node);
+            )
+            CASE(If,
                 w_ << "if ";
                 visit(n->condition.get(), indent);
                 w_ << " then";
@@ -368,10 +327,8 @@ namespace kiddo::dolang::ast {
                     w_ << "else";
                     visit(n->elseCase.get(), indent);
                 }
-                break;
-            }
-            case Kind::Match: {
-                auto n = static_cast<Match const *>(node);
+            )
+            CASE(Match,
                 w_ << "match ";
                 visit(n->value.get(), indent);
                 w_ << " when";
@@ -388,11 +345,9 @@ namespace kiddo::dolang::ast {
                         visit(n->elseCase.get(), indent);
                     }
                 }
-                break;
-            }
-            case Kind::MatchCase: {
+            )
+            CASE(MatchCase,
                 // case of the match statement is on its own line, indented from the match, while the expression is all on a single line
-                auto n = static_cast<MatchCase const *>(node);
                 if (n->body->kind == Kind::Block) {
                     newLine(indent + 2);
                     w_ << "is ";
@@ -405,18 +360,14 @@ namespace kiddo::dolang::ast {
                     w_ << " then ";
                     visit(n->body.get(), indent);
                 }
-                break;
-            }
-            case Kind::While: {
-                auto n = static_cast<While const *>(node);
+            )
+            CASE(While,
                 w_ << "while ";
                 visit(n->condition.get(), indent);
                 w_ << " do";
                 visit(n->body.get(), indent);
-                break;
-            }
-            case Kind::For: {
-                auto n = static_cast<For const *>(node);
+            )
+            CASE(For,
                 w_ << "for " << n->iter.c_str();
                 if (n->iter2 != Symbol{})
                     w_ << ", " << n->iter2.c_str();
@@ -428,16 +379,16 @@ namespace kiddo::dolang::ast {
                 }
                 w_ << " do";
                 visit(n->body.get(), indent);
-                break;
-            }
-            case Kind::Test:
+            )
+            CASE(Test,
                 w_ << "test ";
-                visit(static_cast<Test const *>(node)->value.get(), indent);
-                break;
-            case Kind::Write:
+                visit(n->value.get(), indent);
+            )
+            CASE(Write,
                 w_ << "write ";
-                visit(static_cast<Write const *>(node)->value.get(), indent);
-                break;
+                visit(n->value.get(), indent);
+            )
+#undef CASE
             default:
                 UNREACHABLE;
         }
