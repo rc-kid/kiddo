@@ -8,7 +8,8 @@ namespace kiddo::dolang {
 
     class Parser {
     public:
-        Parser(ReadStream & from): lexer_{from} {
+        /** Creates parser reading from given stream. Symbols, text literals and types of the parsed ast live in the given context, which must outlive the ast. */
+        Parser(ReadStream & from, meta::Context & ctx): lexer_{from, ctx}, ctx_{ctx} {
             // contract from lexer is first token is new line which we use to initialize the indent stack 
             Token t = lexer_.next();
             ASSERT(t == TokenKind::Newline);
@@ -29,7 +30,7 @@ namespace kiddo::dolang {
 #define TRY(X) ({ auto result = X; if (! result) return nullptr; std::move(result); })
 
 #define POP(TOKEN_KIND) ({ auto result = pop(); if (result.kind != TOKEN_KIND) { \
-    error_ = Token::error(result.loc, STR("Expected " << TOKEN_KIND << ", got " << result.kind)); \
+    error_ = error(result.loc, STR("Expected " << TOKEN_KIND << ", got " << result.kind)); \
     return nullptr; } std::move(result); })
 
         /** PROGRAM := [ TOP_DECL { newline TOP_DECL } ] 
@@ -43,7 +44,7 @@ namespace kiddo::dolang {
             }
             // nothing but the end of file can follow the last declaration
             if (! eof()) {
-                error_ = Token::error(top().loc, STR("Expected end of line, got " << top().kind));
+                error_ = error(top().loc, STR("Expected end of line, got " << top().kind));
                 return nullptr;
             }
             return result;
@@ -209,7 +210,7 @@ namespace kiddo::dolang {
             if (! LIST(values.get(), TokenKind::Newline, &Parser::ENUM_VALUE))
                 return nullptr;
             if (values->size() == 0) {
-                error_ = Token::error(top().loc, "Enum must have at least one value");
+                error_ = error(top().loc, "Enum must have at least one value");
                 return nullptr;
             }
             result->setChild(result->values, std::move(values));
@@ -228,7 +229,7 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::Block> BLOCK() {
             if (! layoutAllowed_) {
-                error_ = Token::error(top().loc, "Function body is only allowed in a multi-line list");
+                error_ = error(top().loc, "Function body is only allowed in a multi-line list");
                 return nullptr;
             }
             atBlockStart();
@@ -258,7 +259,7 @@ namespace kiddo::dolang {
             atBlockStart();
             if (top() == TokenKind::Indent) {
                 if (! layoutAllowed_) {
-                    error_ = Token::error(top().loc, "Multi-line list is not allowed inside a single line list");
+                    error_ = error(top().loc, "Multi-line list is not allowed inside a single line list");
                     return false;
                 }
                 list->multiLine = true;
@@ -274,7 +275,7 @@ namespace kiddo::dolang {
                     if (condPop(TokenKind::Dedent))
                         return true;
                     if (! comma) {
-                        error_ = Token::error(top().loc, STR("Expected , or new line, got " << top().kind));
+                        error_ = error(top().loc, STR("Expected , or new line, got " << top().kind));
                         return false;
                     }
                 }
@@ -649,7 +650,7 @@ namespace kiddo::dolang {
                 case TokenKind::opParOpen:
                     return TUPLE_OR_PAREN_PATTERN();
                 default:
-                    error_ = Token::error(top().loc, STR("Expected pattern, got " << top().kind));
+                    error_ = error(top().loc, STR("Expected pattern, got " << top().kind));
                     return nullptr;
             }
         }
@@ -669,7 +670,7 @@ namespace kiddo::dolang {
                 if (k == ast::Kind::Arg || k == ast::Kind::RestPattern)
                     continue;
                 if (e != 1) {
-                    error_ = Token::error(tuple->child(i)->loc, "Tuple pattern items must be in the name is pattern form, or *");
+                    error_ = error(tuple->child(i)->loc, "Tuple pattern items must be in the name is pattern form, or *");
                     return nullptr;
                 }
                 auto result = std::make_unique<ast::Paren>(l);
@@ -769,7 +770,7 @@ namespace kiddo::dolang {
         bool checkRestIsLast(ast::List * list) {
             for (uint32_t i = 0, e = list->size(); i + 1 < e; ++i) {
                 if (list->child(i)->kind == ast::Kind::RestPattern) {
-                    error_ = Token::error(list->child(i)->loc, "* can only be the last item");
+                    error_ = error(list->child(i)->loc, "* can only be the last item");
                     return false;
                 }
             }
@@ -807,7 +808,7 @@ namespace kiddo::dolang {
                 case TokenKind::Identifier:
                     return std::make_unique<ast::SymbolName>(l, pop().asSymbol());
                 default:
-                    error_ = Token::error(l, STR("Expected POD type, got " << top().kind));
+                    error_ = error(l, STR("Expected POD type, got " << top().kind));
                     return nullptr;
             }
         }
@@ -1121,7 +1122,7 @@ namespace kiddo::dolang {
                 case TokenKind::kwFun:
                     return FUN_LITERAL();
                 default:
-                    error_ = Token::error(top().loc, STR("Expected primary expression, got " << top().kind));
+                    error_ = error(top().loc, STR("Expected primary expression, got " << top().kind));
                     return nullptr;
             }
         }
@@ -1142,7 +1143,7 @@ namespace kiddo::dolang {
                 if (tuple->child(i)->kind == ast::Kind::NamedValue)
                     continue;
                 if (e != 1) {
-                    error_ = Token::error(tuple->child(i)->loc, "Tuple literal items must be in the name = value form");
+                    error_ = error(tuple->child(i)->loc, "Tuple literal items must be in the name = value form");
                     return nullptr;
                 }
                 auto result = std::make_unique<ast::Paren>(l);
@@ -1163,7 +1164,7 @@ namespace kiddo::dolang {
             if (top() != TokenKind::opAssign)
                 return first;
             if (! startsWithIdentifier || first->kind != ast::Kind::SymbolName) {
-                error_ = Token::error(first->loc, "Expected name before =");
+                error_ = error(first->loc, "Expected name before =");
                 return nullptr;
             }
             pop();
@@ -1293,7 +1294,7 @@ namespace kiddo::dolang {
                     // first check we can actually dedent
                     if (indentStack_.size() == 1) {
                         // we are at the top level, so this is an error
-                        next_ = Token::error(next_.loc, "Unexpected dedent");
+                        next_ = error(next_.loc, "Unexpected dedent");
                         return next_;
                     }
                     Token result{next_};
@@ -1301,7 +1302,7 @@ namespace kiddo::dolang {
                     result.payload =  indentStack_[indentStack_.size() - 2];
                     // if the level to which we are dedenting will be smaller than the newline indentation, its an error
                     if (next_.payload > result.payload) {
-                        next_ = Token::error(next_.loc, "Unexpected dedent");
+                        next_ = error(next_.loc, "Unexpected dedent");
                         return next_;
                     }
                     return result;
@@ -1360,7 +1361,13 @@ namespace kiddo::dolang {
         }
         //@}
       
+        /** Error token with given message, interned in the context. */
+        Token error(Location loc, String msg) {
+            return Token::error(loc, ctx_.literal(std::move(msg)));
+        }
+
         Lexer lexer_;
+        meta::Context & ctx_;
 
         Token error_;
 

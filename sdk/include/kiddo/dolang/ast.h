@@ -126,7 +126,7 @@ namespace kiddo::dolang::ast {
 
         Error(Token const & t):
             Node{Kind::Error, t.loc},
-            msg{t.asText()} {
+            msg{t.asTextLiteral()} {
         }
 
         TextLiteral msg;
@@ -237,7 +237,7 @@ namespace kiddo::dolang::ast {
 
         Text(Token const & t): 
             Node{Kind::Text, t.loc}, 
-            text{t.asText()} {
+            text{t.asTextLiteral()} {
         }
         
         TextLiteral text;

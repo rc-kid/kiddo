@@ -11,11 +11,26 @@ using namespace kiddo::dolang;
 
 namespace {
 
+    /** Context for a single test. Creates the meta context used by the helpers below for the duration of the test, so that all symbols, literals and types are released at the end of the test and the heap is left as it was found (tests of other modules check exact heap usage).
+     */
+    class TestContext {
+    public:
+        TestContext() { ASSERT(current_ == nullptr); current_ = & ctx; }
+        ~TestContext() { current_ = nullptr; }
+
+        static meta::Context & current() { ASSERT(current_ != nullptr); return *current_; }
+
+        meta::Context ctx;
+
+    private:
+        static inline meta::Context * current_ = nullptr;
+    };
+
     /** Parses the source
      */
     unique_ptr<ast::Node> parse(char const * source) {
         MemoryReadStream stream{immutable_ptr<uint8_t>{reinterpret_cast<uint8_t const *>(source), static_cast<uint32_t>(std::strlen(source))}};
-        Parser parser{stream};
+        Parser parser{stream, TestContext::current()};
         return parser.parse();
     }
 
@@ -79,15 +94,6 @@ namespace {
         return false;
     }
 
-    /** Clears the interned symbols and texts at the end of a test, so that the heap is left as it was found. 
-    */
-    class ClearPools {
-    public:
-        ~ClearPools() {
-            Symbol::clear();
-            TextLiteral::clear();
-        }
-    };
 
 } // anonymous namespace
 
@@ -96,18 +102,18 @@ namespace {
 // ------------------------------------------------------------------------------------------------
 
 TEST(dolang, parser_empty) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("\n"));
 }
 
 TEST(dolang, parser_use) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("use foo\n"));
     EXPECT(roundTrips("use std_lib2\n"));
 }
 
 TEST(dolang, parser_useStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("use foo\n",
         "Program@(1:1)\n"
         "  UseDecl@(1:1) foo\n"
@@ -115,14 +121,14 @@ TEST(dolang, parser_useStructure) {
 }
 
 TEST(dolang, parser_varDeclWithoutValue) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x\n"));
     EXPECT(roundTrips("global x : num\n"));
     EXPECT(roundTrips("const x : bool\n"));
 }
 
 TEST(dolang, parser_multipleDeclarations) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("use foo\nuse bar\n"));
     EXPECT(roundTrips("use foo\nglobal x : num\nconst y : text\n"));
 }
@@ -132,7 +138,7 @@ TEST(dolang, parser_multipleDeclarations) {
 // ------------------------------------------------------------------------------------------------
 
 TEST(dolang, parser_podTypes) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x : num\n"));
     EXPECT(roundTrips("global x : int\n"));
     EXPECT(roundTrips("global x : bool\n"));
@@ -142,14 +148,14 @@ TEST(dolang, parser_podTypes) {
 }
 
 TEST(dolang, parser_arrayTypes) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global a : [num]\n"));
     EXPECT(roundTrips("global a : [Player]\n"));
     EXPECT(roundTrips("global a : [[text]]\n"));
 }
 
 TEST(dolang, parser_arrayTypesStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global a : [num]\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global a\n"
@@ -166,7 +172,7 @@ TEST(dolang, parser_arrayTypesStructure) {
 }
 
 TEST(dolang, parser_tupleTypes) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x : ()\n"));
     EXPECT(roundTrips("global x : (a)\n"));
     EXPECT(roundTrips("global x : (a : num)\n"));
@@ -186,7 +192,7 @@ TEST(dolang, parser_tupleTypes) {
 }
 
 TEST(dolang, parser_tupleTypesMultiLine) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x : (\n  a : num\n  b : text\n)\n"));
     EXPECT(roundTrips("fun f()\n  let x : (\n    a : num\n    b\n  ) = y\n"));
     // nested multi-line tuple types
@@ -198,7 +204,7 @@ TEST(dolang, parser_tupleTypesMultiLine) {
 }
 
 TEST(dolang, parser_tupleTypesStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global x : (a : num, b)\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global x\n"
@@ -218,7 +224,7 @@ TEST(dolang, parser_tupleTypesStructure) {
 }
 
 TEST(dolang, parser_tupleTypesErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // unclosed
     EXPECT(fails("global x : (a : num\n"));
     EXPECT(fails("global x : (\n  a : num\n"));
@@ -241,7 +247,7 @@ TEST(dolang, parser_tupleTypesErrors) {
 }
 
 TEST(dolang, parser_mapTypes) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global m : {num -> text}\n"));
     EXPECT(roundTrips("global m : {Player -> num}\n"));
     EXPECT(roundTrips("global m : {text -> [num]}\n"));
@@ -250,7 +256,7 @@ TEST(dolang, parser_mapTypes) {
 }
 
 TEST(dolang, parser_mapTypesStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     // key type first, value type second
     EXPECT(debugPrints("global m : {num -> text}\n",
         "Program@(1:1)\n"
@@ -273,19 +279,19 @@ TEST(dolang, parser_mapTypesStructure) {
 // basic function declaration
 
 TEST(dolang, parser_functionDefinition) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  break\n"));
     EXPECT(roundTrips("fun f() -> num\n  break\n"));
     EXPECT(roundTrips("fun f() -> optional num\n  break\n"));
 }
 
 TEST(dolang, parser_twoFunctions) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  break\n  continue\nfun g() -> num\n  break\n  continue\n"));
 }
 
 TEST(dolang, parser_functionArgs) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f(a : num)\n  break\n"));
     EXPECT(roundTrips("fun f(a : num, b : [text]) -> num\n  break\n"));
     EXPECT(roundTrips("fun f(a : num, b : num = c)\n  break\n"));
@@ -295,7 +301,7 @@ TEST(dolang, parser_functionArgs) {
 }
 
 TEST(dolang, parser_functionArgsStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("fun f(a : num = b) -> optional num\n  break\n",
         "Program@(1:1)\n"
         "  NamedFunction@(1:1) f optional\n"
@@ -310,7 +316,7 @@ TEST(dolang, parser_functionArgsStructure) {
 }
 
 TEST(dolang, parser_functionArgsErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // named function arguments must have types
     EXPECT(fails("fun f(a)\n  break\n"));
     EXPECT(fails("fun f(a = 1)\n  break\n"));
@@ -321,7 +327,7 @@ TEST(dolang, parser_functionArgsErrors) {
 }
 
 TEST(dolang, parser_functionTypes) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global f : fun()\n"));
     EXPECT(roundTrips("global f : fun(a : num) -> num\n"));
     EXPECT(roundTrips("global f : fun(a : num, b : num = 1) -> optional text\n"));
@@ -333,7 +339,7 @@ TEST(dolang, parser_functionTypes) {
 }
 
 TEST(dolang, parser_eventTypes) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global e : event()\n"));
     EXPECT(roundTrips("global e : event(a : num, b : num = 1)\n"));
     // events do not return values and arguments must have types
@@ -343,7 +349,7 @@ TEST(dolang, parser_eventTypes) {
 }
 
 TEST(dolang, parser_functionLiterals) {
-    ClearPools clear_;
+    TestContext ctx_;
     // implicit signature
     EXPECT(roundTrips("global f = fun\n  break\n"));
     // explicit signature, types are optional
@@ -360,7 +366,7 @@ TEST(dolang, parser_functionLiterals) {
 }
 
 TEST(dolang, parser_functionLiteralsStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     // implicit signature has no arguments list, while the empty signature has an empty one
     EXPECT(debugPrints("global f = fun\n  break\n",
         "Program@(1:1)\n"
@@ -390,7 +396,7 @@ TEST(dolang, parser_functionLiteralsStructure) {
 }
 
 TEST(dolang, parser_topLevelAssignments) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("onPress = fun\n  break\n"));
     EXPECT(roundTrips("onPress += fun(btn is A)\n  break\n"));
     EXPECT(roundTrips("global x : num\nonPress += fun\n  break\nfun f()\n  break\n"));
@@ -400,7 +406,7 @@ TEST(dolang, parser_topLevelAssignments) {
 }
 
 TEST(dolang, parser_functionLiteralsErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // function literals cannot have default values
     EXPECT(fails("global f = fun(a = 1)\n  break\n"));
     EXPECT(fails("global f = fun(a : num = 1)\n  break\n"));
@@ -415,7 +421,7 @@ TEST(dolang, parser_functionLiteralsErrors) {
 }
 
 TEST(dolang, parser_typeDecl) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("type Point = ()\n"));
     EXPECT(roundTrips("type Point = (x : num, y : num)\n"));
     // types are optional when there is a default value, and defaults are optional
@@ -432,7 +438,7 @@ TEST(dolang, parser_typeDecl) {
 }
 
 TEST(dolang, parser_typeDeclMultiLine) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("type Point = (\n  x : num\n  y : num\n)\n"));
     EXPECT(printsAs("type Point = (\n  x : num, y : num\n  z : num,\n)\n", "type Point = (\n  x : num\n  y : num\n  z : num\n)\n"));
     // the constructor body is a block, so it needs the multi-line form
@@ -441,7 +447,7 @@ TEST(dolang, parser_typeDeclMultiLine) {
 }
 
 TEST(dolang, parser_typeDeclStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("type B extends A = (x : num, y = 1)\n",
         "Program@(1:1)\n"
         "  TypeDecl@(1:1) B extends A\n"
@@ -464,7 +470,7 @@ TEST(dolang, parser_typeDeclStructure) {
 }
 
 TEST(dolang, parser_typeDeclErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing parts
     EXPECT(fails("type"));
     EXPECT(fails("type = (x : num)\n"));
@@ -490,7 +496,7 @@ TEST(dolang, parser_typeDeclErrors) {
 }
 
 TEST(dolang, parser_enumDecl) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("enum Color = Red\n"));
     EXPECT(roundTrips("enum Color = Red, Green, Blue\n"));
     // trailing comma is dropped
@@ -504,7 +510,7 @@ TEST(dolang, parser_enumDecl) {
 }
 
 TEST(dolang, parser_enumDeclMultiLine) {
-    ClearPools clear_;
+    TestContext ctx_;
     // values on lines indented more than the declaration
     EXPECT(roundTrips("enum Btn =\n  Up\n  Down\n"));
     EXPECT(roundTrips("enum Btn =\n  Up\n  Down\n  Left\n  Right\n"));
@@ -518,7 +524,7 @@ TEST(dolang, parser_enumDeclMultiLine) {
 }
 
 TEST(dolang, parser_enumStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("enum Color = Red, Green, Blue\n",
         "Program@(1:1)\n"
         "  EnumDecl@(1:1) Color\n"
@@ -537,7 +543,7 @@ TEST(dolang, parser_enumStructure) {
 }
 
 TEST(dolang, parser_enumErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing name, =, or values
     EXPECT(fails("enum"));
     EXPECT(fails("enum Color"));
@@ -573,7 +579,7 @@ TEST(dolang, parser_enumErrors) {
 // ------------------------------------------------------------------------------------------------
 
 TEST(dolang, parser_globalWithValue) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = a\n"));
     EXPECT(roundTrips("global x : bool = true\n"));
     EXPECT(roundTrips("const x = false\n"));
@@ -581,7 +587,7 @@ TEST(dolang, parser_globalWithValue) {
 }
 
 TEST(dolang, parser_letStatement) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  let x\n"));
     EXPECT(roundTrips("fun f()\n  let x : num\n"));
     EXPECT(roundTrips("fun f()\n  let x = a\n"));
@@ -590,7 +596,7 @@ TEST(dolang, parser_letStatement) {
 }
 
 TEST(dolang, parser_returnStatement) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  return\n"));
     EXPECT(roundTrips("fun f()\n  return a\n"));
     EXPECT(roundTrips("fun f()\n  return a + b\n"));
@@ -600,14 +606,14 @@ TEST(dolang, parser_returnStatement) {
 }
 
 TEST(dolang, parser_writeAndTest) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  write a\n"));
     EXPECT(roundTrips("fun f()\n  test a\n"));
     EXPECT(roundTrips("fun f()\n  test a == b\n"));
 }
 
 TEST(dolang, parser_writeAndTestStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("fun f()\n  write a\n",
         "Program@(1:1)\n"
         "  NamedFunction@(1:1) f\n"
@@ -629,14 +635,14 @@ TEST(dolang, parser_writeAndTestStructure) {
 }
 
 TEST(dolang, parser_expressionStatement) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  a\n"));
     EXPECT(roundTrips("fun f()\n  a + b\n"));
     EXPECT(roundTrips("fun f()\n  a\n  b\n  c\n"));
 }
 
 TEST(dolang, parser_assignments) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  a = b\n"));
     EXPECT(roundTrips("fun f()\n  a += b\n"));
     EXPECT(roundTrips("fun f()\n  a -= b\n"));
@@ -651,7 +657,7 @@ TEST(dolang, parser_assignments) {
 // ------------------------------------------------------------------------------------------------
 
 TEST(dolang, parser_keywordPrimaries) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  let a = true\n"));
     EXPECT(roundTrips("fun f()\n  let a = false\n"));
     EXPECT(roundTrips("fun f()\n  let a = none\n"));
@@ -659,7 +665,7 @@ TEST(dolang, parser_keywordPrimaries) {
 }
 
 TEST(dolang, parser_arithmeticOperators) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  a + b\n"));
     EXPECT(roundTrips("fun f()\n  a - b\n"));
     EXPECT(roundTrips("fun f()\n  a * b\n"));
@@ -673,7 +679,7 @@ TEST(dolang, parser_arithmeticOperators) {
 }
 
 TEST(dolang, parser_numberLiterals) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = 0\n"));
     EXPECT(roundTrips("global x = 42\n"));
     EXPECT(roundTrips("global x = 1.5\n"));
@@ -688,7 +694,7 @@ TEST(dolang, parser_numberLiterals) {
 }
 
 TEST(dolang, parser_precedenceDivMod) {
-    ClearPools clear_;
+    TestContext ctx_;
     // div and mod have the same precedence as * and /, left associative
     EXPECT(debugPrints("global x = a + b div c\n",
         "Program@(1:1)\n"
@@ -719,7 +725,7 @@ TEST(dolang, parser_precedenceDivMod) {
 }
 
 TEST(dolang, parser_comparisonOperators) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  a < b\n"));
     EXPECT(roundTrips("fun f()\n  a <= b\n"));
     EXPECT(roundTrips("fun f()\n  a > b\n"));
@@ -730,7 +736,7 @@ TEST(dolang, parser_comparisonOperators) {
 }
 
 TEST(dolang, parser_equalityOperators) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  a == b\n"));
     EXPECT(roundTrips("fun f()\n  a != b\n"));
     // equality can be chained, but not mixed
@@ -740,7 +746,7 @@ TEST(dolang, parser_equalityOperators) {
 }
 
 TEST(dolang, parser_logicalOperators) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  a and b\n"));
     EXPECT(roundTrips("fun f()\n  a or b\n"));
     EXPECT(roundTrips("fun f()\n  not a\n"));
@@ -753,7 +759,7 @@ TEST(dolang, parser_logicalOperators) {
 }
 
 TEST(dolang, parser_unaryOperators) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  -a\n"));
     EXPECT(roundTrips("fun f()\n  clone a\n"));
     EXPECT(roundTrips("fun f()\n  a = -b\n"));
@@ -763,18 +769,18 @@ TEST(dolang, parser_unaryOperators) {
 }
 
 TEST(dolang, parser_mixedPrecedence) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  a or b and not c == d < e + f * -g\n"));
 }
 
 TEST(dolan, parser_ifStatement) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  if a then\n    b\n    bb\n  c\n"));
     EXPECT(roundTrips("fun f()\n  if a then\n    b\n  else\n    c\n"));
 }
 
 TEST(dolang, parser_whileStatement) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  while a do\n    b\n"));
     EXPECT(roundTrips("fun f()\n  while a do\n    b\n    c\n"));
     EXPECT(roundTrips("fun f()\n  while a < b and not c do\n    b\n"));
@@ -787,7 +793,7 @@ TEST(dolang, parser_whileStatement) {
 }
 
 TEST(dolang, parser_forStatement) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  for x in a do\n    b\n"));
     EXPECT(roundTrips("fun f()\n  for k, v in a do\n    b\n"));
     EXPECT(roundTrips("fun f()\n  for x in a step b do\n    c\n"));
@@ -800,7 +806,7 @@ TEST(dolang, parser_forStatement) {
 }
 
 TEST(dolang, parser_whileStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("fun f()\n  while a do\n    b\n",
         "Program@(1:1)\n"
         "  NamedFunction@(1:1) f\n"
@@ -814,7 +820,7 @@ TEST(dolang, parser_whileStructure) {
 }
 
 TEST(dolang, parser_forStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("fun f()\n  for x in a do\n    b\n",
         "Program@(1:1)\n"
         "  NamedFunction@(1:1) f\n"
@@ -839,7 +845,7 @@ TEST(dolang, parser_forStructure) {
 }
 
 TEST(dolang, parser_loopsMultilineHeader) {
-    ClearPools clear_;
+    TestContext ctx_;
     // a line break in the header is a continuation, as the block only starts after do
     auto w = parse("fun f()\n  while a and\n      b do\n    c\n");
     EXPECT(w->kind != ast::Kind::Error);
@@ -848,7 +854,7 @@ TEST(dolang, parser_loopsMultilineHeader) {
 }
 
 TEST(dolang, parser_loopErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing do, condition, or body
     EXPECT(fails("fun f()\n  while a\n    b\n"));
     EXPECT(fails("fun f()\n  while do\n    b\n"));
@@ -866,7 +872,7 @@ TEST(dolang, parser_loopErrors) {
 }
 
 TEST(dolang, parser_matchStatement) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  match a when\n    is X then\n      b\n"));
     EXPECT(roundTrips("fun f()\n  match a when\n    is X then\n      b\n      c\n"));
     EXPECT(roundTrips("fun f()\n  match a when\n    is X then\n      b\n    is Y then\n      c\n"));
@@ -884,7 +890,7 @@ TEST(dolang, parser_matchStatement) {
 }
 
 TEST(dolang, parser_matchStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("fun f()\n  match a when\n    is X then\n      b\n    else\n      c\n",
         "Program@(1:1)\n"
         "  NamedFunction@(1:1) f\n"
@@ -902,7 +908,7 @@ TEST(dolang, parser_matchStructure) {
 }
 
 TEST(dolang, parser_matchErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing when, is, then, or case body
     EXPECT(fails("fun f()\n  match a\n    is X then\n      b\n"));
     EXPECT(fails("fun f()\n  match a when\n    X then\n      b\n"));
@@ -922,7 +928,7 @@ TEST(dolang, parser_matchErrors) {
 }
 
 TEST(dolang, parser_matchExpression) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = match a when is X then b\n"));
     EXPECT(roundTrips("global x = match a when is X then b is Y then c\n"));
     EXPECT(roundTrips("global x = match a when is X then b else c\n"));
@@ -934,7 +940,7 @@ TEST(dolang, parser_matchExpression) {
 }
 
 TEST(dolang, parser_matchExpressionStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global x = match a when is X then b else c\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global x\n"
@@ -961,7 +967,7 @@ TEST(dolang, parser_matchExpressionStructure) {
 }
 
 TEST(dolang, parser_matchExpressionMultiline) {
-    ClearPools clear_;
+    TestContext ctx_;
     // line breaks inside the match expression are continuations
     auto a = parse("fun f()\n  let x = match a when\n    is X then b\n    is Y then c\n    else d\n");
     EXPECT(a->kind != ast::Kind::Error);
@@ -970,7 +976,7 @@ TEST(dolang, parser_matchExpressionMultiline) {
 }
 
 TEST(dolang, parser_matchExpressionErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing when, then, case value, or else value
     EXPECT(fails("global x = match a is X then b\n"));
     EXPECT(fails("global x = match a when is X b\n"));
@@ -983,7 +989,7 @@ TEST(dolang, parser_matchExpressionErrors) {
 }
 
 TEST(dolang, parser_isOperator) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = a is B\n"));
     EXPECT(roundTrips("global x = a is not B\n"));
     EXPECT(roundTrips("fun f()\n  if a is B then\n    c\n"));
@@ -991,7 +997,7 @@ TEST(dolang, parser_isOperator) {
 }
 
 TEST(dolang, parser_isOperatorStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     // is has the lowest precedence
     EXPECT(debugPrints("global x = a + b is C\n",
         "Program@(1:1)\n"
@@ -1023,7 +1029,7 @@ TEST(dolang, parser_isOperatorStructure) {
 }
 
 TEST(dolang, parser_isOperatorErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing pattern, is is not associative, and cannot be combined without parentheses
     EXPECT(fails("global x = a is\n"));
     EXPECT(fails("global x = a is not\n"));
@@ -1038,7 +1044,7 @@ TEST(dolang, parser_isOperatorErrors) {
 // ------------------------------------------------------------------------------------------------
 
 TEST(dolang, parser_asOperator) {
-    ClearPools clear_;
+    TestContext ctx_;
     // plain cast, cast with fallback
     EXPECT(roundTrips("global x = a as B\n"));
     EXPECT(roundTrips("global x = a as B orelse c\n"));
@@ -1058,7 +1064,7 @@ TEST(dolang, parser_asOperator) {
 }
 
 TEST(dolang, parser_asOperatorStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global x = a as B\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global x\n"
@@ -1113,7 +1119,7 @@ TEST(dolang, parser_asOperatorStructure) {
 }
 
 TEST(dolang, parser_asOperatorErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing parts
     EXPECT(fails("global x = a as\n"));
     EXPECT(fails("global x = as B\n"));
@@ -1131,7 +1137,7 @@ TEST(dolang, parser_asOperatorErrors) {
 }
 
 TEST(dolang, parser_asOperatorContinuation) {
-    ClearPools clear_;
+    TestContext ctx_;
     // line break after as, or orelse is a continuation, not a block
     EXPECT(printsAs("fun f()\n  x = a as\n    B orelse c\n", "fun f()\n  x = a as B orelse c\n"));
     EXPECT(printsAs("fun f()\n  x = a as B orelse\n    c\n", "fun f()\n  x = a as B orelse c\n"));
@@ -1142,7 +1148,7 @@ TEST(dolang, parser_asOperatorContinuation) {
 // ------------------------------------------------------------------------------------------------
 
 TEST(dolang, parser_patternValues) {
-    ClearPools clear_;
+    TestContext ctx_;
     // literals
     EXPECT(roundTrips("global x = a is 5\n"));
     EXPECT(roundTrips("global x = a is \"foo\"\n"));
@@ -1164,7 +1170,7 @@ TEST(dolang, parser_patternValues) {
 }
 
 TEST(dolang, parser_patternOrNot) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = a is 5 or 6\n"));
     EXPECT(roundTrips("global x = a is Left or Right or Up\n"));
     EXPECT(roundTrips("global x = a is not 5\n"));
@@ -1178,7 +1184,7 @@ TEST(dolang, parser_patternOrNot) {
 }
 
 TEST(dolang, parser_patternTuples) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = a is (x is 1)\n"));
     EXPECT(roundTrips("global x = a is (x is 1, y is _)\n"));
     EXPECT(roundTrips("global x = a is (x is 1 or 2, y is not 3)\n"));
@@ -1194,7 +1200,7 @@ TEST(dolang, parser_patternTuples) {
 }
 
 TEST(dolang, parser_patternArrays) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = a is []\n"));
     EXPECT(roundTrips("global x = a is [1, 2, 3]\n"));
     EXPECT(roundTrips("global x = a is [_, 2, _]\n"));
@@ -1211,7 +1217,7 @@ TEST(dolang, parser_patternArrays) {
 }
 
 TEST(dolang, parser_patternTypes) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = a is Point(*)\n"));
     EXPECT(roundTrips("global x = a is Point()\n"));
     EXPECT(roundTrips("global x = a is Point(x is 1 or 2, y is _)\n"));
@@ -1225,7 +1231,7 @@ TEST(dolang, parser_patternTypes) {
 }
 
 TEST(dolang, parser_patternContexts) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("fun f()\n  if a is [1, *] then\n    b\n"));
     EXPECT(roundTrips("fun f()\n  while a is not (5 or 6) do\n    b\n"));
     EXPECT(roundTrips("fun f()\n  match a when\n    is 1 or 2 then\n      b\n    is Point(x is 0, *) then\n      c\n    is [_, *] then\n      d\n"));
@@ -1235,7 +1241,7 @@ TEST(dolang, parser_patternContexts) {
 }
 
 TEST(dolang, parser_patternStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     // not binds tighter than or, same as in expressions
     EXPECT(debugPrints("global x = a is not 5 or 6\n",
         "Program@(1:1)\n"
@@ -1315,7 +1321,7 @@ TEST(dolang, parser_patternStructure) {
 }
 
 TEST(dolang, parser_patternErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing or incomplete patterns
     EXPECT(fails("global x = a is\n"));
     EXPECT(fails("global x = a is not\n"));
@@ -1368,7 +1374,7 @@ TEST(dolang, parser_patternErrors) {
 // ------------------------------------------------------------------------------------------------
 
 TEST(dolang, parser_listSingleLine) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = []\n"));
     EXPECT(roundTrips("global x = [a]\n"));
     EXPECT(roundTrips("global x = [a, b, c]\n"));
@@ -1388,7 +1394,7 @@ TEST(dolang, parser_listSingleLine) {
 }
 
 TEST(dolang, parser_listMultiLine) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = [\n  a\n]\n"));
     EXPECT(roundTrips("global x = [\n  a\n  b\n  c\n]\n"));
     EXPECT(roundTrips("fun f()\n  let x = [\n    a\n    b\n  ]\n"));
@@ -1405,7 +1411,7 @@ TEST(dolang, parser_listMultiLine) {
 }
 
 TEST(dolang, parser_listMultiLineCommas) {
-    ClearPools clear_;
+    TestContext ctx_;
     // items on the same line are separated by commas
     EXPECT(printsAs("global x = [\n  a, b\n  c\n]\n", "global x = [\n  a\n  b\n  c\n]\n"));
     EXPECT(printsAs("global x = [\n  a, b, c\n  d, e\n]\n", "global x = [\n  a\n  b\n  c\n  d\n  e\n]\n"));
@@ -1416,13 +1422,13 @@ TEST(dolang, parser_listMultiLineCommas) {
 }
 
 TEST(dolang, parser_listEmpty) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(printsAs("global x = [\n]\n", "global x = []\n"));
     EXPECT(printsAs("fun f()\n  let x = [\n  ]\n", "fun f()\n  let x = []\n"));
 }
 
 TEST(dolang, parser_listStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global x = [a, b]\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global x\n"
@@ -1441,7 +1447,7 @@ TEST(dolang, parser_listStructure) {
 }
 
 TEST(dolang, parser_listErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing commas
     EXPECT(fails("global x = [a b]\n"));
     EXPECT(fails("global x = [\n  a b\n]\n"));
@@ -1472,7 +1478,7 @@ TEST(dolang, parser_listErrors) {
 // ------------------------------------------------------------------------------------------------
 
 TEST(dolang, parser_mapLiteral) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = {}\n"));
     EXPECT(roundTrips("global x = {a -> b}\n"));
     EXPECT(roundTrips("global x = {1 -> \"foo\", 2 -> \"bar\"}\n"));
@@ -1491,7 +1497,7 @@ TEST(dolang, parser_mapLiteral) {
 }
 
 TEST(dolang, parser_mapLiteralMultiLine) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = {\n  a -> b\n}\n"));
     EXPECT(roundTrips("global x = {\n  1 -> \"foo\"\n  2 -> \"bar\"\n}\n"));
     EXPECT(roundTrips("fun f()\n  let x = {\n    a -> b\n    c -> d\n  }\n  e\n"));
@@ -1506,7 +1512,7 @@ TEST(dolang, parser_mapLiteralMultiLine) {
 }
 
 TEST(dolang, parser_mapLiteralStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global x = {a -> b, c -> d}\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global x\n"
@@ -1531,7 +1537,7 @@ TEST(dolang, parser_mapLiteralStructure) {
 }
 
 TEST(dolang, parser_mapLiteralErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing key, value, or arrow
     EXPECT(fails("global x = {a}\n"));
     EXPECT(fails("global x = {a ->}\n"));
@@ -1556,7 +1562,7 @@ TEST(dolang, parser_mapLiteralErrors) {
 // ------------------------------------------------------------------------------------------------
 
 TEST(dolang, parser_precedenceMulOverAdd) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global x = a + b * c\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global x\n"
@@ -1578,7 +1584,7 @@ TEST(dolang, parser_precedenceMulOverAdd) {
 }
 
 TEST(dolang, parser_precedenceLeftAssociative) {
-    ClearPools clear_;
+    TestContext ctx_;
     // a - b - c is (a - b) - c
     EXPECT(debugPrints("global x = a - b - c\n",
         "Program@(1:1)\n"
@@ -1602,7 +1608,7 @@ TEST(dolang, parser_precedenceLeftAssociative) {
 }
 
 TEST(dolang, parser_precedenceAndOverOr) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global x = a or b and c\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global x\n"
@@ -1615,7 +1621,7 @@ TEST(dolang, parser_precedenceAndOverOr) {
 }
 
 TEST(dolang, parser_precedenceNot) {
-    ClearPools clear_;
+    TestContext ctx_;
     // not is below comparisons, so not a == b is not (a == b)
     EXPECT(debugPrints("global x = not a == b\n",
         "Program@(1:1)\n"
@@ -1637,7 +1643,7 @@ TEST(dolang, parser_precedenceNot) {
 }
 
 TEST(dolang, parser_precedenceComparisons) {
-    ClearPools clear_;
+    TestContext ctx_;
     // arithmetic binds tighter than comparison
     EXPECT(debugPrints("global x = a < b + c\n",
         "Program@(1:1)\n"
@@ -1661,7 +1667,7 @@ TEST(dolang, parser_precedenceComparisons) {
 }
 
 TEST(dolang, parser_precedenceUnary) {
-    ClearPools clear_;
+    TestContext ctx_;
     // prefix operators bind tighter than binary ones
     EXPECT(debugPrints("global x = -a * b\n",
         "Program@(1:1)\n"
@@ -1682,7 +1688,7 @@ TEST(dolang, parser_precedenceUnary) {
 }
 
 TEST(dolang, parser_precedenceAssignment) {
-    ClearPools clear_;
+    TestContext ctx_;
     // assignment is the root of the statement
     EXPECT(debugPrints("fun f()\n    a = b + c\n",
         "Program@(1:1)\n"
@@ -1698,7 +1704,7 @@ TEST(dolang, parser_precedenceAssignment) {
 }
 
 TEST(dolang, parser_member) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = a.b\n"));
     EXPECT(roundTrips("global x = a.b.c\n"));
     EXPECT(roundTrips("global x = a.b + c.d\n"));
@@ -1706,7 +1712,7 @@ TEST(dolang, parser_member) {
 }
 
 TEST(dolang, parser_index) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = a[1]\n"));
     EXPECT(roundTrips("global x = a[1][2]\n"));
     EXPECT(roundTrips("global x = a[i + 1]\n"));
@@ -1718,13 +1724,13 @@ TEST(dolang, parser_index) {
 }
 
 TEST(dolang, parser_memberAndIndex) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = a.b[1].c\n"));
     EXPECT(roundTrips("global x = a[1].b[2]\n"));
 }
 
 TEST(dolang, parser_memberStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     // member access is left associative
     EXPECT(debugPrints("global x = a.b.c\n",
         "Program@(1:1)\n"
@@ -1738,7 +1744,7 @@ TEST(dolang, parser_memberStructure) {
 }
 
 TEST(dolang, parser_indexStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     // indexing is left associative
     EXPECT(debugPrints("global x = a[1][2]\n",
         "Program@(1:1)\n"
@@ -1752,7 +1758,7 @@ TEST(dolang, parser_indexStructure) {
 }
 
 TEST(dolang, parser_precedencePostfix) {
-    ClearPools clear_;
+    TestContext ctx_;
     // postfix operators bind tighter than prefix ones
     EXPECT(debugPrints("global x = -a.b\n",
         "Program@(1:1)\n"
@@ -1783,7 +1789,7 @@ TEST(dolang, parser_precedencePostfix) {
 }
 
 TEST(dolang, parser_memberAndIndexErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // member name must be an identifier
     EXPECT(fails("global x = a."));
     EXPECT(fails("global x = a.1\n"));
@@ -1796,7 +1802,7 @@ TEST(dolang, parser_memberAndIndexErrors) {
 }
 
 TEST(dolang, parser_parentheses) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = (a)\n"));
     EXPECT(roundTrips("global x = (a + b) * c\n"));
     EXPECT(roundTrips("global x = a * (b + c)\n"));
@@ -1812,7 +1818,7 @@ TEST(dolang, parser_parentheses) {
 }
 
 TEST(dolang, parser_parenthesesStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global x = (a + b) * c\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global x\n"
@@ -1826,7 +1832,7 @@ TEST(dolang, parser_parenthesesStructure) {
 }
 
 TEST(dolang, parser_tupleLiteral) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = (a = 1)\n"));
     EXPECT(roundTrips("global x = (a = 1, b = c + 2)\n"));
     EXPECT(roundTrips("global x = ()\n"));
@@ -1842,7 +1848,7 @@ TEST(dolang, parser_tupleLiteral) {
 }
 
 TEST(dolang, parser_tupleLiteralStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global x = (a = 1, b = c)\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global x\n"
@@ -1867,7 +1873,7 @@ TEST(dolang, parser_tupleLiteralStructure) {
 }
 
 TEST(dolang, parser_tupleLiteralErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // all items must be named, unless there is only one
     EXPECT(fails("global x = (a, b)\n"));
     EXPECT(fails("global x = (a = 1, b)\n"));
@@ -1883,7 +1889,7 @@ TEST(dolang, parser_tupleLiteralErrors) {
 }
 
 TEST(dolang, parser_call) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = f()\n"));
     EXPECT(roundTrips("global x = f(a)\n"));
     EXPECT(roundTrips("global x = f(a, b + 1, \"c\")\n"));
@@ -1901,7 +1907,7 @@ TEST(dolang, parser_call) {
 }
 
 TEST(dolang, parser_callPostfix) {
-    ClearPools clear_;
+    TestContext ctx_;
     // methods, chaining with member access and indexing
     EXPECT(roundTrips("global x = a.f(b)\n"));
     EXPECT(roundTrips("global x = a.f(b).g(c)\n"));
@@ -1914,7 +1920,7 @@ TEST(dolang, parser_callPostfix) {
 }
 
 TEST(dolang, parser_callMultiLine) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = f(\n  a\n  b = 2\n)\n"));
     EXPECT(printsAs("global x = f(\n  a, b,\n  c\n)\n", "global x = f(\n  a\n  b\n  c\n)\n"));
     // function literals as arguments need the multi-line form
@@ -1924,7 +1930,7 @@ TEST(dolang, parser_callMultiLine) {
 }
 
 TEST(dolang, parser_orelse) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(roundTrips("global x = f() orelse 0\n"));
     EXPECT(roundTrips("global x = a.f(b) orelse c + 1\n"));
     EXPECT(roundTrips("global x = f() orelse g() orelse 1\n"));
@@ -1934,7 +1940,7 @@ TEST(dolang, parser_orelse) {
 }
 
 TEST(dolang, parser_callStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     EXPECT(debugPrints("global x = a.f(b, c = 1)\n",
         "Program@(1:1)\n"
         "  VarDecl@(1:1) global x\n"
@@ -1967,7 +1973,7 @@ TEST(dolang, parser_callStructure) {
 }
 
 TEST(dolang, parser_orelseStructure) {
-    ClearPools clear_;
+    TestContext ctx_;
     // the right hand side of orelse takes everything
     EXPECT(debugPrints("global x = f() orelse a + b\n",
         "Program@(1:1)\n"
@@ -2005,7 +2011,7 @@ TEST(dolang, parser_orelseStructure) {
 }
 
 TEST(dolang, parser_callErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // unclosed or mismatched
     EXPECT(fails("global x = f(\n"));
     EXPECT(fails("global x = f(a\n"));
@@ -2034,7 +2040,7 @@ TEST(dolang, parser_callErrors) {
 }
 
 TEST(dolang, parser_expressionErrors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing operands
     EXPECT(fails("fun f()\n  a +\n"));
     EXPECT(fails("fun f()\n  a = \n"));
@@ -2057,7 +2063,7 @@ TEST(dolang, parser_expressionErrors) {
 
 // TODO no need to test errors until we get to proper error messages from the parser
 TEST(dolang, parser_errors) {
-    ClearPools clear_;
+    TestContext ctx_;
     // missing names
     EXPECT(fails("use"));
     EXPECT(fails("global"));

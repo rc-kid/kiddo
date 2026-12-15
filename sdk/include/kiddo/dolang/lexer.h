@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstring>
 
-#include <kiddo/dolang/symbol.h>
+#include <kiddo/dolang/metadata.h>
 
 namespace kiddo::dolang {
 
@@ -125,9 +125,9 @@ namespace kiddo::dolang {
         Token(): kind{TokenKind::EndOfFile} { }
         Token(Token const & other) = default;
 
-        static Token error(Location loc, String msg) {
-            TextLiteral text{std::move(msg)};
-            return Token{TokenKind::Error, loc, text};
+        /** Error token carrying the message. The message must be interned by the context (see Lexer::error() and Parser::error()). */
+        static Token error(Location loc, TextLiteral msg) {
+            return Token{TokenKind::Error, loc, msg};
         }
 
         Token(TokenKind kind, Location loc, int32_t payload = 0, int32_t payload2 = 0): 
@@ -223,7 +223,13 @@ namespace kiddo::dolang {
         /** Text literals and comments carry their text (comments including the leading #). */
         char const * asText() const {
             ASSERT(kind == TokenKind::Text || kind == TokenKind::Comment || kind == TokenKind::Error);
-            return TextLiteral{static_cast<uint32_t>(payload)}.c_str();
+            return asTextLiteral().c_str();
+        }
+
+        /** Text literals, comments and errors carry their text as interned literal. */
+        TextLiteral asTextLiteral() const {
+            ASSERT(kind == TokenKind::Text || kind == TokenKind::Comment || kind == TokenKind::Error);
+            return TextLiteral{static_cast<uint32_t>(payload)};
         }
 
         float asNum() const {
@@ -243,7 +249,8 @@ namespace kiddo::dolang {
 
     class Lexer {
     public:
-        Lexer(ReadStream & from): from_{from} {}
+        /** Creates lexer reading from given stream. Symbols and text literals of the tokens are interned in the given context, which must outlive the tokens. */
+        Lexer(ReadStream & from, meta::Context & ctx): from_{from}, ctx_{ctx} {}
 
         Token next() {
             // if we are at the beginning of the input, always parse newline telling the initial indent
@@ -319,7 +326,7 @@ namespace kiddo::dolang {
                         else if (isIdentifierStart(c))
                             return parseIdentifier(c, l);
                         else
-                            return Token::error(l, STR("Invalid token start  - char " << c));
+                            return error(l, STR("Invalid token start  - char " << c));
                 }
             }
             return Token{TokenKind::EndOfFile, l};
@@ -410,7 +417,7 @@ namespace kiddo::dolang {
                     continue;
                 // if next character is whitespace, its an error as only spaces can be used to indent
                 if (isWhitespace(top()))
-                    return Token::error(loc_, STR("Invalid whitespace character " << top() << " at the beginning of a line"));
+                    return error(loc_, STR("Invalid whitespace character " << top() << " at the beginning of a line"));
                 // if next character is # (comment start), we just parse the comment, or ignore the line
                 if ((top() == '#')  && ! force) {
                     if (parseComments_) {
@@ -439,7 +446,7 @@ namespace kiddo::dolang {
                 str.appendChar('#');
                 while (! eof() && top() != '\n')
                     str.appendChar(pop());
-                return Token{TokenKind::Comment, loc, TextLiteral{str.str()}};
+                return Token{TokenKind::Comment, loc, ctx_.literal(str.str())};
             } else {
                 while (! eof() && top() != '\n') {
                     pop();
@@ -455,7 +462,7 @@ namespace kiddo::dolang {
                 switch (c) {
                     case '\\':
                         if (eof())
-                            return Token::error(loc_, "unterminated escape sequence");
+                            return error(loc_, "unterminated escape sequence");
                         c = pop();
                         switch (c) {
                             case 'n':
@@ -474,18 +481,18 @@ namespace kiddo::dolang {
                                 str.appendChar('\\');
                                 break;
                             default:
-                                return Token::error(loc_, STR("Invalid escape sequence \\" << c));
+                                return error(loc_, STR("Invalid escape sequence \\" << c));
                         }
                         break;
                     case '\n':
-                        return Token::error(loc_, "Unexpected newline in text literal");
+                        return error(loc_, "Unexpected newline in text literal");
                     case '"':
-                        return Token{TokenKind::Text, loc, TextLiteral{str.str()}};
+                        return Token{TokenKind::Text, loc, ctx_.literal(str.str())};
                     default:
                         str.appendChar(c);
                 }
             }
-            return Token::error(loc_, "Unterminated text literal");
+            return error(loc_, "Unterminated text literal");
         }
 
         /** Parses a decimal number literal (digits, optionally followed by `.` and more digits, `_` can separate digits) into a float.
@@ -517,7 +524,7 @@ namespace kiddo::dolang {
             }
             if (condPop('.')) {
                 if (! isDigit(top()))
-                    return Token::error(loc, "Expected digit after decimal point");
+                    return error(loc, "Expected digit after decimal point");
                 while (! eof() && (isDigit(top()) || top() == '_')) {
                     if (condPop('_'))
                         continue;
@@ -526,7 +533,7 @@ namespace kiddo::dolang {
             }
             float value = Writer::floatFromDecimal(mantissa, exp10);
             if (std::isinf(value))
-                return Token::error(loc, "Number literal is too large");
+                return error(loc, "Number literal is too large");
             return Token::number(loc, value);
         }
 
@@ -538,12 +545,18 @@ namespace kiddo::dolang {
             // check if the identifier is a keyword
             auto i = keywords_.find(str.str());
             if (i != keywords_.end())
-                return Token{i->second, loc, Symbol{str.str()}};
+                return Token{i->second, loc, ctx_.symbol(str.str())};
             // it's identifier
-            return Token{TokenKind::Identifier, loc, Symbol{str.str()}};
+            return Token{TokenKind::Identifier, loc, ctx_.symbol(str.str())};
+        }
+
+        /** Error token with given message, interned in the context. */
+        Token error(Location loc, String msg) {
+            return Token::error(loc, ctx_.literal(std::move(msg)));
         }
 
         ReadStream & from_;
+        meta::Context & ctx_;
         Location loc_{0, 1};
         char last_ = '\0';
         bool parseComments_ = true;

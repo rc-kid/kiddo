@@ -46,7 +46,7 @@ int main(int argc, char * argv[]) {
 
     dolang::meta::Context ctx;
 
-    dolang::Parser parser{s};
+    dolang::Parser parser{s, ctx};
     
     auto ast = parser.parse();
     if (ast->kind == dolang::ast::Kind::Error) {
