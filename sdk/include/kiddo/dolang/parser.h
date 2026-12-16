@@ -119,7 +119,7 @@ namespace kiddo::dolang {
                 if (condPop(TokenKind::kwOptional))
                     f->setOptionalReturn(true);
                 f->setChild(f->returnType, TRY(TYPE()));
-            }
+            } 
             return f;
         }
 

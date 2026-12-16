@@ -27,6 +27,13 @@ namespace kiddo::dolang {
 
         meta::Type const * getTypeFor(ast::Node * node);
 
+
+        meta::Type const * getTypeForNamedFunction(ast::NamedFunction * n);
+
+        meta::Type const * getTypeForNamedMethod(ast::NamedFunction * n);
+
+        meta::Type const * getTypeForFunctionArguments(ast::Node * node, std::vector<meta::Type const *> & args);
+
         meta::Context & ctx_;
 
     }; 

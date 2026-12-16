@@ -74,7 +74,7 @@ namespace kiddo::dolang::ast {
         Kind kind;
         Location loc;
 
-        meta::Type const * type;
+        meta::Type const * type = nullptr;
 
         virtual ~Node() = default;
 
