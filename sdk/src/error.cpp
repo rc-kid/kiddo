@@ -12,3 +12,23 @@ extern "C" {
         kiddo::debug::write() << buf;
     }
 }
+
+namespace {
+    char const * error_ = nullptr;
+}
+
+namespace kiddo {
+
+    char const * getError() {
+        return error_;
+    }
+
+    void setError(char const * msg) {
+        if (msg == error_)
+            return;
+        if (error_ != nullptr && Heap::contains(error_))
+            Heap::free(const_cast<char *>(error_));
+        error_ = msg;
+    }
+
+}
