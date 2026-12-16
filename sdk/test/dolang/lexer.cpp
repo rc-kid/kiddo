@@ -15,7 +15,8 @@ namespace {
     class TestContext {
     public:
         TestContext() { ASSERT(current_ == nullptr); current_ = & ctx; }
-        ~TestContext() { current_ = nullptr; }
+        /** Clears any error the test left behind, so that it does not leak into the following tests. */
+        ~TestContext() { ctx.clearError(); current_ = nullptr; }
 
         static meta::Context & current() { ASSERT(current_ != nullptr); return *current_; }
 
@@ -43,12 +44,12 @@ namespace {
 
     /** Lexes the given source and returns all tokens after the initial newline, which the lexer always emits first (it gives the indentation of the first line).
 
-        If the initial newline is missing, returns a single Error token instead, so that any test using the helper fails.
+        If the initial newline is missing, returns a single EndOfFile token instead (which the lexer never returns as part of the tokens), so that any test using the helper fails.
      */
     std::vector<Token> lex(char const * source) {
         std::vector<Token> result = lexAll(source);
         if (result.empty() || result[0] != TokenKind::Newline)
-            return { Token{TokenKind::Error, Location{0, 0}} };
+            return { Token{TokenKind::EndOfFile, Location{0, 0}} };
         result.erase(result.begin());
         return result;
     }
@@ -87,6 +88,43 @@ namespace {
     private:
         char const * text_;
     };
+
+    /** Returns the first invalid token in the source, or EndOfFile if there is none.
+     */
+    Token firstInvalid(char const * source) {
+        for (Token const & t : lexAll(source))
+            if (t == TokenKind::Invalid)
+                return t;
+        return Token{TokenKind::EndOfFile, Location{0, 0}};
+    }
+
+    /** True if the source contains an invalid token. The lexer itself never raises errors (the parser does when it rejects the invalid token).
+     */
+    bool fails(char const * source) {
+        bool result = firstInvalid(source) == TokenKind::Invalid;
+        // the lexer must never raise errors
+        if (getError() != nullptr) {
+            std::cout << std::endl << "    lexer raised error " << getError() << std::endl;
+            clearError();
+            return false;
+        }
+        return result;
+    }
+
+    /** True if the first invalid token in the source is at given location.
+     */
+    bool failsAt(char const * source, Location loc) {
+        Token t = firstInvalid(source);
+        if (t != TokenKind::Invalid) {
+            std::cout << std::endl << "    expected invalid token, none found" << std::endl;
+            return false;
+        }
+        if (t.loc != loc) {
+            std::cout << std::endl << "    expected invalid token at " << loc.line << ":" << loc.col << ", got " << t.loc.line << ":" << t.loc.col << " " << t.asText() << std::endl;
+            return false;
+        }
+        return true;
+    }
 
     /** Returns the first token of the source.
      */
@@ -238,7 +276,7 @@ TEST(dolang, lexer_integers) {
 TEST(dolang, lexer_numberTooLarge) {
     TestContext ctx_;
     EXPECT(isNumber(first("340282350000000000000000000000000000000"), 3.4028235e38f));
-    EXPECT(first("1000000000000000000000000000000000000000") == TokenKind::Error);
+    EXPECT(fails("1000000000000000000000000000000000000000"));
 }
 
 TEST(dolang, lexer_decimals) {
@@ -284,8 +322,8 @@ TEST(dolang, lexer_printedFloatsReadBack) {
 
 TEST(dolang, lexer_decimalNeedsDigitsAfterDot) {
     TestContext ctx_;
-    EXPECT(first("1.") == TokenKind::Error);
-    EXPECT(first("1.x") == TokenKind::Error);
+    EXPECT(fails("1."));
+    EXPECT(fails("1.x"));
 }
 
 TEST(dolang, lexer_text) {
@@ -307,12 +345,12 @@ TEST(dolang, lexer_textEscapes) {
 TEST(dolang, lexer_textErrors) {
     TestContext ctx_;
     // unterminated
-    EXPECT(first("\"abc") == TokenKind::Error);
+    EXPECT(fails("\"abc"));
     // text cannot span multiple lines
-    EXPECT(first("\"ab\ncd\"") == TokenKind::Error);
-    EXPECT(first("\"ab\r\ncd\"") == TokenKind::Error);
+    EXPECT(fails("\"ab\ncd\""));
+    EXPECT(fails("\"ab\r\ncd\""));
     // unknown escape
-    EXPECT(first("\"\\q\"") == TokenKind::Error);
+    EXPECT(fails("\"\\q\""));
 }
 
 TEST(dolang, lexer_comments) {
@@ -323,10 +361,10 @@ TEST(dolang, lexer_comments) {
 
 TEST(dolang, lexer_invalidCharacters) {
     TestContext ctx_;
-    EXPECT(first("@") == TokenKind::Error);
-    EXPECT(first("$") == TokenKind::Error);
+    EXPECT(fails("@"));
+    EXPECT(fails("$"));
     // pipe is not used, enum values are a list
-    EXPECT(first("|") == TokenKind::Error);
+    EXPECT(fails("|"));
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -473,10 +511,11 @@ TEST(dolang, lexer_leadingCommentDefinesIndent) {
 
 TEST(dolang, lexer_tabIndentIsError) {
     TestContext ctx_;
-    EXPECT(initial("\ta") == TokenKind::Error);
-    EXPECT(initial("  \ta") == TokenKind::Error);
-    EXPECT(kinds("a\n\tb") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::Error, TokenKind::Identifier});
-    EXPECT(kinds("a\n  \tb") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::Error, TokenKind::Identifier});
+    EXPECT(fails("\ta"));
+    EXPECT(fails("  \ta"));
+    // the lexer continues after the invalid token
+    EXPECT(kinds("a\n\tb") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::Invalid, TokenKind::Identifier});
+    EXPECT(kinds("a\n  \tb") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::Invalid, TokenKind::Identifier});
 }
 
 TEST(dolang, lexer_commentAfterCode) {
@@ -626,4 +665,58 @@ TEST(dolang, lexer_mapLiteral) {
         TokenKind::Number, TokenKind::opArrow, TokenKind::Text, TokenKind::Newline,
         TokenKind::opCurlyClose
     });
+}
+
+TEST(dolang, lexer_errorLocations) {
+    TestContext ctx_;
+    // invalid character points to the character
+    EXPECT(failsAt("a = @", Location{1, 5}));
+    EXPECT(failsAt("a\nb $", Location{2, 3}));
+    // invalid indentation whitespace points to the whitespace character
+    EXPECT(failsAt("a\n\tb", Location{2, 1}));
+    EXPECT(failsAt("  \ta", Location{1, 3}));
+    // missing digit after decimal point points to where the digit should be
+    EXPECT(failsAt("x = 1.", Location{1, 7}));
+    EXPECT(failsAt("x = 1.y", Location{1, 7}));
+    // too large number points to the start of the number
+    EXPECT(failsAt("x = 1000000000000000000000000000000000000000", Location{1, 5}));
+    // escape errors point to the backslash starting the escape
+    EXPECT(failsAt("x = \"a\\q\"", Location{1, 7}));
+    EXPECT(failsAt("x = \"a\\", Location{1, 7}));
+    // newline in text points to the end of the line with the newline, not the next line
+    EXPECT(failsAt("x = \"ab\ncd\"", Location{1, 8}));
+    EXPECT(failsAt("x = \"ab\r\ncd\"", Location{1, 8}));
+    // unterminated text points to the opening quote
+    EXPECT(failsAt("x = \"abc", Location{1, 5}));
+}
+
+TEST(dolang, lexer_invalidMessage) {
+    TestContext ctx_;
+    Token t = first("@");
+    EXPECT(t == TokenKind::Invalid);
+    EXPECT(String{t.asText()} == "Invalid token start  - char @");
+    // the lexer never raises errors itself
+    EXPECT(getError() == nullptr);
+}
+
+TEST(dolang, context_errorFirstWins) {
+    TestContext ctx_;
+    // the error raised first is kept, later errors are ignored
+    ctx_.ctx.error(Location{1, 1}, "first");
+    ctx_.ctx.error(Location{2, 2}, "second");
+    EXPECT(String{getError()} == "first");
+    EXPECT(ctx_.ctx.errorLocation() == Location{1, 1});
+    ctx_.ctx.clearError();
+}
+
+TEST(dolang, context_ignoresForeignErrors) {
+    TestContext ctx_;
+    // errors not raised by the context have no location and are not cleared by it
+    setError("FOREIGN");
+    EXPECT(! ctx_.ctx.hasError());
+    ctx_.ctx.error(Location{1, 1}, "ignored");
+    EXPECT(String{getError()} == "FOREIGN");
+    ctx_.ctx.clearError();
+    EXPECT(String{getError()} == "FOREIGN");
+    clearError();
 }

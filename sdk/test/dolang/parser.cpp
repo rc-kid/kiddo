@@ -16,7 +16,8 @@ namespace {
     class TestContext {
     public:
         TestContext() { ASSERT(current_ == nullptr); current_ = & ctx; }
-        ~TestContext() { current_ = nullptr; }
+        /** Clears any error the test left behind, so that it does not leak into the following tests. */
+        ~TestContext() { ctx.clearError(); current_ = nullptr; }
 
         static meta::Context & current() { ASSERT(current_ != nullptr); return *current_; }
 
@@ -26,12 +27,27 @@ namespace {
         static inline meta::Context * current_ = nullptr;
     };
 
-    /** Parses the source
+    /** Parses the source. Returns nullptr on error, leaving the error set.
      */
     unique_ptr<ast::Node> parse(char const * source) {
         MemoryReadStream stream{immutable_ptr<uint8_t>{reinterpret_cast<uint8_t const *>(source), static_cast<uint32_t>(std::strlen(source))}};
         Parser parser{stream, TestContext::current()};
         return parser.parse();
+    }
+
+    /** Parses the source that is expected to parse. On error prints the error, clears it and returns nullptr, so that the test fails.
+     */
+    unique_ptr<ast::Node> parseValid(char const * source) {
+        auto result = parse(source);
+        if (result == nullptr) {
+            meta::Context & ctx = TestContext::current();
+            if (ctx.hasError())
+                std::cout << std::endl << "    parse error at " << ctx.errorLocation().line << ":" << ctx.errorLocation().col << ": " << getError() << std::endl;
+            else
+                std::cout << std::endl << "    parse failed without error" << std::endl;
+            ctx.clearError();
+        }
+        return result;
     }
 
     /** Returns the text with newlines and tabs escaped, so that the whole of it fits on a single line of the test output. 
@@ -44,7 +60,9 @@ namespace {
      */
     bool roundTrips(char const * source) {
         StringBuilder sb;
-        auto parsed = parse(source);
+        auto parsed = parseValid(source);
+        if (parsed == nullptr)
+            return false;
         ast::PrettyPrinter::print(sb.writer(), parsed.get());
         String result{sb.str()};
         if (result == source)
@@ -60,7 +78,10 @@ namespace {
      */
     bool printsAs(char const * source, char const * expected) {
         StringBuilder sb;
-        ast::PrettyPrinter::print(sb.writer(), parse(source).get());
+        auto parsed = parseValid(source);
+        if (parsed == nullptr)
+            return false;
+        ast::PrettyPrinter::print(sb.writer(), parsed.get());
         String result{sb.str()};
         if (result == expected)
             return true;
@@ -74,7 +95,10 @@ namespace {
      */
     bool debugPrints(char const * source, char const * expected) {
         StringBuilder sb;
-        ast::DebugPrinter::print(sb.writer(), parse(source).get());
+        auto parsed = parseValid(source);
+        if (parsed == nullptr)
+            return false;
+        ast::DebugPrinter::print(sb.writer(), parsed.get());
         String result{sb.str()};
         if (result == expected)
             return true;
@@ -82,16 +106,40 @@ namespace {
         return false;
     }
 
-    /** True if the source does not parse. 
+    /** True if the source does not parse, i.e. parsing returns nullptr with the error raised by the context. Clears the error afterwards.
      */
     bool fails(char const * source) {
         auto result = parse(source);
-        if (result->kind == ast::Kind::Error)
-            return true;
+        if (result == nullptr) {
+            meta::Context & ctx = TestContext::current();
+            bool raised = ctx.hasError();
+            if (! raised)
+                std::cout << std::endl << "    parse failed without error" << std::endl;
+            ctx.clearError();
+            return raised;
+        }
         StringBuilder sb;
         ast::PrettyPrinter::print(sb.writer(), result.get());
         std::cout << std::endl << "    expected error, parsed as: " << escaped(sb.str()).c_str() << std::endl;
         return false;
+    }
+
+    /** True if parsing the source fails at given location with the given message. Prints the actual error otherwise. Clears the error afterwards.
+     */
+    bool failsWith(char const * source, Location loc, char const * msg) {
+        auto result = parse(source);
+        meta::Context & ctx = TestContext::current();
+        bool ok = result == nullptr && ctx.hasError() && ctx.errorLocation() == loc && String{getError()} == msg;
+        if (! ok) {
+            if (result != nullptr)
+                std::cout << std::endl << "    expected error, parsed fine" << std::endl;
+            else if (! ctx.hasError())
+                std::cout << std::endl << "    parse failed without error" << std::endl;
+            else
+                std::cout << std::endl << "    expected error at " << loc.line << ":" << loc.col << ": " << msg << std::endl << "    actual error at   " << ctx.errorLocation().line << ":" << ctx.errorLocation().col << ": " << getError() << std::endl;
+        }
+        ctx.clearError();
+        return ok;
     }
 
 
@@ -848,9 +896,9 @@ TEST(dolang, parser_loopsMultilineHeader) {
     TestContext ctx_;
     // a line break in the header is a continuation, as the block only starts after do
     auto w = parse("fun f()\n  while a and\n      b do\n    c\n");
-    EXPECT(w->kind != ast::Kind::Error);
+    EXPECT(w != nullptr);
     auto f = parse("fun f()\n  for x in a\n      step b do\n    c\n");
-    EXPECT(f->kind != ast::Kind::Error);
+    EXPECT(f != nullptr);
 }
 
 TEST(dolang, parser_loopErrors) {
@@ -970,9 +1018,9 @@ TEST(dolang, parser_matchExpressionMultiline) {
     TestContext ctx_;
     // line breaks inside the match expression are continuations
     auto a = parse("fun f()\n  let x = match a when\n    is X then b\n    is Y then c\n    else d\n");
-    EXPECT(a->kind != ast::Kind::Error);
+    EXPECT(a != nullptr);
     auto b = parse("fun f()\n  let x = match a when is X then\n      b\n    else\n      c\n");
-    EXPECT(b->kind != ast::Kind::Error);
+    EXPECT(b != nullptr);
 }
 
 TEST(dolang, parser_matchExpressionErrors) {
@@ -2078,4 +2126,44 @@ TEST(dolang, parser_errors) {
     EXPECT(fails("global m : {[num] -> text}"));
     // let is only allowed in function bodies
     EXPECT(fails("let x : num"));
+}
+
+// ------------------------------------------------------------------------------------------------
+// error reporting
+
+TEST(dolang, parser_errorSyntax) {
+    TestContext ctx_;
+    EXPECT(failsWith("a b", Location{1, 3}, "Expected end of line, got Identifier"));
+}
+
+TEST(dolang, parser_errorFromLexer) {
+    TestContext ctx_;
+    // lexer errors are reported with their own message, not as an unexpected token
+    EXPECT(failsWith("a = @", Location{1, 5}, "Invalid token start  - char @"));
+    EXPECT(failsWith("fun f()\n  x = \"abc\n", Location{2, 11}, "Unexpected newline in text literal"));
+}
+
+TEST(dolang, parser_errorFromLexerOnFirstLine) {
+    TestContext ctx_;
+    // the initial newline itself is a lexer error
+    EXPECT(failsWith("\ta", Location{1, 1}, "Invalid whitespace character \t at the beginning of a line"));
+}
+
+TEST(dolang, parser_errorFromLexerInLookahead) {
+    TestContext ctx_;
+    // the lexer error on the next line is raised while the parser only peeks past the newline after `a`
+    EXPECT(fails("a\n@"));
+}
+
+TEST(dolang, parser_errorUnexpectedDedent) {
+    TestContext ctx_;
+    EXPECT(fails("fun f()\n    a\n  b\n"));
+}
+
+TEST(dolang, parser_errorLeavesNoError) {
+    TestContext ctx_;
+    // successful parse after a failed one works, i.e. the error is properly cleared by the helpers
+    EXPECT(fails("a b"));
+    EXPECT(getError() == nullptr);
+    EXPECT(parseValid("a") != nullptr);
 }

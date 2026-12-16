@@ -10,32 +10,13 @@
 
 namespace kiddo::dolang {
 
-    class Location {
-    public:
-        uint16_t line;
-        uint16_t col;
-
-        bool operator == (Location const & other) const { 
-            return line == other.line && col == other.col; 
-        }
-        bool operator != (Location const & other) const { 
-            return line != other.line || col != other.col; 
-        }
-        
-    } __attribute__((packed)); // kiddo::dolang::Location
-
-    static_assert(sizeof(Location) == 4, "Location should be 4 bytes");
-
-    inline void write(Writer & w, Location const & loc) {
-        w << "(" << loc.line << ":" << loc.col << ")";
-    }   
-
     enum class TokenKind {
         EndOfFile,
         Newline,
         Indent,
         Dedent,
-        Error,
+        /** Invalid input, carries the message explaining why as interned text literal. The lexer never raises errors itself, it returns the invalid token and it is up to the parser to raise the error when it rejects the token (no grammar rule accepts it). */
+        Invalid,
 
         Identifier, 
         Number,
@@ -125,9 +106,9 @@ namespace kiddo::dolang {
         Token(): kind{TokenKind::EndOfFile} { }
         Token(Token const & other) = default;
 
-        /** Error token carrying the message. The message must be interned by the context (see Lexer::error() and Parser::error()). */
-        static Token error(Location loc, TextLiteral msg) {
-            return Token{TokenKind::Error, loc, msg};
+        /** Invalid token carrying the message explaining why. The message must be interned by the context (see Lexer::invalid() and Parser::invalid()). */
+        static Token invalid(Location loc, TextLiteral msg) {
+            return Token{TokenKind::Invalid, loc, msg};
         }
 
         Token(TokenKind kind, Location loc, int32_t payload = 0, int32_t payload2 = 0): 
@@ -220,15 +201,15 @@ namespace kiddo::dolang {
             return Symbol{static_cast<uint32_t>(payload)};
         }
 
-        /** Text literals and comments carry their text (comments including the leading #). */
+        /** Text literals and comments carry their text (comments including the leading #), invalid tokens their message. */
         char const * asText() const {
-            ASSERT(kind == TokenKind::Text || kind == TokenKind::Comment || kind == TokenKind::Error);
+            ASSERT(kind == TokenKind::Text || kind == TokenKind::Comment || kind == TokenKind::Invalid);
             return asTextLiteral().c_str();
         }
 
-        /** Text literals, comments and errors carry their text as interned literal. */
+        /** Text literals, comments and invalid tokens carry their text as interned literal. */
         TextLiteral asTextLiteral() const {
-            ASSERT(kind == TokenKind::Text || kind == TokenKind::Comment || kind == TokenKind::Error);
+            ASSERT(kind == TokenKind::Text || kind == TokenKind::Comment || kind == TokenKind::Invalid);
             return TextLiteral{static_cast<uint32_t>(payload)};
         }
 
@@ -326,7 +307,7 @@ namespace kiddo::dolang {
                         else if (isIdentifierStart(c))
                             return parseIdentifier(c, l);
                         else
-                            return error(l, STR("Invalid token start  - char " << c));
+                            return invalid(l, STR("Invalid token start  - char " << c));
                 }
             }
             return Token{TokenKind::EndOfFile, l};
@@ -417,7 +398,7 @@ namespace kiddo::dolang {
                     continue;
                 // if next character is whitespace, its an error as only spaces can be used to indent
                 if (isWhitespace(top()))
-                    return error(loc_, STR("Invalid whitespace character " << top() << " at the beginning of a line"));
+                    return invalid(loc_, STR("Invalid whitespace character " << top() << " at the beginning of a line"));
                 // if next character is # (comment start), we just parse the comment, or ignore the line
                 if ((top() == '#')  && ! force) {
                     if (parseComments_) {
@@ -455,14 +436,20 @@ namespace kiddo::dolang {
             }
         }
 
+        /** Parses the text literal, whose opening quote at loc has already been popped.
+
+            Errors point to where the problem is: escape errors to the backslash starting the escape, newline to the end of the line it terminates (i.e. the location of the newline character itself, not the start of the next line, which is where loc_ is after popping it) and unterminated text to the opening quote.
+         */
         Token parseText(Location loc) {
             StringBuilder str;
             while (! eof()) {
+                // location of the character about to be popped
+                Location cl = loc_;
                 char c = pop();
                 switch (c) {
                     case '\\':
                         if (eof())
-                            return error(loc_, "unterminated escape sequence");
+                            return invalid(cl, "unterminated escape sequence");
                         c = pop();
                         switch (c) {
                             case 'n':
@@ -481,18 +468,18 @@ namespace kiddo::dolang {
                                 str.appendChar('\\');
                                 break;
                             default:
-                                return error(loc_, STR("Invalid escape sequence \\" << c));
+                                return invalid(cl, STR("Invalid escape sequence \\" << c));
                         }
                         break;
                     case '\n':
-                        return error(loc_, "Unexpected newline in text literal");
+                        return invalid(cl, "Unexpected newline in text literal");
                     case '"':
                         return Token{TokenKind::Text, loc, ctx_.literal(str.str())};
                     default:
                         str.appendChar(c);
                 }
             }
-            return error(loc_, "Unterminated text literal");
+            return invalid(loc, "Unterminated text literal");
         }
 
         /** Parses a decimal number literal (digits, optionally followed by `.` and more digits, `_` can separate digits) into a float.
@@ -523,8 +510,9 @@ namespace kiddo::dolang {
                 addDigit(pop(), false);
             }
             if (condPop('.')) {
+                // points to where the digit should be, i.e. right after the dot
                 if (! isDigit(top()))
-                    return error(loc, "Expected digit after decimal point");
+                    return invalid(loc_, "Expected digit after decimal point");
                 while (! eof() && (isDigit(top()) || top() == '_')) {
                     if (condPop('_'))
                         continue;
@@ -533,7 +521,7 @@ namespace kiddo::dolang {
             }
             float value = Writer::floatFromDecimal(mantissa, exp10);
             if (std::isinf(value))
-                return error(loc, "Number literal is too large");
+                return invalid(loc, "Number literal is too large");
             return Token::number(loc, value);
         }
 
@@ -550,9 +538,9 @@ namespace kiddo::dolang {
             return Token{TokenKind::Identifier, loc, ctx_.symbol(str.str())};
         }
 
-        /** Error token with given message, interned in the context. */
-        Token error(Location loc, String msg) {
-            return Token::error(loc, ctx_.literal(std::move(msg)));
+        /** Invalid token with given message, interned in the context. */
+        Token invalid(Location loc, String msg) {
+            return Token::invalid(loc, ctx_.literal(std::move(msg)));
         }
 
         ReadStream & from_;
@@ -616,7 +604,7 @@ namespace kiddo::dolang {
             case TokenKind::Newline: w << "Newline"; break;
             case TokenKind::Indent: w << "Indent"; break;
             case TokenKind::Dedent: w << "Dedent"; break;
-            case TokenKind::Error: w << "Error"; break;
+            case TokenKind::Invalid: w << "Invalid"; break;
             case TokenKind::Identifier: w << "Identifier"; break;
             case TokenKind::Number: w << "Number"; break;
             case TokenKind::Text: w << "Text"; break;

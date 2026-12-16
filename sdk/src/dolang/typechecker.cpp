@@ -2,36 +2,32 @@
 
 namespace kiddo::dolang {
 
-#define TRY(X) ({ auto result = X; if (! result) return nullptr; std::move(result); })
-
 
     meta::Type const * Typechecker::getTypeFor(ast::Node * node) {
         switch (node->kind) {
 #define CASE(TYPE, ...) case TYPE::KIND: { auto n = static_cast<TYPE *>(node); __VA_ARGS__ break; }
-            CASE(ast::Error,
-            )
             // Program simply checks all statements in it and then returns void, if everything in the program typechecks
             CASE(ast::Program,
                 for (ast::Node * child : *n)
-                    TRY(getTypeFor(child));
+                    TRY_ORELSE(getTypeFor(child), return nullptr);
                 node->type = ctx_.voidType();
             )
             CASE(ast::Block,
                 meta::Type const * last = ctx_.voidType();
                 for (ast::Node * child : *n)
-                    last = TRY(getTypeFor(child));
+                    last = TRY_ORELSE(getTypeFor(child), return nullptr);
                 node->type = last;
             )
             CASE(ast::Return, 
                 if (n->value == nullptr)
                     n->type = ctx_.voidType();
                 else
-                    n->type = TRY(getTypeFor(n->value.get()));
+                    n->type = TRY_ORELSE(getTypeFor(n->value.get()), return nullptr);
                 // TODO mark the block as returning a value so that we can disallow any statements after return? 
             )
             // named function or method
             CASE(ast::NamedFunction,
-                TRY(n->isMethod() ? getTypeForNamedMethod(n) : getTypeForNamedFunction(n));
+                TRY_ORELSE(n->isMethod() ? getTypeForNamedMethod(n) : getTypeForNamedFunction(n), return nullptr);
             )
             default:
                 LOG(LL_ERROR, "Unhandled node kind " << node->kind);
@@ -44,16 +40,16 @@ namespace kiddo::dolang {
         // get return type, which may be void
         meta::Type const * returnType = ctx_.voidType();
         if (n->returnType)
-            returnType = TRY(getTypeFor(n->returnType.get()));
+            returnType = TRY_ORELSE(getTypeFor(n->returnType.get()), return nullptr);
         // typecheck arguments, which may be empty 
         // TODO also make sure we parse the signature itself with the argument names
         std::vector<meta::Type const *> args;
-        TRY(getTypeForFunctionArguments(n->args.get(), args));
+        TRY_ORELSE(getTypeForFunctionArguments(n->args.get(), args), return nullptr);
         meta::FunctionType const * funType = ctx_.function(returnType, std::move(args));
         // TODO add the function type to the context so that we can typecheck the arguments
         // typecheck the body itself
         // TODO check that body returns the correct type
-        TRY(getTypeFor(n->body.get()));
+        TRY_ORELSE(getTypeFor(n->body.get()), return nullptr);
 
         n->type = funType;
         return funType;
@@ -75,7 +71,7 @@ namespace kiddo::dolang {
                     LOG(LL_ERROR, "Expected argument node, got " << child->kind);
                     UNIMPLEMENTED;
                 }
-                args.push_back(TRY(getTypeFor(arg->type.get())));
+                args.push_back(TRY_ORELSE(getTypeFor(arg->type.get()), return nullptr));
             }
         }
         return ctx_.voidType();

@@ -32,7 +32,6 @@ namespace kiddo::dolang::ast {
         header(node, indent);
         switch (node->kind) {
             // nodes that only print the header
-            case Kind::Error:
             case Kind::AnyPattern:
             case Kind::RestPattern:
             case Kind::Break:

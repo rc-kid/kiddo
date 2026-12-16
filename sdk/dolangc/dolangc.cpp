@@ -49,13 +49,21 @@ int main(int argc, char * argv[]) {
     dolang::Parser parser{s, ctx};
     
     auto ast = parser.parse();
-    if (ast->kind == dolang::ast::Kind::Error) {
+    if (ast == nullptr) {
         StringBuilder sb;
-        sb.writer() << "Parse error " << ast->loc << ": " << static_cast<dolang::ast::Error *>(ast.get())->msg.c_str();
-        std::cerr << sb.str().c_str() << std::endl;        
+        sb.writer() << "Parse error " << ctx.errorLocation() << ": " << getError();
+        std::cerr << sb.str().c_str() << std::endl;
         return 1;
     }
-    dolang::Typechecker::check(ast.get(), ctx);
+    if (dolang::Typechecker::check(ast.get(), ctx) == nullptr) {
+        StringBuilder sb;
+        if (ctx.hasError())
+            sb.writer() << "Type error " << ctx.errorLocation() << ": " << getError();
+        else
+            sb.writer() << "Type error: " << getError();
+        std::cerr << sb.str().c_str() << std::endl;
+        return 1;
+    }
 
     StringBuilder sb;
     dolang::ast::PrettyPrinter::print(sb.writer(), ast.get());

@@ -74,9 +74,6 @@ namespace kiddo::dolang::ast {
     void PrettyPrinter::visit(Node const * node, uint32_t indent) {
         switch (node->kind) {
 #define CASE(TYPE, ...) case TYPE::KIND: { auto n = static_cast<TYPE const *>(node); (void)n; __VA_ARGS__ break; }
-            CASE(Error,
-                w_ << "ERROR at (" << n->loc.line << ":" << n->loc.col << "): " << n->msg.c_str();
-            )
             CASE(Program,
                 // program does not extra indent and puts each child on its own line
                 for (Node const * child : *n) {

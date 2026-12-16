@@ -31,4 +31,9 @@ namespace kiddo {
         error_ = msg;
     }
 
+    void setError(String msg) {
+        // release the buffer from the string (and from its immutable_ptr) so that the error system owns it
+        setError(msg.release().release());
+    }
+
 }

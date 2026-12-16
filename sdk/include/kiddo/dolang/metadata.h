@@ -14,6 +14,26 @@ namespace kiddo::dolang {
         class Context;
     }
 
+    class Location {
+    public:
+        uint16_t line;
+        uint16_t col;
+
+        bool operator == (Location const & other) const { 
+            return line == other.line && col == other.col; 
+        }
+        bool operator != (Location const & other) const { 
+            return line != other.line || col != other.col; 
+        }
+        
+    } __attribute__((packed)); // kiddo::dolang::Location
+
+    static_assert(sizeof(Location) == 4, "Location should be 4 bytes");
+
+    inline void write(Writer & w, Location const & loc) {
+        w << "(" << loc.line << ":" << loc.col << ")";
+    }
+
     /** Interned string, parametrized by the pool.
 
         Wraps around an id that uniquely identifies the string in its pool. The pools themselves are owned by the meta::Context, which is the only one that can create non-empty values (see Context::symbol() and Context::literal()). The values are valid as long as the context that created them is alive and values from different contexts must never be compared.
@@ -232,6 +252,47 @@ namespace kiddo::dolang::meta {
             return result;
         }
 
+        /** \name Errors
+
+            The doLang frontend uses the SDK error state (see kiddo::setError()) for its errors. The context adds the location in the source to it: error() raises the SDK error with the given message (whose ownership goes to the SDK error) and remembers the location. As the SDK error can also be raised by others (such as the stream the lexer reads from), the location is only valid while the SDK error is the one raised by the context (see hasError()).
+
+            Errors are raised only right before the failing function returns (`return ctx_.error(...)`), so that the TRY / TRY_ORELSE macros are never entered while an error is set. The lexer therefore never raises errors, it returns TokenKind::Invalid tokens and the parser raises the error when it rejects them.
+
+            The first error wins: if an error is already set, error() does nothing, so that an earlier error is never replaced.
+         */
+        //@{
+
+        /** Raises the error with given message at given location, unless an error is already set. Always returns nullptr, so that parser rules can fail with a single `return ctx_.error(...)`.
+         */
+        std::nullptr_t error(Location loc, String msg) {
+            if (::kiddo::getError() != nullptr)
+                return nullptr;
+            ::kiddo::setError(std::move(msg));
+            errorMsg_ = ::kiddo::getError();
+            errorLoc_ = loc;
+            return nullptr;
+        }
+
+        /** True if the SDK error is set and was raised by this context.
+         */
+        bool hasError() const { return errorMsg_ != nullptr && ::kiddo::getError() == errorMsg_; }
+
+        /** Location of the error raised by the context. Only valid when hasError() is true.
+         */
+        Location errorLocation() const {
+            ASSERT(hasError());
+            return errorLoc_;
+        }
+
+        /** Clears the error, if it was raised by the context. SDK errors raised by others are left intact.
+         */
+        void clearError() {
+            if (hasError())
+                ::kiddo::clearError();
+            errorMsg_ = nullptr;
+        }
+        //@}
+
         NamedType * getOrCreate(Symbol name) {
             auto i = named_.find(name);
             if (i == named_.end()) {
@@ -275,6 +336,10 @@ namespace kiddo::dolang::meta {
         NamedType const * num_;
         NamedType const * bool_;
         NamedType const * text_;
+
+        /** Message of the last error raised by the context (owned by the SDK error), used to tell whether the current SDK error is ours. */
+        char const * errorMsg_ = nullptr;
+        Location errorLoc_{0, 0};
 
     }; // meta::Context
 

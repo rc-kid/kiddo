@@ -10,7 +10,6 @@ namespace kiddo::dolang::meta {
 namespace kiddo::dolang::ast {
 
     enum class Kind {
-        Error,
         Program,
         Block,
         SymbolName,
@@ -119,18 +118,6 @@ namespace kiddo::dolang::ast {
         Node * parent_ = nullptr;
     };
 
-    class Error : public Node {
-    public:
-
-        static constexpr Kind KIND = Kind::Error;
-
-        Error(Token const & t):
-            Node{Kind::Error, t.loc},
-            msg{t.asTextLiteral()} {
-        }
-
-        TextLiteral msg;
-    }; 
 
     class SequenceNode : public Node {
     public:
@@ -139,6 +126,8 @@ namespace kiddo::dolang::ast {
         using Node::releaseChild;
 
         void addChild(unique_ptr<Node> child) {
+            // sequences never have empty items, a nullptr here is a parser rule that failed without raising the error
+            ASSERT(child != nullptr);
             markAsChild(child.get());
             children_.push_back(std::move(child));
         }
@@ -860,7 +849,6 @@ inline void write(Writer & w, kiddo::dolang::ast::Kind kind) {
         case Kind::Block: w << "Block"; break;
         case Kind::Break: w << "Break"; break;
         case Kind::Continue: w << "Continue"; break;
-        case Kind::Error: w << "Error"; break;
         case Kind::EventType: w << "EventType"; break;
         case Kind::Function: w << "Function"; break;
         case Kind::NamedFunction: w << "NamedFunction"; break;

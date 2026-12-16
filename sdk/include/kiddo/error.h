@@ -104,6 +104,14 @@ namespace kiddo {
      */
     void setError(char const * msg);
 
+    class String;
+
+    /** Sets the error state, taking ownership of the message string.
+
+        The string's buffer is released to the error system, i.e. a heap allocated message is freed when the error is cleared (or replaced), while a literal is never freed. This is the preferred way to raise errors with messages created at runtime (such as via STR()).
+     */
+    void setError(String msg);
+
     /** Clears the error state (sets nullptr error message).
      */
     inline void clearError() { setError(nullptr); }

@@ -12,40 +12,47 @@ namespace kiddo::dolang {
         Parser(ReadStream & from, meta::Context & ctx): lexer_{from, ctx}, ctx_{ctx} {
             // contract from lexer is first token is new line which we use to initialize the indent stack 
             Token t = lexer_.next();
-            ASSERT(t == TokenKind::Newline);
-            indentStack_.push_back(t.payload);
+            if (t == TokenKind::Newline) {
+                indentStack_.push_back(t.payload);
+            } else {
+                // unless the first line itself is invalid, in which case the invalid token is the first token the parser sees and rejects
+                ASSERT(t == TokenKind::Invalid);
+                indentStack_.push_back(0);
+                next_ = t;
+            }
         }
 
+        /** Parses the program. 
+         
+            Returns nullptr on error, in which case the SDK error is set and the context has the location of the error (see meta::Context::error()).
+         */
         std::unique_ptr<ast::Node> parse() {
             auto result = PROGRAM();
-            if (result != nullptr)
-                return result;
-            return  std::make_unique<ast::Error>(error_);
+            // failure is nullptr *and* the raised error: errors are only raised right before returning nullptr, and every rule that fails must raise the error (TRY_ORELSE checks the error, not the nullptr, so a rule returning nullptr without the error would not stop the parse)
+            ASSERT((result == nullptr) == (::kiddo::getError() != nullptr));
+            return result;
         }
 
     private:
 
-/** A macro for propagating parser errors further up the parse stack. NOTE this is gcc specific.
+/** Pops the next token, which must be of the given kind, otherwise raises the error and returns nullptr from the enclosing function. 
  */
-#define TRY(X) ({ auto result = X; if (! result) return nullptr; std::move(result); })
-
-#define POP(TOKEN_KIND) ({ auto result = pop(); if (result.kind != TOKEN_KIND) { \
-    error_ = error(result.loc, STR("Expected " << TOKEN_KIND << ", got " << result.kind)); \
-    return nullptr; } std::move(result); })
+#define POP(TOKEN_KIND) ({ auto result = pop(); if (result.kind != TOKEN_KIND) \
+    return unexpected(result, STR("Expected " << TOKEN_KIND << ", got " << result.kind)); \
+    std::move(result); })
 
         /** PROGRAM := [ TOP_DECL { newline TOP_DECL } ] 
          */
         unique_ptr<ast::Program> PROGRAM() {
             auto result = std::make_unique<ast::Program>(top().loc);
             if (! eof()) {
-                result->addChild(TRY(TOP_DECL()));
+                result->addChild(TRY_ORELSE(TOP_DECL(), return nullptr));
                 while (condPop(TokenKind::Newline))
-                    result->addChild(TRY(TOP_DECL()));
+                    result->addChild(TRY_ORELSE(TOP_DECL(), return nullptr));
             }
             // nothing but the end of file can follow the last declaration
             if (! eof()) {
-                error_ = error(top().loc, STR("Expected end of line, got " << top().kind));
-                return nullptr;
+                return unexpected(top(), STR("Expected end of line, got " << top().kind));
             }
             return result;
         }
@@ -89,9 +96,9 @@ namespace kiddo::dolang {
             auto l = POP(kind).loc;
             auto result = std::make_unique<ast::VarDecl>(kind, l, POP(TokenKind::Identifier).asSymbol());
             if (condPop(TokenKind::opColon))
-                result->setChild(result->type, TRY(TYPE()));
+                result->setChild(result->type, TRY_ORELSE(TYPE(), return nullptr));
             if (condPop(TokenKind::opAssign))
-                result->setChild(result->value, TRY(EXPR()));
+                result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             return result;
         }
 
@@ -105,7 +112,7 @@ namespace kiddo::dolang {
                 result->setMethodName(POP(TokenKind::Identifier).asSymbol());
             if (! SIGNATURE(result.get(), &Parser::PARAM))
                 return nullptr;
-            result->setChild(result->body, TRY(BLOCK()));
+            result->setChild(result->body, TRY_ORELSE(BLOCK(), return nullptr));
             return result;
         }
 
@@ -114,11 +121,11 @@ namespace kiddo::dolang {
             Parses the arguments and the optional return type into the given function type (or function). Returns the function type on success and nullptr on error, so callers must check the result explicitly, same as with LIST.
          */
         ast::FunType * SIGNATURE(ast::FunType * f, unique_ptr<ast::Node> (Parser::*item)()) {
-            f->setChild(f->args, TRY(ARGS(item)));
+            f->setChild(f->args, TRY_ORELSE(ARGS(item), return nullptr));
             if (condPop(TokenKind::opArrow)) {
                 if (condPop(TokenKind::kwOptional))
                     f->setOptionalReturn(true);
-                f->setChild(f->returnType, TRY(TYPE()));
+                f->setChild(f->returnType, TRY_ORELSE(TYPE(), return nullptr));
             } 
             return f;
         }
@@ -142,9 +149,9 @@ namespace kiddo::dolang {
         unique_ptr<ast::Node> PARAM() {
             auto result = std::make_unique<ast::Arg>(POP(TokenKind::Identifier));
             POP(TokenKind::opColon);
-            result->setChild(result->type, TRY(TYPE()));
+            result->setChild(result->type, TRY_ORELSE(TYPE(), return nullptr));
             if (condPop(TokenKind::opAssign))
-                result->setChild(result->value, TRY(EXPR()));
+                result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             return result;
         }
 
@@ -155,9 +162,9 @@ namespace kiddo::dolang {
         unique_ptr<ast::Node> LAMBDA_ARG() {
             auto result = std::make_unique<ast::Arg>(POP(TokenKind::Identifier));
             if (condPop(TokenKind::opColon))
-                result->setChild(result->type, TRY(TYPE()));
+                result->setChild(result->type, TRY_ORELSE(TYPE(), return nullptr));
             if (condPop(TokenKind::kwIs))
-                result->setChild(result->pattern, TRY(PATTERN()));
+                result->setChild(result->pattern, TRY_ORELSE(PATTERN(), return nullptr));
             return result;
         }
 
@@ -186,14 +193,14 @@ namespace kiddo::dolang {
             if (top() == TokenKind::kwConstructor) {
                 auto result = std::make_unique<ast::Arg>(pop());
                 POP(TokenKind::opAssign);
-                result->setChild(result->value, TRY(FUN_LITERAL()));
+                result->setChild(result->value, TRY_ORELSE(FUN_LITERAL(), return nullptr));
                 return result;
             }
             auto result = std::make_unique<ast::Arg>(POP(TokenKind::Identifier));
             if (condPop(TokenKind::opColon))
-                result->setChild(result->type, TRY(TYPE()));
+                result->setChild(result->type, TRY_ORELSE(TYPE(), return nullptr));
             if (condPop(TokenKind::opAssign))
-                result->setChild(result->value, TRY(EXPR()));
+                result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             return result;
         }
 
@@ -210,8 +217,7 @@ namespace kiddo::dolang {
             if (! LIST(values.get(), TokenKind::Newline, &Parser::ENUM_VALUE))
                 return nullptr;
             if (values->size() == 0) {
-                error_ = error(top().loc, "Enum must have at least one value");
-                return nullptr;
+                return unexpected(top(), "Enum must have at least one value");
             }
             result->setChild(result->values, std::move(values));
             return result;
@@ -229,15 +235,14 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::Block> BLOCK() {
             if (! layoutAllowed_) {
-                error_ = error(top().loc, "Function body is only allowed in a multi-line list");
-                return nullptr;
+                return unexpected(top(), "Function body is only allowed in a multi-line list");
             }
             atBlockStart();
             auto result = std::make_unique<ast::Block>(top().loc);
             POP(TokenKind::Indent);
-            result->addChild(TRY(STATEMENT()));
+            result->addChild(TRY_ORELSE(STATEMENT(), return nullptr));
             while (condPop(TokenKind::Newline))
-                result->addChild(TRY(STATEMENT()));
+                result->addChild(TRY_ORELSE(STATEMENT(), return nullptr));
             POP(TokenKind::Dedent);
             return result;
         }
@@ -246,7 +251,7 @@ namespace kiddo::dolang {
                      |= indent LINE(X) { [ ',' ] newline LINE(X) } [ ',' ] dedent
             LINE(X) := X { ',' X }
 
-            Parses the items of a bracketed list into the given list node (either plain ast::List, or a node inheriting from it), calling the item parser method to parse each X, and remembers the form used in the list. Returns true on success, false on error (with error_ set), so callers must check the result explicitly instead of using TRY. The opening bracket is expected to be already popped and the closing bracket (close) is left to the caller, but the single line form must know it to tell when the items end.
+            Parses the items of a bracketed list into the given list node (either plain ast::List, or a node inheriting from it), calling the item parser method to parse each X, and remembers the form used in the list. Returns true on success, false on error (with the error raised), so callers must check the result explicitly instead of using TRY_ORELSE. The opening bracket is expected to be already popped and the closing bracket (close) is left to the caller, but the single line form must know it to tell when the items end.
 
             The form is decided right after the opening bracket: if the next token is indent, the list is multi-line, otherwise single line. 
             
@@ -259,7 +264,7 @@ namespace kiddo::dolang {
             atBlockStart();
             if (top() == TokenKind::Indent) {
                 if (! layoutAllowed_) {
-                    error_ = error(top().loc, "Multi-line list is not allowed inside a single line list");
+                    unexpected(top(), "Multi-line list is not allowed inside a single line list");
                     return false;
                 }
                 list->multiLine = true;
@@ -275,7 +280,7 @@ namespace kiddo::dolang {
                     if (condPop(TokenKind::Dedent))
                         return true;
                     if (! comma) {
-                        error_ = error(top().loc, STR("Expected , or new line, got " << top().kind));
+                        unexpected(top(), STR("Expected , or new line, got " << top().kind));
                         return false;
                     }
                 }
@@ -330,12 +335,12 @@ namespace kiddo::dolang {
                     return std::make_unique<ast::Continue>(POP(TokenKind::kwContinue).loc);
                 case TokenKind::kwWrite: {
                     auto result = std::make_unique<ast::Write>(POP(TokenKind::kwWrite).loc);
-                    result->setChild(result->value, TRY(EXPR()));
+                    result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
                     return result;
                 }
                 case TokenKind::kwTest: {
                     auto result = std::make_unique<ast::Test>(POP(TokenKind::kwTest).loc);
-                    result->setChild(result->value, TRY(EXPR()));
+                    result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
                     return result;
                 }
                 default:
@@ -346,7 +351,7 @@ namespace kiddo::dolang {
         /** EXPR_STMT := EXPR [ ( '=' | '+=' | '-=' | '*=' | '/=' ) EXPR ]
          */
         unique_ptr<ast::Node> EXPR_STMT() {
-            auto result = TRY(EXPR());
+            auto result = TRY_ORELSE(EXPR(), return nullptr);
             switch (top().kind) {
                 case TokenKind::opAssign:
                 case TokenKind::opAddAssign:
@@ -355,7 +360,7 @@ namespace kiddo::dolang {
                 case TokenKind::opDivAssign: {
                     auto assign = std::make_unique<ast::Assign>(pop());
                     assign->setChild(assign->left, std::move(result));
-                    assign->setChild(assign->right, TRY(EXPR()));
+                    assign->setChild(assign->right, TRY_ORELSE(EXPR(), return nullptr));
                     return assign;
                 }
                 default:
@@ -370,7 +375,7 @@ namespace kiddo::dolang {
         unique_ptr<ast::Node> RETURN_STMT() {
             auto result = std::make_unique<ast::Return>(POP(TokenKind::kwReturn).loc);
             if (top().kind != TokenKind::Newline && top().kind != TokenKind::Dedent)
-                result->setChild(result->value, TRY(EXPR()));
+                result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             return result;
         }
 
@@ -380,11 +385,11 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::Node> IF_STMT() {
             auto result = std::make_unique<ast::If>(POP(TokenKind::kwIf).loc);
-            result->setChild(result->condition, TRY(EXPR()));
+            result->setChild(result->condition, TRY_ORELSE(EXPR(), return nullptr));
             POP(TokenKind::kwThen);
-            result->setChild(result->thenCase, TRY(BLOCK()));
+            result->setChild(result->thenCase, TRY_ORELSE(BLOCK(), return nullptr));
             if (condPop(TokenKind::kwElse)) {
-                result->setChild(result->elseCase, TRY(BLOCK()));
+                result->setChild(result->elseCase, TRY_ORELSE(BLOCK(), return nullptr));
             }
             return result;
         }
@@ -395,11 +400,11 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::Node> IF_EXPR() {
             auto result = std::make_unique<ast::If>(POP(TokenKind::kwIf).loc);
-            result->setChild(result->condition, TRY(EXPR()));
+            result->setChild(result->condition, TRY_ORELSE(EXPR(), return nullptr));
             POP(TokenKind::kwThen);
-            result->setChild(result->thenCase, TRY(EXPR()));
+            result->setChild(result->thenCase, TRY_ORELSE(EXPR(), return nullptr));
             POP(TokenKind::kwElse);
-            result->setChild(result->elseCase, TRY(EXPR()));
+            result->setChild(result->elseCase, TRY_ORELSE(EXPR(), return nullptr));
             return result;
         }
 
@@ -407,9 +412,9 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::Node> WHILE_STMT() {
             auto result = std::make_unique<ast::While>(POP(TokenKind::kwWhile).loc);
-            result->setChild(result->condition, TRY(EXPR()));
+            result->setChild(result->condition, TRY_ORELSE(EXPR(), return nullptr));
             POP(TokenKind::kwDo);
-            result->setChild(result->body, TRY(BLOCK()));
+            result->setChild(result->body, TRY_ORELSE(BLOCK(), return nullptr));
             return result;
         }
 
@@ -421,11 +426,11 @@ namespace kiddo::dolang {
             if (condPop(TokenKind::opComma))
                 result->iter2 = POP(TokenKind::Identifier).asSymbol();
             POP(TokenKind::kwIn);
-            result->setChild(result->container, TRY(EXPR()));
+            result->setChild(result->container, TRY_ORELSE(EXPR(), return nullptr));
             if (condPop(TokenKind::kwStep))
-                result->setChild(result->step, TRY(EXPR()));
+                result->setChild(result->step, TRY_ORELSE(EXPR(), return nullptr));
             POP(TokenKind::kwDo);
-            result->setChild(result->body, TRY(BLOCK()));
+            result->setChild(result->body, TRY_ORELSE(BLOCK(), return nullptr));
             return result;
         }
 
@@ -437,17 +442,17 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::Node> MATCH_STMT() {
             auto result = std::make_unique<ast::Match>(POP(TokenKind::kwMatch).loc);
-            result->setChild(result->value, TRY(EXPR()));
+            result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             POP(TokenKind::kwWhen);
             atBlockStart();
             POP(TokenKind::Indent);
             if (top() != TokenKind::kwElse) {
-                result->addCase(TRY(CASE_STMT()));
+                result->addCase(TRY_ORELSE(CASE_STMT(), return nullptr));
                 while (condPop(TokenKind::Newline))
-                    result->addCase(TRY(CASE_STMT()));
+                    result->addCase(TRY_ORELSE(CASE_STMT(), return nullptr));
             }
             if (condPop(TokenKind::kwElse)) {
-                result->setChild(result->elseCase, TRY(BLOCK()));
+                result->setChild(result->elseCase, TRY_ORELSE(BLOCK(), return nullptr));
             }
             POP(TokenKind::Dedent);
             return result;
@@ -464,19 +469,19 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::Node> MATCH_EXPR() {
             auto result = std::make_unique<ast::Match>(POP(TokenKind::kwMatch).loc);
-            result->setChild(result->value, TRY(EXPR()));
+            result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             POP(TokenKind::kwWhen);
             if (top() != TokenKind::kwElse) {
                 do {
                     auto matchCase = std::make_unique<ast::MatchCase>(POP(TokenKind::kwIs).loc);
-                    matchCase->setChild(matchCase->pattern, TRY(PATTERN()));
+                    matchCase->setChild(matchCase->pattern, TRY_ORELSE(PATTERN(), return nullptr));
                     POP(TokenKind::kwThen);
-                    matchCase->setChild(matchCase->body, TRY(OR_EXPR()));
+                    matchCase->setChild(matchCase->body, TRY_ORELSE(OR_EXPR(), return nullptr));
                     result->addCase(std::move(matchCase));
                 } while (top() == TokenKind::kwIs);
             }
             if (condPop(TokenKind::kwElse))
-                result->setChild(result->elseCase, TRY(EXPR()));
+                result->setChild(result->elseCase, TRY_ORELSE(EXPR(), return nullptr));
             return result;
         }
 
@@ -484,9 +489,9 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::Node> CASE_STMT() {
             auto result = std::make_unique<ast::MatchCase>(POP(TokenKind::kwIs).loc);
-            result->setChild(result->pattern, TRY(PATTERN()));
+            result->setChild(result->pattern, TRY_ORELSE(PATTERN(), return nullptr));
             POP(TokenKind::kwThen);
-            result->setChild(result->body, TRY(BLOCK()));
+            result->setChild(result->body, TRY_ORELSE(BLOCK(), return nullptr));
             return result;
         }
 
@@ -558,11 +563,11 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::Node> PATTERN() {
             bool startsWithIdentifier = top() == TokenKind::Identifier;
-            auto result = TRY(PATTERN_EXPR());
+            auto result = TRY_ORELSE(PATTERN_EXPR(), return nullptr);
             // a (qualified) name followed by ( is the type pattern
             if (top() == TokenKind::opParOpen && startsWithIdentifier && isQualifiedName(result.get())) {
                 auto typePattern = std::make_unique<ast::TypePattern>(result->loc, std::move(result));
-                typePattern->setChild(typePattern->fields, TRY(TUPLE_PATTERN()));
+                typePattern->setChild(typePattern->fields, TRY_ORELSE(TUPLE_PATTERN(), return nullptr));
                 return typePattern;
             }
             return result;
@@ -571,10 +576,10 @@ namespace kiddo::dolang {
         /** PATTERN_EXPR := NOT_PATTERN { 'or' NOT_PATTERN }
          */
         unique_ptr<ast::Node> PATTERN_EXPR() {
-            auto result = TRY(NOT_PATTERN());
+            auto result = TRY_ORELSE(NOT_PATTERN(), return nullptr);
             while (top() == TokenKind::kwOr) {
                 auto orPattern = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
-                orPattern->setChild(orPattern->right, TRY(NOT_PATTERN()));
+                orPattern->setChild(orPattern->right, TRY_ORELSE(NOT_PATTERN(), return nullptr));
                 result = std::move(orPattern);
             }
             return result;
@@ -586,17 +591,17 @@ namespace kiddo::dolang {
             if (top() != TokenKind::kwNot)
                 return ADD_PATTERN();
             auto result = std::make_unique<ast::UnaryOp>(pop());
-            result->setChild(result->operand, TRY(NOT_PATTERN()));
+            result->setChild(result->operand, TRY_ORELSE(NOT_PATTERN(), return nullptr));
             return result;
         }
 
         /** ADD_PATTERN := MUL_PATTERN { ( '+' | '-' ) MUL_PATTERN }
          */
         unique_ptr<ast::Node> ADD_PATTERN() {
-            auto result = TRY(MUL_PATTERN());
+            auto result = TRY_ORELSE(MUL_PATTERN(), return nullptr);
             while (top() == TokenKind::opAdd || top() == TokenKind::opSub) {
                 auto op = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
-                op->setChild(op->right, TRY(MUL_PATTERN()));
+                op->setChild(op->right, TRY_ORELSE(MUL_PATTERN(), return nullptr));
                 result = std::move(op);
             }
             return result;
@@ -605,10 +610,10 @@ namespace kiddo::dolang {
         /** MUL_PATTERN := UNARY_PATTERN { ( '*' | '/' | 'div' | 'mod' ) UNARY_PATTERN }
          */
         unique_ptr<ast::Node> MUL_PATTERN() {
-            auto result = TRY(UNARY_PATTERN());
+            auto result = TRY_ORELSE(UNARY_PATTERN(), return nullptr);
             while (top() == TokenKind::opMul || top() == TokenKind::opDiv || top() == TokenKind::kwDiv || top() == TokenKind::kwMod) {
                 auto op = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
-                op->setChild(op->right, TRY(UNARY_PATTERN()));
+                op->setChild(op->right, TRY_ORELSE(UNARY_PATTERN(), return nullptr));
                 result = std::move(op);
             }
             return result;
@@ -620,7 +625,7 @@ namespace kiddo::dolang {
             if (top() != TokenKind::opSub)
                 return PATTERN_FACTOR();
             auto result = std::make_unique<ast::UnaryOp>(pop());
-            result->setChild(result->operand, TRY(UNARY_PATTERN()));
+            result->setChild(result->operand, TRY_ORELSE(UNARY_PATTERN(), return nullptr));
             return result;
         }
 
@@ -650,8 +655,7 @@ namespace kiddo::dolang {
                 case TokenKind::opParOpen:
                     return TUPLE_OR_PAREN_PATTERN();
                 default:
-                    error_ = error(top().loc, STR("Expected pattern, got " << top().kind));
-                    return nullptr;
+                    return unexpected(top(), STR("Expected pattern, got " << top().kind));
             }
         }
 
@@ -670,8 +674,7 @@ namespace kiddo::dolang {
                 if (k == ast::Kind::Arg || k == ast::Kind::RestPattern)
                     continue;
                 if (e != 1) {
-                    error_ = error(tuple->child(i)->loc, "Tuple pattern items must be in the name is pattern form, or *");
-                    return nullptr;
+                    return ctx_.error(tuple->child(i)->loc, "Tuple pattern items must be in the name is pattern form, or *");
                 }
                 auto result = std::make_unique<ast::Paren>(l);
                 result->setChild(result->value, tuple->releaseChild(0));
@@ -688,12 +691,12 @@ namespace kiddo::dolang {
             if (top() == TokenKind::opMul)
                 return std::make_unique<ast::Wildcard>(ast::Kind::RestPattern, pop().loc);
             bool startsWithIdentifier = top() == TokenKind::Identifier;
-            auto first = TRY(PATTERN_EXPR());
+            auto first = TRY_ORELSE(PATTERN_EXPR(), return nullptr);
             if (top() != TokenKind::kwIs || ! startsWithIdentifier || first->kind != ast::Kind::SymbolName)
                 return first;
             pop();
             auto result = std::make_unique<ast::Arg>(first->loc, static_cast<ast::SymbolName *>(first.get())->name);
-            result->setChild(result->pattern, TRY(PATTERN_OR_ANY()));
+            result->setChild(result->pattern, TRY_ORELSE(PATTERN_OR_ANY(), return nullptr));
             return result;
         }
 
@@ -718,7 +721,7 @@ namespace kiddo::dolang {
                 return std::make_unique<ast::Wildcard>(ast::Kind::RestPattern, pop().loc);
             auto result = std::make_unique<ast::Arg>(POP(TokenKind::Identifier));
             POP(TokenKind::kwIs);
-            result->setChild(result->pattern, TRY(PATTERN_OR_ANY()));
+            result->setChild(result->pattern, TRY_ORELSE(PATTERN_OR_ANY(), return nullptr));
             return result;
         }
 
@@ -770,7 +773,7 @@ namespace kiddo::dolang {
         bool checkRestIsLast(ast::List * list) {
             for (uint32_t i = 0, e = list->size(); i + 1 < e; ++i) {
                 if (list->child(i)->kind == ast::Kind::RestPattern) {
-                    error_ = error(list->child(i)->loc, "* can only be the last item");
+                    ctx_.error(list->child(i)->loc, "* can only be the last item");
                     return false;
                 }
             }
@@ -808,8 +811,7 @@ namespace kiddo::dolang {
                 case TokenKind::Identifier:
                     return std::make_unique<ast::SymbolName>(l, pop().asSymbol());
                 default:
-                    error_ = error(l, STR("Expected POD type, got " << top().kind));
-                    return nullptr;
+                    return unexpected(top(), STR("Expected POD type, got " << top().kind));
             }
         }
 
@@ -817,7 +819,7 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::ArrayType> ARRAY_TYPE() {
             auto result = std::make_unique<ast::ArrayType>(POP(TokenKind::opSquareOpen).loc);
-            result->setChild(result->elementType, TRY(TYPE()));
+            result->setChild(result->elementType, TRY_ORELSE(TYPE(), return nullptr));
             POP(TokenKind::opSquareClose);
             return result;
         }
@@ -837,7 +839,7 @@ namespace kiddo::dolang {
         unique_ptr<ast::Node> FIELD_TYPE() {
             auto result = std::make_unique<ast::FieldType>(POP(TokenKind::Identifier));
             if (condPop(TokenKind::opColon))
-                result->setChild(result->type, TRY(TYPE()));
+                result->setChild(result->type, TRY_ORELSE(TYPE(), return nullptr));
             return result;
         }
 
@@ -845,9 +847,9 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::MapType> MAP_TYPE() {
             auto result = std::make_unique<ast::MapType>(POP(TokenKind::opCurlyOpen).loc);
-            result->setChild(result->keyType, TRY(POD_TYPE()));
+            result->setChild(result->keyType, TRY_ORELSE(POD_TYPE(), return nullptr));
             POP(TokenKind::opArrow);
-            result->setChild(result->valueType, TRY(TYPE()));
+            result->setChild(result->valueType, TRY_ORELSE(TYPE(), return nullptr));
             POP(TokenKind::opCurlyClose);
             return result;
         }
@@ -867,7 +869,7 @@ namespace kiddo::dolang {
          */
         unique_ptr<ast::EventType> EVENT_TYPE() {
             auto result = std::make_unique<ast::EventType>(POP(TokenKind::kwEvent).loc);
-            result->setChild(result->args, TRY(ARGS(&Parser::PARAM)));
+            result->setChild(result->args, TRY_ORELSE(ARGS(&Parser::PARAM), return nullptr));
             return result;
         }
 
@@ -878,19 +880,19 @@ namespace kiddo::dolang {
             The if, match, return, break and continue expressions are parsed as PRIMARY.
          */
         unique_ptr<ast::Node> EXPR() {
-            auto result = TRY(OR_EXPR());
+            auto result = TRY_ORELSE(OR_EXPR(), return nullptr);
             if (top() == TokenKind::kwIs) {
                 auto isExpr = std::make_unique<ast::Is>(pop());
                 isExpr->setChild(isExpr->value, std::move(result));
-                isExpr->setChild(isExpr->pattern, TRY(PATTERN()));
+                isExpr->setChild(isExpr->pattern, TRY_ORELSE(PATTERN(), return nullptr));
                 result = std::move(isExpr);
             }
             if (top() == TokenKind::kwAs) {
                 auto asExpr = std::make_unique<ast::As>(pop());
                 asExpr->setChild(asExpr->source, std::move(result));
-                asExpr->setChild(asExpr->targetType, TRY(TYPE()));
+                asExpr->setChild(asExpr->targetType, TRY_ORELSE(TYPE(), return nullptr));
                 if (condPop(TokenKind::kwOrElse))
-                    asExpr->setChild(asExpr->orElse, TRY(EXPR()));
+                    asExpr->setChild(asExpr->orElse, TRY_ORELSE(EXPR(), return nullptr));
                 result = std::move(asExpr);
             }
             return result;
@@ -899,11 +901,11 @@ namespace kiddo::dolang {
         /** OR_EXPR := AND_EXPR { 'or' AND_EXPR }
          */
         unique_ptr<ast::Node> OR_EXPR() {
-            auto result = TRY(AND_EXPR());
+            auto result = TRY_ORELSE(AND_EXPR(), return nullptr);
             while (top() == TokenKind::kwOr) {
                 auto orExpr = std::make_unique<ast::BinaryOp>(pop());
                 orExpr->setChild(orExpr->left, std::move(result));
-                orExpr->setChild(orExpr->right, TRY(AND_EXPR()));
+                orExpr->setChild(orExpr->right, TRY_ORELSE(AND_EXPR(), return nullptr));
                 result = std::move(orExpr);
             }
             return result;
@@ -912,11 +914,11 @@ namespace kiddo::dolang {
         /** AND_EXPR := NOT_EXPR { 'and' NOT_EXPR }
          */
         unique_ptr<ast::Node> AND_EXPR() {
-            auto result = TRY(NOT_EXPR());
+            auto result = TRY_ORELSE(NOT_EXPR(), return nullptr);
             while (top() == TokenKind::kwAnd) {
                 auto orExpr = std::make_unique<ast::BinaryOp>(pop());
                 orExpr->setChild(orExpr->left, std::move(result));
-                orExpr->setChild(orExpr->right, TRY(NOT_EXPR()));
+                orExpr->setChild(orExpr->right, TRY_ORELSE(NOT_EXPR(), return nullptr));
                 result = std::move(orExpr);
             }
             return result;
@@ -927,7 +929,7 @@ namespace kiddo::dolang {
         unique_ptr<ast::Node> NOT_EXPR() {
             if (top() == TokenKind::kwNot) {
                 auto notExpr = std::make_unique<ast::UnaryOp>(pop());
-                notExpr->setChild(notExpr->operand, TRY(NOT_EXPR()));
+                notExpr->setChild(notExpr->operand, TRY_ORELSE(NOT_EXPR(), return nullptr));
                 return notExpr;
             } else {
                 return EQ_EXPR();
@@ -940,19 +942,19 @@ namespace kiddo::dolang {
             Mixing == and != in a single chain is an error.
          */
         unique_ptr<ast::Node> EQ_EXPR() {
-            auto result = TRY(CMP_EXPR());
+            auto result = TRY_ORELSE(CMP_EXPR(), return nullptr);
             if (top() == TokenKind::opEquals) {
                 do {
                     auto eqExpr = std::make_unique<ast::BinaryOp>(pop());
                     eqExpr->setChild(eqExpr->left, std::move(result));
-                    eqExpr->setChild(eqExpr->right, TRY(CMP_EXPR()));
+                    eqExpr->setChild(eqExpr->right, TRY_ORELSE(CMP_EXPR(), return nullptr));
                     result = std::move(eqExpr);
                 } while (top() == TokenKind::opEquals);
             } else if (top() == TokenKind::opNotEquals) {
                 do {
                     auto neqExpr = std::make_unique<ast::BinaryOp>(pop());
                     neqExpr->setChild(neqExpr->left, std::move(result));
-                    neqExpr->setChild(neqExpr->right, TRY(CMP_EXPR()));
+                    neqExpr->setChild(neqExpr->right, TRY_ORELSE(CMP_EXPR(), return nullptr));
                     result = std::move(neqExpr);
                 } while (top() == TokenKind::opNotEquals);
             } else {
@@ -964,7 +966,7 @@ namespace kiddo::dolang {
         /** CMP_EXPR := ADD_EXPR { ( '<' | '<=' | '>' | '>=' ) ADD_EXPR }
          */
         unique_ptr<ast::Node> CMP_EXPR() {
-            auto result = TRY(ADD_EXPR());
+            auto result = TRY_ORELSE(ADD_EXPR(), return nullptr);
             while (true) {
                 switch (top().kind) {
                     case TokenKind::opLess:
@@ -973,7 +975,7 @@ namespace kiddo::dolang {
                     case TokenKind::opGreaterEquals: {
                         auto cmpExpr = std::make_unique<ast::BinaryOp>(pop());
                         cmpExpr->setChild(cmpExpr->left, std::move(result));
-                        cmpExpr->setChild(cmpExpr->right, TRY(ADD_EXPR()));
+                        cmpExpr->setChild(cmpExpr->right, TRY_ORELSE(ADD_EXPR(), return nullptr));
                         result = std::move(cmpExpr);
                         break;
                     }
@@ -986,14 +988,14 @@ namespace kiddo::dolang {
         /** ADD_EXPR := MUL_EXPR { ( '+' | '-' ) MUL_EXPR }
          */
         unique_ptr<ast::Node> ADD_EXPR() {
-            auto result = TRY(MUL_EXPR());
+            auto result = TRY_ORELSE(MUL_EXPR(), return nullptr);
             while (true) {
                 switch (top().kind) {
                     case TokenKind::opAdd:
                     case TokenKind::opSub: { 
                         auto cmpExpr = std::make_unique<ast::BinaryOp>(pop());
                         cmpExpr->setChild(cmpExpr->left, std::move(result));
-                        cmpExpr->setChild(cmpExpr->right, TRY(MUL_EXPR()));
+                        cmpExpr->setChild(cmpExpr->right, TRY_ORELSE(MUL_EXPR(), return nullptr));
                         result = std::move(cmpExpr);
                         break;
                     }
@@ -1006,7 +1008,7 @@ namespace kiddo::dolang {
         /** MUL_EXPR := UNARY_EXPR { ( '*' | '/' | 'div' | 'mod' ) UNARY_EXPR }
          */
         unique_ptr<ast::Node> MUL_EXPR() {
-           auto result = TRY(UNARY_EXPR());
+           auto result = TRY_ORELSE(UNARY_EXPR(), return nullptr);
             while (true) {
                 switch (top().kind) {
                     case TokenKind::opMul:
@@ -1015,7 +1017,7 @@ namespace kiddo::dolang {
                     case TokenKind::kwMod: { 
                         auto cmpExpr = std::make_unique<ast::BinaryOp>(pop());
                         cmpExpr->setChild(cmpExpr->left, std::move(result));
-                        cmpExpr->setChild(cmpExpr->right, TRY(UNARY_EXPR()));
+                        cmpExpr->setChild(cmpExpr->right, TRY_ORELSE(UNARY_EXPR(), return nullptr));
                         result = std::move(cmpExpr);
                         break;
                     }
@@ -1032,7 +1034,7 @@ namespace kiddo::dolang {
                 case TokenKind::opSub:
                 case TokenKind::kwClone: {
                     auto unaryExpr = std::make_unique<ast::UnaryOp>(pop());
-                    unaryExpr->setChild(unaryExpr->operand, TRY(UNARY_EXPR()));
+                    unaryExpr->setChild(unaryExpr->operand, TRY_ORELSE(UNARY_EXPR(), return nullptr));
                     return unaryExpr;
                 }
                 default:
@@ -1046,7 +1048,7 @@ namespace kiddo::dolang {
             orelse can only follow a call. Its right hand side takes everything, so the postfix expression always ends with it. That the call returns an optional value is a semantic check.
          */
         unique_ptr<ast::Node> POSTFIX_EXPR() {
-            auto result = TRY(PRIMARY());
+            auto result = TRY_ORELSE(PRIMARY(), return nullptr);
             while (true) {
                 switch (top().kind) {
                     case TokenKind::opDot:
@@ -1058,7 +1060,7 @@ namespace kiddo::dolang {
                     }
                     case TokenKind::opSquareOpen: {
                         auto index = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
-                        index->setChild(index->right, TRY(EXPR()));
+                        index->setChild(index->right, TRY_ORELSE(EXPR(), return nullptr));
                         POP(TokenKind::opSquareClose);
                         result = std::move(index);
                         break;
@@ -1071,7 +1073,7 @@ namespace kiddo::dolang {
                         // the EXPR eats everything so no need to recurse, we can return the orelse immediately
                         if (top() == TokenKind::kwOrElse) {
                             auto orelse = std::make_unique<ast::Orelse>(pop().loc, std::move(call));
-                            orelse->setChild(orelse->value, TRY(EXPR()));
+                            orelse->setChild(orelse->value, TRY_ORELSE(EXPR(), return nullptr));
                             return orelse;
                         } 
                         result = std::move(call);
@@ -1122,8 +1124,7 @@ namespace kiddo::dolang {
                 case TokenKind::kwFun:
                     return FUN_LITERAL();
                 default:
-                    error_ = error(top().loc, STR("Expected primary expression, got " << top().kind));
-                    return nullptr;
+                    return unexpected(top(), STR("Expected primary expression, got " << top().kind));
             }
         }
 
@@ -1143,8 +1144,7 @@ namespace kiddo::dolang {
                 if (tuple->child(i)->kind == ast::Kind::NamedValue)
                     continue;
                 if (e != 1) {
-                    error_ = error(tuple->child(i)->loc, "Tuple literal items must be in the name = value form");
-                    return nullptr;
+                    return ctx_.error(tuple->child(i)->loc, "Tuple literal items must be in the name = value form");
                 }
                 auto result = std::make_unique<ast::Paren>(l);
                 result->setChild(result->value, tuple->releaseChild(0));
@@ -1160,16 +1160,15 @@ namespace kiddo::dolang {
         unique_ptr<ast::Node> CALL_ARG() {
             // keywords such as self or true parse as SymbolName as well, so check the token itself, this ensures the assignment itself is a user defined name, not a keyword or a value.
             bool startsWithIdentifier = top() == TokenKind::Identifier;
-            auto first = TRY(EXPR());
+            auto first = TRY_ORELSE(EXPR(), return nullptr);
             if (top() != TokenKind::opAssign)
                 return first;
             if (! startsWithIdentifier || first->kind != ast::Kind::SymbolName) {
-                error_ = error(first->loc, "Expected name before =");
-                return nullptr;
+                return ctx_.error(first->loc, "Expected name before =");
             }
             pop();
             auto result = std::make_unique<ast::NamedValue>(first->loc, static_cast<ast::SymbolName *>(first.get())->name);
-            result->setChild(result->value, TRY(EXPR()));
+            result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             return result;
         }
 
@@ -1196,10 +1195,10 @@ namespace kiddo::dolang {
         /** MAP_ITEM := EXPR '->' EXPR
          */
         unique_ptr<ast::Node> MAP_ITEM() {
-            auto key = TRY(EXPR());
+            auto key = TRY_ORELSE(EXPR(), return nullptr);
             auto result = std::make_unique<ast::MapItem>(POP(TokenKind::opArrow).loc);
             result->setChild(result->key, std::move(key));
-            result->setChild(result->value, TRY(EXPR()));
+            result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             return result;
         }
 
@@ -1211,7 +1210,7 @@ namespace kiddo::dolang {
             auto result = std::make_unique<ast::Function>(POP(TokenKind::kwFun).loc);
             if (top() == TokenKind::opParOpen && ! SIGNATURE(result.get(), &Parser::LAMBDA_ARG))
                 return nullptr;
-            result->setChild(result->body, TRY(BLOCK()));
+            result->setChild(result->body, TRY_ORELSE(BLOCK(), return nullptr));
             return result;
         }
 
@@ -1265,6 +1264,10 @@ namespace kiddo::dolang {
             return top() == TokenKind::EndOfFile;
         }
 
+        /** Returns the next token without consuming it.
+
+            Never raises errors: invalid input (from the lexer, or wrong indentation) is returned as TokenKind::Invalid, which no rule accepts, so the rule that gets it raises the error via unexpected().
+         */
         Token top() {
             if (next_.kind == TokenKind::EndOfFile)
                 next_ = lexer_.next();
@@ -1294,7 +1297,7 @@ namespace kiddo::dolang {
                     // first check we can actually dedent
                     if (indentStack_.size() == 1) {
                         // we are at the top level, so this is an error
-                        next_ = error(next_.loc, "Unexpected dedent");
+                        next_ = invalid(next_.loc, "Unexpected dedent");
                         return next_;
                     }
                     Token result{next_};
@@ -1302,7 +1305,7 @@ namespace kiddo::dolang {
                     result.payload =  indentStack_[indentStack_.size() - 2];
                     // if the level to which we are dedenting will be smaller than the newline indentation, its an error
                     if (next_.payload > result.payload) {
-                        next_ = error(next_.loc, "Unexpected dedent");
+                        next_ = invalid(next_.loc, "Unexpected dedent");
                         return next_;
                     }
                     return result;
@@ -1361,15 +1364,21 @@ namespace kiddo::dolang {
         }
         //@}
       
-        /** Error token with given message, interned in the context. */
-        Token error(Location loc, String msg) {
-            return Token::error(loc, ctx_.literal(std::move(msg)));
+        /** Invalid token with given message, interned in the context. */
+        Token invalid(Location loc, String msg) {
+            return Token::invalid(loc, ctx_.literal(std::move(msg)));
+        }
+
+        /** Raises the error for the rejected token t. If the token is invalid, its own message (why the input is invalid) is raised instead of the given msg, as that is the actual cause. Returns nullptr, like meta::Context::error().
+         */
+        std::nullptr_t unexpected(Token const & t, String msg) {
+            if (t == TokenKind::Invalid)
+                return ctx_.error(t.loc, t.asText());
+            return ctx_.error(t.loc, std::move(msg));
         }
 
         Lexer lexer_;
         meta::Context & ctx_;
-
-        Token error_;
 
     }; // dolang::Parser
 
