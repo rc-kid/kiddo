@@ -236,10 +236,10 @@ namespace kiddo::dolang::meta {
          */
         TextLiteral literal(String text) { return TextLiteral{intern(literals_, std::move(text))}; }
 
-        Type const * integer() const { return int_; }
-        Type const * number() const { return num_; }
-        Type const * boolean() const { return bool_; }
-        Type const * text() const { return text_; }
+        Type const * intType() const { return int_; }
+        Type const * numType() const { return num_; }
+        Type const * boolType() const { return bool_; }
+        Type const * textType() const { return text_; }
         Type const * voidType() const { return void_; }
 
         FunctionType const * function(Type const * ret, std::vector<Type const *> args) {
@@ -299,6 +299,13 @@ namespace kiddo::dolang::meta {
                 NamedType * x = new NamedType{name};
                 i = named_.insert(std::make_pair(name, x)).first;
             }
+            return i->second;
+        }
+
+        NamedType const * get(Symbol name) const {
+            auto i = named_.find(name);
+            if (i == named_.end())
+                return nullptr;
             return i->second;
         }
 

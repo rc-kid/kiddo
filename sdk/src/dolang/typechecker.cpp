@@ -3,38 +3,58 @@
 namespace kiddo::dolang {
 
 
-    meta::Type const * Typechecker::getTypeFor(ast::Node * node) {
+    meta::Type const * Typechecker::typecheck(ast::Node * node) {
         switch (node->kind) {
 #define CASE(TYPE, ...) case TYPE::KIND: { auto n = static_cast<TYPE *>(node); __VA_ARGS__ break; }
             // Program simply checks all statements in it and then returns void, if everything in the program typechecks
             CASE(ast::Program,
                 for (ast::Node * child : *n)
-                    TRY_ORELSE(getTypeFor(child), return nullptr);
+                    TRY_ORELSE(typecheck(child), return nullptr);
                 node->type = ctx_.voidType();
+            )
+            CASE(ast::Number,
+                node->type = ctx_.numType();
             )
             CASE(ast::Block,
                 meta::Type const * last = ctx_.voidType();
                 for (ast::Node * child : *n)
-                    last = TRY_ORELSE(getTypeFor(child), return nullptr);
+                    last = TRY_ORELSE(typecheck(child), return nullptr);
                 node->type = last;
             )
             CASE(ast::Return, 
                 if (n->value == nullptr)
                     n->type = ctx_.voidType();
                 else
-                    n->type = TRY_ORELSE(getTypeFor(n->value.get()), return nullptr);
+                    n->type = TRY_ORELSE(typecheck(n->value.get()), return nullptr);
                 // TODO mark the block as returning a value so that we can disallow any statements after return? 
             )
             // named function or method
             CASE(ast::NamedFunction,
                 TRY_ORELSE(n->isMethod() ? getTypeForNamedMethod(n) : getTypeForNamedFunction(n), return nullptr);
             )
+#undef CASE
             default:
                 LOG(LL_ERROR, "Unhandled node kind " << node->kind);
                 UNIMPLEMENTED;
         }
         return node->type;
     }
+
+    meta::Type const * Typechecker::getTypeFor(ast::Node * node) {
+        switch (node->kind) {
+#define CASE(TYPE, ...) case TYPE::KIND: { auto n = static_cast<TYPE *>(node); __VA_ARGS__ break; }
+            CASE(ast::SymbolName,
+                node->type = ctx_.get(n->name);
+                // TODO if node type is nullptr the type was not found
+            )
+#undef CASE
+            default:
+                LOG(LL_ERROR, "Unhandled node kind " << node->kind);
+                UNIMPLEMENTED;
+        }
+        return node->type;
+    }
+
 
     meta::Type const * Typechecker::getTypeForNamedFunction(ast::NamedFunction * n) {
         // get return type, which may be void
@@ -49,7 +69,7 @@ namespace kiddo::dolang {
         // TODO add the function type to the context so that we can typecheck the arguments
         // typecheck the body itself
         // TODO check that body returns the correct type
-        TRY_ORELSE(getTypeFor(n->body.get()), return nullptr);
+        TRY_ORELSE(typecheck(n->body.get()), return nullptr);
 
         n->type = funType;
         return funType;
@@ -59,7 +79,6 @@ namespace kiddo::dolang {
         UNIMPLEMENTED;
     }
 
-
     meta::Type const * Typechecker::getTypeForFunctionArguments(ast::Node * node, std::vector<meta::Type const *> & args) {
         // empty arguments, nothing to do
         if (node != nullptr) {
@@ -68,11 +87,10 @@ namespace kiddo::dolang {
             for (ast::Node * child : *l) {
                 ast::Arg * arg = child->as<ast::Arg>();
                 ASSERT(arg != nullptr);
-                args.push_back(TRY_ORELSE(getTypeFor(arg->type.get()), return nullptr));
+                args.push_back(TRY_ORELSE(typecheck(arg->type.get()), return nullptr));
             }
         }
         return ctx_.voidType();
     }
-
 
 } // namespace kiddo::dolang

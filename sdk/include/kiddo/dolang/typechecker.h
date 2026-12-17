@@ -16,7 +16,7 @@ namespace kiddo::dolang {
 
         static meta::Type const * check(ast::Node * node, meta::Context & ctx) {
             Typechecker t{ctx};
-            return t.getTypeFor(node);
+            return t.typecheck(node);
         }
 
     private:
@@ -25,8 +25,11 @@ namespace kiddo::dolang {
             ctx_{ctx} {
         }
 
-        meta::Type const * getTypeFor(ast::Node * node);
+        meta::Type const * typecheck(ast::Node * node);
 
+        /** Like typecheck, but expects we are constructing a type name
+         */
+        meta::Type const * getTypeFor(ast::Node * node);
 
         meta::Type const * getTypeForNamedFunction(ast::NamedFunction * n);
 
