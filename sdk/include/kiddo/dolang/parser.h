@@ -692,10 +692,11 @@ namespace kiddo::dolang {
                 return std::make_unique<ast::Wildcard>(ast::Kind::RestPattern, pop().loc);
             bool startsWithIdentifier = top() == TokenKind::Identifier;
             auto first = TRY_ORELSE(PATTERN_EXPR(), return nullptr);
-            if (top() != TokenKind::kwIs || ! startsWithIdentifier || first->kind != ast::Kind::SymbolName)
+            ast::SymbolName * name = first->as<ast::SymbolName>();
+            if (top() != TokenKind::kwIs || ! startsWithIdentifier || name == nullptr)
                 return first;
             pop();
-            auto result = std::make_unique<ast::Arg>(first->loc, static_cast<ast::SymbolName *>(first.get())->name);
+            auto result = std::make_unique<ast::Arg>(first->loc, name->name);
             result->setChild(result->pattern, TRY_ORELSE(PATTERN_OR_ANY(), return nullptr));
             return result;
         }
@@ -763,9 +764,9 @@ namespace kiddo::dolang {
         /** True if the node is a plain (SymbolName), or qualified (Member chain of SymbolNames) name. 
          */
         static bool isQualifiedName(ast::Node * node) {
-            while (node->kind == ast::Kind::Member)
-                node = static_cast<ast::Member *>(node)->object.get();
-            return node->kind == ast::Kind::SymbolName;
+            while (ast::Member * member = node->as<ast::Member>())
+                node = member->object.get();
+            return node->is<ast::SymbolName>();
         }
 
         /** Checks that the rest pattern (`*`), if present, is the last item of the list.
@@ -1141,7 +1142,7 @@ namespace kiddo::dolang {
                 return nullptr;
             POP(TokenKind::opParClose);
             for (uint32_t i = 0, e = tuple->size(); i < e; ++i) {
-                if (tuple->child(i)->kind == ast::Kind::NamedValue)
+                if (tuple->child(i)->is<ast::NamedValue>())
                     continue;
                 if (e != 1) {
                     return ctx_.error(tuple->child(i)->loc, "Tuple literal items must be in the name = value form");
@@ -1163,11 +1164,12 @@ namespace kiddo::dolang {
             auto first = TRY_ORELSE(EXPR(), return nullptr);
             if (top() != TokenKind::opAssign)
                 return first;
-            if (! startsWithIdentifier || first->kind != ast::Kind::SymbolName) {
+            ast::SymbolName * name = first->as<ast::SymbolName>();
+            if (! startsWithIdentifier || name == nullptr) {
                 return ctx_.error(first->loc, "Expected name before =");
             }
             pop();
-            auto result = std::make_unique<ast::NamedValue>(first->loc, static_cast<ast::SymbolName *>(first.get())->name);
+            auto result = std::make_unique<ast::NamedValue>(first->loc, name->name);
             result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             return result;
         }

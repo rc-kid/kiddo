@@ -333,7 +333,7 @@ namespace kiddo::dolang::ast {
                     visit(n->caseAt(i), indent);
                 if (n->elseCase != nullptr) {
                     // match statement has the else case on its own line, at the indentation of the cases, while the expression is all on a single line
-                    if (n->elseCase->kind == Kind::Block) {
+                    if (n->elseCase->is<Block>()) {
                         newLine(indent + 2);
                         w_ << "else";
                         visit(n->elseCase.get(), indent + 2);
@@ -345,7 +345,7 @@ namespace kiddo::dolang::ast {
             )
             CASE(MatchCase,
                 // case of the match statement is on its own line, indented from the match, while the expression is all on a single line
-                if (n->body->kind == Kind::Block) {
+                if (n->body->is<Block>()) {
                     newLine(indent + 2);
                     w_ << "is ";
                     visit(n->pattern.get(), indent);

@@ -97,6 +97,23 @@ namespace kiddo::dolang::ast {
             return std::move(slot);
         }
 
+        /** Returns true if this node is of the given type.
+         */
+        template<typename T>
+        bool is() { return kind == T::KIND; }
+
+        /** Converts the node to given type, or returns nullptr if type mismatch.
+         
+            This is similar to dynamic_cast but unlike it does not check subtypes as well, i.e. the cast must be to the actual type of the node. 
+         */
+        template<typename T>
+        T * as() { 
+            if (kind == T::KIND)
+                return static_cast<T*>(this);
+            else
+                return nullptr;
+        }
+
     protected:
 
         void markAsChild(Node * child) {

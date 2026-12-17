@@ -63,14 +63,11 @@ namespace kiddo::dolang {
     meta::Type const * Typechecker::getTypeForFunctionArguments(ast::Node * node, std::vector<meta::Type const *> & args) {
         // empty arguments, nothing to do
         if (node != nullptr) {
-            ASSERT(node->kind == ast::Kind::List);
-            ast::List * l = static_cast<ast::List *>(node);
+            ast::List * l = node->as<ast::List>();
+            ASSERT(l != nullptr);
             for (ast::Node * child : *l) {
-                auto arg = dynamic_cast<ast::Arg const *>(child);
-                if (arg == nullptr) {
-                    LOG(LL_ERROR, "Expected argument node, got " << child->kind);
-                    UNIMPLEMENTED;
-                }
+                ast::Arg * arg = child->as<ast::Arg>();
+                ASSERT(arg != nullptr);
                 args.push_back(TRY_ORELSE(getTypeFor(arg->type.get()), return nullptr));
             }
         }

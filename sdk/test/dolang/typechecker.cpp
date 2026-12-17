@@ -38,10 +38,11 @@ TEST(dolang, typechecker_emptyFunction) {
     meta::Context ctx;
     auto program = typecheck("fun f()\n  return\n", ctx);
     EXPECT(program->type == ctx.voidType());
-    auto p = static_cast<ast::Program *>(program.get());
+    auto p = program->as<ast::Program>();
+    CHECK(p != nullptr);
     EXPECT(p->size(), 1u);
     ast::Node * f = p->child(0);
-    EXPECT(f->kind == ast::Kind::NamedFunction);
+    EXPECT(f->is<ast::NamedFunction>());
     // no arguments and void return
     EXPECT(f->type == ctx.function(ctx.voidType(), {}));
 }
