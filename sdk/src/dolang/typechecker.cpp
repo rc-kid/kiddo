@@ -3,7 +3,7 @@
 namespace kiddo::dolang {
 
 
-    meta::Type const * Typechecker::typecheck(ast::Node * node) {
+    Type const * Typechecker::typecheck(ast::Node * node) {
         switch (node->kind) {
 #define CASE(TYPE, ...) case TYPE::KIND: { auto n = static_cast<TYPE *>(node); __VA_ARGS__ break; }
             // Program simply checks all statements in it and then returns void, if everything in the program typechecks
@@ -16,16 +16,22 @@ namespace kiddo::dolang {
                 node->type = ctx_.numType();
             )
             CASE(ast::Block,
-                meta::Type const * last = ctx_.voidType();
+                Type const * last = ctx_.voidType();
                 for (ast::Node * child : *n)
                     last = TRY_ORELSE(typecheck(child), return nullptr);
                 node->type = last;
             )
             CASE(ast::Return, 
-                if (n->value == nullptr)
+                if (n->value == nullptr) {
+                    ASSERT(f_ != nullptr);
+                    if (f_->type()->ret() != ctx_.voidType()) {
+                        ctx_.error(n->loc, "invalid return type");
+                        return nullptr;
+                    }
                     n->type = ctx_.voidType();
-                else
+                } else {
                     n->type = TRY_ORELSE(typecheck(n->value.get()), return nullptr);
+                }
                 // TODO mark the block as returning a value so that we can disallow any statements after return? 
             )
             // named function or method
@@ -40,7 +46,7 @@ namespace kiddo::dolang {
         return node->type;
     }
 
-    meta::Type const * Typechecker::getTypeFor(ast::Node * node) {
+    Type const * Typechecker::getTypeFor(ast::Node * node) {
         switch (node->kind) {
 #define CASE(TYPE, ...) case TYPE::KIND: { auto n = static_cast<TYPE *>(node); __VA_ARGS__ break; }
             CASE(ast::SymbolName,
@@ -56,30 +62,33 @@ namespace kiddo::dolang {
     }
 
 
-    meta::Type const * Typechecker::getTypeForNamedFunction(ast::NamedFunction * n) {
+    Type const * Typechecker::getTypeForNamedFunction(ast::NamedFunction * n) {
         // get return type, which may be void
-        meta::Type const * returnType = ctx_.voidType();
+        Type const * returnType = ctx_.voidType();
         if (n->returnType)
             returnType = TRY_ORELSE(getTypeFor(n->returnType.get()), return nullptr);
         // typecheck arguments, which may be empty 
         // TODO also make sure we parse the signature itself with the argument names
-        std::vector<meta::Type const *> args;
+        std::vector<Type const *> args;
         TRY_ORELSE(getTypeForFunctionArguments(n->args.get(), args), return nullptr);
-        meta::FunctionType const * funType = ctx_.function(returnType, std::move(args));
+        FunctionType const * funType = ctx_.function(returnType, std::move(args));
+        FunctionSignature const * funSig = ctx_.functionSignature(funType, n);
         // TODO add the function type to the context so that we can typecheck the arguments
         // typecheck the body itself
-        // TODO check that body returns the correct type
-        TRY_ORELSE(typecheck(n->body.get()), return nullptr);
-
-        n->type = funType;
+        {
+            FunctionContext _{this, funSig};
+            // TODO check that body returns the correct type
+            TRY_ORELSE(typecheck(n->body.get()), return nullptr);
+        }
+        n->type = funSig;
         return funType;
     }
 
-    meta::Type const * Typechecker::getTypeForNamedMethod(ast::NamedFunction * n) {
+    Type const * Typechecker::getTypeForNamedMethod(ast::NamedFunction * n) {
         UNIMPLEMENTED;
     }
 
-    meta::Type const * Typechecker::getTypeForFunctionArguments(ast::Node * node, std::vector<meta::Type const *> & args) {
+    Type const * Typechecker::getTypeForFunctionArguments(ast::Node * node, std::vector<Type const *> & args) {
         // empty arguments, nothing to do
         if (node != nullptr) {
             ast::List * l = node->as<ast::List>();

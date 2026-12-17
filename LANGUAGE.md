@@ -275,7 +275,7 @@ Signatures are written in named function declarations, function types (`fun(a : 
 
     global f : fun(x : num, by : num = 1) -> num = inc
 
-Calls always use the signature of what is being called, i.e. of the named function, of the declared type of the function variable, or of the event. That is where the names for keyword arguments and the default values come from (see Calling Functions). So a function with default values can be assigned to a function variable whose type has no defaults, or different ones, as their types are the same. Calls of the variable then use the variable's signature.
+Calls always use the signature of what is being called, i.e. of the named function, of the declared type of the function variable, or of the event. That is where the names for keyword arguments and the default values come from (see Calling Functions). So a function with default values can be assigned to a function variable whose type has no defaults, or different ones, as their types are the same. Calls of the variable then use the variable's signature. When the type of the variable is not declared, but inferred from its initial value (see Type Inference), the signature is inferred together with it, e.g. `let a = fun(arg : num)` makes `a` callable as `a(arg = 1)`.
 
 ### Function literals
 
@@ -801,6 +801,21 @@ Returns from the function, optionally returning value of required type. `return`
 ## Type Inference
 
 While _doLang_ uses static typing and every binding as well as function can be typed, type inference is heavily used to avoid the need for writing the types. Crucially, let bindings and tuple and object fields do not have to be explicitly typed if their type can be inferred from the assignment (which is most cases, except an empty array or map). 
+
+Type inference is local to a single statement: the type of a binding is inferred only from the initial value in its own declaration, never from later assignments, or from how the binding is used. A binding declared without an initial value must therefore have its type declared:
+
+    let f # error: f needs a type or an initial value
+
+    let f : fun(foo : num, bar : num)
+    if a then
+        f = fun(a, b)
+            ...
+    else
+        f = fun(c, d)
+            ...
+    f(foo = 1, bar = 2)
+
+Within the statement, types flow both ways: from the initial value to the binding, and from the declared type to the initial value as its expected type (see Function literals). This keeps inference predictable, and makes sure that every function variable gets its signature at its declaration (see Function types and signatures).
 
 When declaring new functions, the functions themselves must be typed explicitly, i.e. all arguments of named functions must have types, but note that function definition is fairly complex task already so the need for explicit typing is likely ok. Lambdas on the other hand take the missing parts of their signature from the expected type (see Function literals).
 

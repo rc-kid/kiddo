@@ -44,7 +44,7 @@ int main(int argc, char * argv[]) {
     }
     MemoryStream s{std::move(file), static_cast<uint32_t>(size)};
 
-    dolang::meta::Context ctx;
+    dolang::Context ctx;
 
     dolang::Parser parser{s, ctx};
     

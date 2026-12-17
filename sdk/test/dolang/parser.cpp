@@ -11,7 +11,7 @@ using namespace kiddo::dolang;
 
 namespace {
 
-    /** Context for a single test. Creates the meta context used by the helpers below for the duration of the test, so that all symbols, literals and types are released at the end of the test and the heap is left as it was found (tests of other modules check exact heap usage).
+    /** Context for a single test. Creates the doLang context used by the helpers below for the duration of the test, so that all symbols, literals and types are released at the end of the test and the heap is left as it was found (tests of other modules check exact heap usage).
      */
     class TestContext {
     public:
@@ -19,12 +19,12 @@ namespace {
         /** Clears any error the test left behind, so that it does not leak into the following tests. */
         ~TestContext() { ctx.clearError(); current_ = nullptr; }
 
-        static meta::Context & current() { ASSERT(current_ != nullptr); return *current_; }
+        static Context & current() { ASSERT(current_ != nullptr); return *current_; }
 
-        meta::Context ctx;
+        Context ctx;
 
     private:
-        static inline meta::Context * current_ = nullptr;
+        static inline Context * current_ = nullptr;
     };
 
     /** Parses the source. Returns nullptr on error, leaving the error set.
@@ -40,7 +40,7 @@ namespace {
     unique_ptr<ast::Node> parseValid(char const * source) {
         auto result = parse(source);
         if (result == nullptr) {
-            meta::Context & ctx = TestContext::current();
+            Context & ctx = TestContext::current();
             if (ctx.hasError())
                 std::cout << std::endl << "    parse error at " << ctx.errorLocation().line << ":" << ctx.errorLocation().col << ": " << getError() << std::endl;
             else
@@ -111,7 +111,7 @@ namespace {
     bool fails(char const * source) {
         auto result = parse(source);
         if (result == nullptr) {
-            meta::Context & ctx = TestContext::current();
+            Context & ctx = TestContext::current();
             bool raised = ctx.hasError();
             if (! raised)
                 std::cout << std::endl << "    parse failed without error" << std::endl;
@@ -128,7 +128,7 @@ namespace {
      */
     bool failsWith(char const * source, Location loc, char const * msg) {
         auto result = parse(source);
-        meta::Context & ctx = TestContext::current();
+        Context & ctx = TestContext::current();
         bool ok = result == nullptr && ctx.hasError() && ctx.errorLocation() == loc && String{getError()} == msg;
         if (! ok) {
             if (result != nullptr)

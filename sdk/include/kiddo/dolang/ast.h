@@ -3,7 +3,7 @@
 #include <kiddo/kiddo.h>
 #include <kiddo/dolang/lexer.h>
 
-namespace kiddo::dolang::meta {
+namespace kiddo::dolang {
     class Type;
 }
 
@@ -73,7 +73,7 @@ namespace kiddo::dolang::ast {
         Kind kind;
         Location loc;
 
-        meta::Type const * type = nullptr;
+        Type const * type = nullptr;
 
         virtual ~Node() = default;
 

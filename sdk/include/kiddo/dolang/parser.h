@@ -9,7 +9,7 @@ namespace kiddo::dolang {
     class Parser {
     public:
         /** Creates parser reading from given stream. Symbols, text literals and types of the parsed ast live in the given context, which must outlive the ast. */
-        Parser(ReadStream & from, meta::Context & ctx): lexer_{from, ctx}, ctx_{ctx} {
+        Parser(ReadStream & from, Context & ctx): lexer_{from, ctx}, ctx_{ctx} {
             // contract from lexer is first token is new line which we use to initialize the indent stack 
             Token t = lexer_.next();
             if (t == TokenKind::Newline) {
@@ -24,7 +24,7 @@ namespace kiddo::dolang {
 
         /** Parses the program. 
          
-            Returns nullptr on error, in which case the SDK error is set and the context has the location of the error (see meta::Context::error()).
+            Returns nullptr on error, in which case the SDK error is set and the context has the location of the error (see Context::error()).
          */
         std::unique_ptr<ast::Node> parse() {
             auto result = PROGRAM();
@@ -1371,7 +1371,7 @@ namespace kiddo::dolang {
             return Token::invalid(loc, ctx_.literal(std::move(msg)));
         }
 
-        /** Raises the error for the rejected token t. If the token is invalid, its own message (why the input is invalid) is raised instead of the given msg, as that is the actual cause. Returns nullptr, like meta::Context::error().
+        /** Raises the error for the rejected token t. If the token is invalid, its own message (why the input is invalid) is raised instead of the given msg, as that is the actual cause. Returns nullptr, like Context::error().
          */
         std::nullptr_t unexpected(Token const & t, String msg) {
             if (t == TokenKind::Invalid)
@@ -1380,7 +1380,7 @@ namespace kiddo::dolang {
         }
 
         Lexer lexer_;
-        meta::Context & ctx_;
+        Context & ctx_;
 
     }; // dolang::Parser
 

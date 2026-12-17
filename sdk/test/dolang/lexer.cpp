@@ -3,14 +3,14 @@
 
 #include <platform/tests.h>
 #include <kiddo/dolang/lexer.h>
-#include <kiddo/dolang/metadata.h>
+#include <kiddo/dolang/context.h>
 
 using namespace kiddo;
 using namespace kiddo::dolang;
 
 namespace {
 
-    /** Context for a single test. Creates the meta context used by the helpers below for the duration of the test, so that all symbols, literals and types are released at the end of the test and the heap is left as it was found (tests of other modules check exact heap usage).
+    /** Context for a single test. Creates the doLang context used by the helpers below for the duration of the test, so that all symbols, literals and types are released at the end of the test and the heap is left as it was found (tests of other modules check exact heap usage).
      */
     class TestContext {
     public:
@@ -18,12 +18,12 @@ namespace {
         /** Clears any error the test left behind, so that it does not leak into the following tests. */
         ~TestContext() { ctx.clearError(); current_ = nullptr; }
 
-        static meta::Context & current() { ASSERT(current_ != nullptr); return *current_; }
+        static Context & current() { ASSERT(current_ != nullptr); return *current_; }
 
-        meta::Context ctx;
+        Context ctx;
 
     private:
-        static inline meta::Context * current_ = nullptr;
+        static inline Context * current_ = nullptr;
     };
 
     /** Lexes the given source until the end of file and returns all tokens (without the final EndOfFile), including the initial newline.

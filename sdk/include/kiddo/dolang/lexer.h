@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstring>
 
-#include <kiddo/dolang/metadata.h>
+#include <kiddo/dolang/context.h>
 
 namespace kiddo::dolang {
 
@@ -231,7 +231,7 @@ namespace kiddo::dolang {
     class Lexer {
     public:
         /** Creates lexer reading from given stream. Symbols and text literals of the tokens are interned in the given context, which must outlive the tokens. */
-        Lexer(ReadStream & from, meta::Context & ctx): from_{from}, ctx_{ctx} {}
+        Lexer(ReadStream & from, Context & ctx): from_{from}, ctx_{ctx} {}
 
         Token next() {
             // if we are at the beginning of the input, always parse newline telling the initial indent
@@ -544,7 +544,7 @@ namespace kiddo::dolang {
         }
 
         ReadStream & from_;
-        meta::Context & ctx_;
+        Context & ctx_;
         Location loc_{0, 1};
         char last_ = '\0';
         bool parseComments_ = true;
