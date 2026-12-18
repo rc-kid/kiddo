@@ -5,10 +5,6 @@
 
 #include <kiddo/dolang/symbol.h>
 
-namespace kiddo::dolang::ast {
-    class FunType;
-}
-
 /** Dolang metadata descriptors 
  */
 namespace kiddo::dolang {
@@ -25,7 +21,6 @@ namespace kiddo::dolang {
         Map,
         Tuple,
         Function,
-        FunctionSignature,
     };
 
     /** Base class of all types. 
@@ -147,46 +142,5 @@ namespace kiddo::dolang {
         };
 
     };  // FunctionType
-
-    /** Function Type with attribute names and default values. 
-     */
-    class FunctionSignature : public Type {
-    public:
-        static constexpr TypeKind KIND = TypeKind::FunctionSignature;
-
-        FunctionType const * type() const { return type_; }
-        ast::FunType const * ast() const { return ast_; }
-
-    private:
-        friend class Type;
-        friend class Context;
-
-        FunctionSignature(FunctionType const * type, ast::FunType const * ast):
-            Type{KIND},
-            type_{type},
-            ast_{ast} {
-        }
-
-        // actual function type, which is canonical and can be used for type checking
-        FunctionType const * type_;
-        // AST node that describes the full signature (argument names, default values, etc.)
-        ast::FunType const * ast_;
-
-        struct Hash {
-            size_t operator()(FunctionSignature const * t) const {
-                size_t h = std::hash<FunctionType const *>{}(t->type_);
-                h = h * 31 + std::hash<ast::FunType const *>{}(t->ast_);
-                return h;
-            }
-        };
-
-        struct Eq {
-            bool operator()(FunctionSignature const * a, FunctionSignature const * b) const {
-                return (a->type_ == b->type_) && (a->ast_ == b->ast_);
-            }            
-        };
-
-
-    }; // FunctionSignature
 
 } // namespace kiddo::dolang

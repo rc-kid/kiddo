@@ -20,11 +20,11 @@ namespace kiddo::dolang {
     public:
 
         Context() {
-            void_ = getOrCreate(Symbol{});
-            int_ = getOrCreate(symbol("int"));
-            num_ = getOrCreate(symbol("num"));
-            bool_ = getOrCreate(symbol("bool"));
-            text_ = getOrCreate(symbol("text"));
+            void_ = getOrCreateNamedType(Symbol{});
+            int_ = getOrCreateNamedType(symbol("int"));
+            num_ = getOrCreateNamedType(symbol("num"));
+            bool_ = getOrCreateNamedType(symbol("bool"));
+            text_ = getOrCreateNamedType(symbol("text"));
         }
 
         /** Deletes all types created by the context and clears the interning pools. Any symbols, literals and types obtained from it (including those stored in the ast nodes) are invalid afterwards.
@@ -34,8 +34,6 @@ namespace kiddo::dolang {
                 delete i.second;
             for (auto * f : functions_)
                 delete f;
-            for (auto * s : signatures_)
-                delete s;
             // assigning empty sets releases the bucket arrays as well, which clear() would keep
             symbols_ = std::unordered_set<String>{};
             literals_ = std::unordered_set<String>{};
@@ -67,18 +65,6 @@ namespace kiddo::dolang {
                 return *i;
             FunctionType * result = new FunctionType{std::move(candidate)};
             functions_.insert(result);
-            return result;
-        }
-
-        /** Returns the interned function signature for the given function type and AST node.
-         */
-        FunctionSignature const * functionSignature(FunctionType const * type, ast::FunType const * ast) {
-            FunctionSignature candidate{type, ast};
-            auto i = signatures_.find(&candidate);
-            if (i != signatures_.end())
-                return *i;
-            FunctionSignature * result = new FunctionSignature{std::move(candidate)};
-            signatures_.insert(result);
             return result;
         }
 
@@ -123,7 +109,9 @@ namespace kiddo::dolang {
         }
         //@}
 
-        NamedType * getOrCreate(Symbol name) {
+        /** Returns the named type with given name, creating it if it does not exist yet.
+         */
+        NamedType * getOrCreateNamedType(Symbol name) {
             auto i = named_.find(name);
             if (i == named_.end()) {
                 NamedType * x = new NamedType{name};
@@ -132,7 +120,9 @@ namespace kiddo::dolang {
             return i->second;
         }
 
-        NamedType const * get(Symbol name) const {
+        /** Returns the named type with given name, or nullptr if there is no such type.
+         */
+        NamedType const * namedType(Symbol name) const {
             auto i = named_.find(name);
             if (i == named_.end())
                 return nullptr;
@@ -167,7 +157,6 @@ namespace kiddo::dolang {
 
         std::unordered_map<Symbol, NamedType *> named_;
         std::unordered_set<FunctionType *, FunctionType::Hash, FunctionType::Eq> functions_;
-        std::unordered_set<FunctionSignature *, FunctionSignature::Hash, FunctionSignature::Eq> signatures_;
 
         NamedType const * void_;
         NamedType const * int_;

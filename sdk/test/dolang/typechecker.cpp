@@ -64,7 +64,7 @@ TEST(dolang, typechecker_voidFunction_noArgs) {
     ast::Node * f = p->child(0);
     EXPECT(f->is<ast::NamedFunction>());
     // no arguments and void return
-    EXPECT(f->type->as<FunctionSignature>()->type() == ctx.function(ctx.voidType(), {}));
+    EXPECT(f->type == ctx.function(ctx.voidType(), {}));
     // returning number is an error
     EXPECT(fails("fun f()\n  return 42\n", ctx));
 }
@@ -79,7 +79,7 @@ TEST(dolang, typechecker_numFunction_noArgs) {
     ast::Node * f = p->child(0);
     EXPECT(f->is<ast::NamedFunction>());
     // no arguments and num return
-    EXPECT(f->type->as<FunctionSignature>()->type() == ctx.function(ctx.numType(), {}));
+    EXPECT(f->type == ctx.function(ctx.numType(), {}));
     // expect failure when returning void from a function that returns num
     EXPECT(fails("fun f() -> num\n  return\n", ctx));
 }
@@ -94,5 +94,5 @@ TEST(dolang, typechecker_numFunction_withArgs) {
     ast::Node * f = p->child(0);
     EXPECT(f->is<ast::NamedFunction>());
     // two arguments and num return
-    EXPECT(f->type->as<FunctionSignature>()->type() == ctx.function(ctx.numType(), {ctx.numType(), ctx.numType()}));
+    EXPECT(f->type == ctx.function(ctx.numType(), {ctx.numType(), ctx.numType()}));
 }

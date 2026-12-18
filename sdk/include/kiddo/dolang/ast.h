@@ -100,7 +100,7 @@ namespace kiddo::dolang::ast {
         /** Returns true if this node is of the given type.
          */
         template<typename T>
-        bool is() { return kind == T::KIND; }
+        bool is() const { return kind == T::KIND; }
 
         /** Converts the node to given type, or returns nullptr if type mismatch.
          
@@ -110,6 +110,14 @@ namespace kiddo::dolang::ast {
         T * as() { 
             if (kind == T::KIND)
                 return static_cast<T*>(this);
+            else
+                return nullptr;
+        }
+
+        template<typename T>
+        T const * as() const { 
+            if (kind == T::KIND)
+                return static_cast<T const *>(this);
             else
                 return nullptr;
         }
