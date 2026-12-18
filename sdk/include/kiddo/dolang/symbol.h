@@ -79,6 +79,11 @@ namespace kiddo::dolang {
 
 } // namespace kiddo::dolang
 
+template<typename POOL>
+inline void write(Writer & w, kiddo::dolang::Interner<POOL> s) {
+    write(w, s.c_str());
+}
+
 namespace std {
 
     template<>

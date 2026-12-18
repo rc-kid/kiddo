@@ -279,9 +279,11 @@ namespace kiddo::dolang::ast {
         TokenKind binding;
         Symbol name;
 
-        unique_ptr<Node> type;
+        unique_ptr<Node> typeAst;
         unique_ptr<Node> value;
     };
+
+    class Arg;
 
     /** Function type, i.e. the signature of a function without a body: arguments (a List of Arg nodes) and optional return type. Base class for function literals, named functions and event types, which all print and store the signature the same way. 
 
@@ -298,6 +300,9 @@ namespace kiddo::dolang::ast {
 
         bool optionalReturn() const { return optionalReturn_; }
         void setOptionalReturn(bool optional) { optionalReturn_ = optional; }
+
+        Arg const * getArg(Symbol name) const;
+        Arg const * getArg(uint32_t i) const;
 
     protected:
 
@@ -356,7 +361,7 @@ namespace kiddo::dolang::ast {
 
         Symbol name() const { return name_; }
 
-        unique_ptr<Node> type;
+        unique_ptr<Node> typeAst;
 
         /** Default value. 
          */
@@ -433,7 +438,7 @@ namespace kiddo::dolang::ast {
         
         Symbol name;
 
-        unique_ptr<Node> type;
+        unique_ptr<Node> typeAst;
     }; 
 
     class MapType : public Node {

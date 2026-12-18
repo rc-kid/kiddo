@@ -3,6 +3,27 @@
 
 namespace kiddo::dolang::ast {
 
+    Arg const * FunType::getArg(Symbol name) const {
+        if (args == nullptr)
+            return nullptr;
+        for (Node * child : *args) {
+            Arg * arg = child->as<Arg>();
+            ASSERT(arg != nullptr);
+            if (arg->name() == name)
+                return arg;
+        }
+        return nullptr;
+    }
+
+    Arg const * FunType::getArg(uint32_t i) const {
+        if (args == nullptr)
+            return nullptr;
+        Node * child = args->child(i);
+        Arg * arg = child->as<Arg>();
+        ASSERT(arg != nullptr);
+        return arg;
+    }
+
     void DebugPrinter::header(Node const * node, uint32_t indent) {
         for (uint32_t i = 0; i < indent; ++i)
             w_.putChar(' ');
@@ -109,8 +130,8 @@ namespace kiddo::dolang::ast {
             case Kind::VarDecl: {
                 auto n = static_cast<VarDecl const *>(node);
                 w_ << " " << n->binding << " " << n->name.c_str();
-                if (n->type != nullptr)
-                    child(n->type.get(), indent);
+                if (n->typeAst != nullptr)
+                    child(n->typeAst.get(), indent);
                 if (n->value != nullptr)
                     child(n->value.get(), indent);
                 break;
@@ -139,8 +160,8 @@ namespace kiddo::dolang::ast {
             case Kind::Arg: {
                 auto n = static_cast<Arg const *>(node);
                 w_ << " " << n->name().c_str();
-                if (n->type != nullptr)
-                    child(n->type.get(), indent);
+                if (n->typeAst != nullptr)
+                    child(n->typeAst.get(), indent);
                 if (n->value != nullptr)
                     child(n->value.get(), indent);
                 if (n->pattern != nullptr)
@@ -164,8 +185,8 @@ namespace kiddo::dolang::ast {
             case Kind::FieldType: {
                 auto n = static_cast<FieldType const *>(node);
                 w_ << " " << n->name.c_str();
-                if (n->type != nullptr)
-                    child(n->type.get(), indent);
+                if (n->typeAst != nullptr)
+                    child(n->typeAst.get(), indent);
                 break;
             }
             case Kind::Assign: {

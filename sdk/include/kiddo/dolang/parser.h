@@ -96,7 +96,7 @@ namespace kiddo::dolang {
             auto l = POP(kind).loc;
             auto result = std::make_unique<ast::VarDecl>(kind, l, POP(TokenKind::Identifier).asSymbol());
             if (condPop(TokenKind::opColon))
-                result->setChild(result->type, TRY_ORELSE(TYPE(), return nullptr));
+                result->setChild(result->typeAst, TRY_ORELSE(TYPE(), return nullptr));
             if (condPop(TokenKind::opAssign))
                 result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             return result;
@@ -149,7 +149,7 @@ namespace kiddo::dolang {
         unique_ptr<ast::Node> PARAM() {
             auto result = std::make_unique<ast::Arg>(POP(TokenKind::Identifier));
             POP(TokenKind::opColon);
-            result->setChild(result->type, TRY_ORELSE(TYPE(), return nullptr));
+            result->setChild(result->typeAst, TRY_ORELSE(TYPE(), return nullptr));
             if (condPop(TokenKind::opAssign))
                 result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             return result;
@@ -162,7 +162,7 @@ namespace kiddo::dolang {
         unique_ptr<ast::Node> LAMBDA_ARG() {
             auto result = std::make_unique<ast::Arg>(POP(TokenKind::Identifier));
             if (condPop(TokenKind::opColon))
-                result->setChild(result->type, TRY_ORELSE(TYPE(), return nullptr));
+                result->setChild(result->typeAst, TRY_ORELSE(TYPE(), return nullptr));
             if (condPop(TokenKind::kwIs))
                 result->setChild(result->pattern, TRY_ORELSE(PATTERN(), return nullptr));
             return result;
@@ -198,7 +198,7 @@ namespace kiddo::dolang {
             }
             auto result = std::make_unique<ast::Arg>(POP(TokenKind::Identifier));
             if (condPop(TokenKind::opColon))
-                result->setChild(result->type, TRY_ORELSE(TYPE(), return nullptr));
+                result->setChild(result->typeAst, TRY_ORELSE(TYPE(), return nullptr));
             if (condPop(TokenKind::opAssign))
                 result->setChild(result->value, TRY_ORELSE(EXPR(), return nullptr));
             return result;
@@ -840,7 +840,7 @@ namespace kiddo::dolang {
         unique_ptr<ast::Node> FIELD_TYPE() {
             auto result = std::make_unique<ast::FieldType>(POP(TokenKind::Identifier));
             if (condPop(TokenKind::opColon))
-                result->setChild(result->type, TRY_ORELSE(TYPE(), return nullptr));
+                result->setChild(result->typeAst, TRY_ORELSE(TYPE(), return nullptr));
             return result;
         }
 

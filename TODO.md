@@ -1,5 +1,11 @@
 # Checklist
 
+- front panel - make round inned edges in the dpad
+
+
+
+# Checklist
+
 - looks like LCSC is offering very reasonable acrylic front panels with cutouts, would cost around 1 USD per unit in 100 batch, which is a lot cheaper than the transparent 3d printed case (!!!)
 - there seem to be 3v3 neopixels - this could be useful for kidDo proper as well (now tested in lego remote)
 - volume down not centered properly

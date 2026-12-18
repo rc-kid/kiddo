@@ -25,14 +25,24 @@ namespace kiddo::dolang {
                 if (n->value == nullptr) {
                     ASSERT(f_ != nullptr);
                     if (f_->type()->ret() != ctx_.voidType()) {
-                        ctx_.error(n->loc, "invalid return type");
+                        // TODO type printing
+                        ctx_.error(n->loc, STR("Must return value of type "));
                         return nullptr;
                     }
                     n->type = ctx_.voidType();
                 } else {
+                    auto retType = TRY_ORELSE(typecheck(n->value.get()), return nullptr);
+                    if (f_->type()->ret() != retType) {
+                        // TODO type printing
+                        ctx_.error(n->loc, STR("Must return value of type "));
+                        return nullptr;
+                    }
                     n->type = TRY_ORELSE(typecheck(n->value.get()), return nullptr);
                 }
                 // TODO mark the block as returning a value so that we can disallow any statements after return? 
+            )
+            CASE(ast::SymbolName,
+                node->type = TRY_ORELSE(getTypeForVariable(n->name, n), return nullptr);
             )
             // named function or method
             CASE(ast::NamedFunction,
@@ -96,10 +106,22 @@ namespace kiddo::dolang {
             for (ast::Node * child : *l) {
                 ast::Arg * arg = child->as<ast::Arg>();
                 ASSERT(arg != nullptr);
-                args.push_back(TRY_ORELSE(typecheck(arg->type.get()), return nullptr));
+                arg->type = TRY_ORELSE(getTypeFor(arg->typeAst.get()), return nullptr);
+                args.push_back(arg->type);
             }
         }
         return ctx_.voidType();
+    }
+
+    Type const * Typechecker::getTypeForVariable(Symbol name, ast::Node * node) {
+        // TODO this only works for local variables now, must be extended with globals and should also be extended from figuring out captured variables and struff, which we can then embed in the ast itself
+        ASSERT(f_ != nullptr);
+        ast::Arg const * arg = f_->ast()->getArg(name);
+        if (arg == nullptr) {
+            ctx_.error(node->loc, STR("Unknown variable " << name));  
+            return nullptr;
+        }
+        return arg->type;
     }
 
 } // namespace kiddo::dolang

@@ -139,9 +139,9 @@ namespace kiddo::dolang::ast {
                         UNREACHABLE;
                 }
                 w_ << n->name.c_str();
-                if (n->type != nullptr) {
+                if (n->typeAst != nullptr) {
                     w_ << " : ";
-                    visit(n->type.get(), indent);
+                    visit(n->typeAst.get(), indent);
                 }
                 if (n->value != nullptr) {
                     w_ << " = ";
@@ -173,9 +173,9 @@ namespace kiddo::dolang::ast {
             )
             CASE(Arg,
                 w_ << n->name().c_str();
-                if (n->type != nullptr) {
+                if (n->typeAst != nullptr) {
                     w_ << " : ";
-                    visit(n->type.get(), indent);
+                    visit(n->typeAst.get(), indent);
                 }
                 if (n->value != nullptr) {
                     w_ << " = ";
@@ -214,9 +214,9 @@ namespace kiddo::dolang::ast {
             )
             CASE(FieldType,
                 w_ << n->name.c_str();
-                if (n->type != nullptr) {
+                if (n->typeAst != nullptr) {
                     w_ << " : ";
-                    visit(n->type.get(), indent);
+                    visit(n->typeAst.get(), indent);
                 }
             )
             CASE(MapType,

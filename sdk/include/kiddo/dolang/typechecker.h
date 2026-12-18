@@ -56,6 +56,8 @@ namespace kiddo::dolang {
 
         Type const * getTypeForFunctionArguments(ast::Node * node, std::vector<Type const *> & args);
 
+        Type const * getTypeForVariable(Symbol name, ast::Node * node);
+
         // current context, used for interning symbols and literals and for creating types
         Context & ctx_;
 
