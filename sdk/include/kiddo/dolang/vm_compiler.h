@@ -20,17 +20,23 @@ namespace kiddo::dolang {
 
     private:
 
+        static constexpr uint32_t INVALID_SLOT = static_cast<uint32_t>(-1);
+
         Compiler(Context & ctx):
             ctx_{ctx} {
         }
 
-        void compile(ast::Node const * node);
+        uint32_t compile(ast::Node const * node);
 
-        void compileProgram(ast::Program const * n);
-        void compileNamedFunction(ast::NamedFunction const * n);
-        void compileBlock(ast::Block const * n);
-        void compileReturn(ast::Return const * n);
+        uint32_t compileProgram(ast::Program const * n);
+        uint32_t compileNamedFunction(ast::NamedFunction const * n);
+        uint32_t compileBlock(ast::Block const * n);
+        uint32_t compileReturn(ast::Return const * n);
+        uint32_t compileBinaryOp(ast::BinaryOp const * n);
+        uint32_t compileNumber(ast::Number const * n);
 
+
+        uint32_t implicitCast(uint32_t slot, Type const * from, Type const * to);
 
         /** Compile time function context.
          */
@@ -51,6 +57,13 @@ namespace kiddo::dolang {
                 f.addInstruction(ins);
                 return *this;
             }
+
+            uint32_t getFreeSlot(uint32_t numSlots = 1) {
+                uint32_t result = f.numRegisters();
+                f.addRegisters(numSlots);
+                return result;
+            }
+
         };
 
         Context & ctx_;

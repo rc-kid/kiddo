@@ -58,3 +58,16 @@ TEST(dolang, compiler_voidFunction_noArgs) {
         Instruction::RET()
     }}));
 }
+
+TEST(dolang, compiler_numFunction_noArgs) {
+    Context ctx;
+    auto program = compile("fun f() -> num\n  return 42 + 23\n", ctx);
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    EXPECT(sameFunction(program->function(0), Function{0, {
+        Instruction::LOADF(0, 42),
+        Instruction::LOADF(1, 23),
+        Instruction::ADDF(2, 0, 1),
+        Instruction::RETV(2)
+    }}));
+}

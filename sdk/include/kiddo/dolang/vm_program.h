@@ -23,12 +23,17 @@ namespace kiddo::dolang {
 
         uint32_t numRegisters() const { return numRegisters_; }
 
+        void addRegisters(uint32_t num) {
+            numRegisters_ += num;
+        }
+
         /** Returns the number of slots occupied by the function's arguments, which are at the beginning of its frame.
          */
         uint32_t numArgSlots() const { return numArgSlots_; }
 
         Function(uint32_t numArgSlots):
-            numArgSlots_{numArgSlots} {
+            numArgSlots_{numArgSlots},
+            numRegisters_{numArgSlots} {
         }
 
         /** Creates a function whose arguments occupy the given number of slots.

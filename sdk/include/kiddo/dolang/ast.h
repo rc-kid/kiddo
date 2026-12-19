@@ -249,6 +249,11 @@ namespace kiddo::dolang::ast {
         }
 
         float num;
+
+        bool isInteger() const { return std::floor(num) == num; }
+
+        bool isInt16() const { return isInteger() && num >= std::numeric_limits<int16_t>::min() && num <= std::numeric_limits<int16_t>::max(); }
+
     };         
 
     class Text : public Node {
