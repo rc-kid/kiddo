@@ -136,6 +136,14 @@ namespace kiddo::dolang {
     class Program {
     public:
 
+        Program() = default;
+
+        Program(Program && other):
+            functions_{std::move(other.functions_)},
+            nativeFunctions_{std::move(other.nativeFunctions_)},
+            numGlobalSlots_{other.numGlobalSlots_} {
+        }
+
         Function const * function(uint32_t index) const {
             ASSERT(index < functions_.size());
             return & functions_[index];
@@ -162,8 +170,6 @@ namespace kiddo::dolang {
         void addGlobalSlots(uint32_t num) {
             numGlobalSlots_ += num;
         }
-
-        Program() = default;
 
         Program & operator << (Function function) {
             functions_.emplace_back(std::move(function));

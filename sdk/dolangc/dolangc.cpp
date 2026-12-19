@@ -4,6 +4,7 @@
 #include <kiddo/dolang/parser.h>
 #include <kiddo/dolang/pretty_printer.h>
 #include <kiddo/dolang/typechecker.h>
+#include <kiddo/dolang/vm_compiler.h>
 
 namespace kiddo::hal::device {
     void initializeNoWindow();
@@ -68,6 +69,15 @@ int main(int argc, char * argv[]) {
     StringBuilder sb;
     dolang::ast::PrettyPrinter::print(sb.writer(), ast.get());
     std::cout << sb.str().c_str() << std::endl;
+
+    auto program = dolang::Compiler::compile(ast->as<dolang::ast::Program>(), ctx);
+    if (program == nullptr) {
+        StringBuilder sb;
+        sb.writer() << "Compiler error: " << (getError() != nullptr ? getError() : "unknown error");
+        std::cerr << sb.str().c_str() << std::endl;
+        return 1;
+    }
+    std::cout << "Compiled " << program->numFunctions() << " functions" << std::endl;
 
     return 0;
 }    
