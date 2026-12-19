@@ -86,7 +86,7 @@ TEST(dolang, typechecker_numFunction_noArgs) {
 
 TEST(dolang, typechecker_numFunction_withArgs) {
     Context ctx;
-    auto program = typecheck("fun f(a: num, b: num) -> num\n  return a\n", ctx);
+    auto program = typecheck("fun f(a: num, b: num) -> num\n  return a + b\n", ctx);
     EXPECT(program->type == ctx.voidType());
     auto p = program->as<ast::Program>();
     CHECK(p != nullptr);

@@ -12,6 +12,7 @@ namespace kiddo::dolang {
             CASE(Return)
             CASE(SymbolName)
             CASE(NamedFunction)
+            CASE(BinaryOp)
 #undef CASE
             default:
                 LOG(LL_ERROR, "Unhandled node kind " << node->kind);
@@ -78,6 +79,24 @@ namespace kiddo::dolang {
 
     Type const * Typechecker::checkNamedMethod(ast::NamedFunction * n) {
         UNIMPLEMENTED;
+    }
+
+    Type const * Typechecker::checkBinaryOp(ast::BinaryOp * n) {
+        auto lhs = TRY_ORELSE(typecheck(n->left.get()), return nullptr);
+        auto rhs = TRY_ORELSE(typecheck(n->right.get()), return nullptr);
+        switch (n->op()) {
+            case TokenKind::opAdd:
+            case TokenKind::opSub:
+            case TokenKind::opMul:
+            case TokenKind::opDiv:
+                if (lhs == ctx_.numType() && rhs == ctx_.numType())
+                    return ctx_.numType();
+                UNIMPLEMENTED;
+                break;
+            default:
+                UNIMPLEMENTED;
+        }
+        UNREACHABLE;
     }
 
     Type const * Typechecker::toType(ast::Node * node) {

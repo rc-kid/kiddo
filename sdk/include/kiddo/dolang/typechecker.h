@@ -58,6 +58,7 @@ namespace kiddo::dolang {
         Type const * checkSymbolName(ast::SymbolName * n);
         Type const * checkNamedFunction(ast::NamedFunction * n);
         Type const * checkNamedMethod(ast::NamedFunction * n);
+        Type const * checkBinaryOp(ast::BinaryOp * n);
 
         /** Converts ast in a type specification position (argument types, return types, etc.) to the type it represents. Stores the type in the node and returns it. Unlike typecheck, must only be used on asts in type specification position.
          */
