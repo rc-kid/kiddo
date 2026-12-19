@@ -32,10 +32,29 @@ namespace {
         return Compiler::compile(program, ctx);
     }
 
+    /** Compares the compiled function against the expected one, printing both if they differ.
+     */
+    bool sameFunction(Function const * actual, Function const & expected) {
+        if (*actual == expected)
+            return true;
+        LOG(LL_ERROR, "Function mismatch, expected:\n    " << expected << "\ngot:\n    " << *actual);
+        return false;
+    }
+
 } // anonymous namespace
 
 TEST(dolang, compiler_empty) {
     Context ctx;
     auto program = compile("\n", ctx);
     EXPECT(program != nullptr);
+}
+
+TEST(dolang, compiler_voidFunction_noArgs) {
+    Context ctx;
+    auto program = compile("fun f()\n  return\n", ctx);
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    EXPECT(sameFunction(program->function(0), Function{0, {
+        Instruction::RET()
+    }}));
 }

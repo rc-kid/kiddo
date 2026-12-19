@@ -109,6 +109,8 @@ namespace kiddo::dolang {
 
         Type const * ret() const { return ret_; }
 
+        uint32_t numArgs() const { return static_cast<uint32_t>(args_.size()); }
+
         
     private:
 

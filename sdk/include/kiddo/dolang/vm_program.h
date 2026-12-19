@@ -27,10 +27,8 @@ namespace kiddo::dolang {
          */
         uint32_t numArgSlots() const { return numArgSlots_; }
 
-        /** Creates a function that takes no arguments.
-         */
-        Function(std::initializer_list<Instruction> instructions):
-            Function{0, instructions} {
+        Function(uint32_t numArgSlots):
+            numArgSlots_{numArgSlots} {
         }
 
         /** Creates a function whose arguments occupy the given number of slots.
@@ -49,6 +47,26 @@ namespace kiddo::dolang {
             instructions_{std::move(other.instructions_)},
             numRegisters_{other.numRegisters_},
             numArgSlots_{other.numArgSlots_} {
+        }
+
+        void addInstruction(Instruction ins) {
+            instructions_.push_back(ins);
+        }
+
+        /** Two functions are equal if they have the same instructions and metadata. Used mostly in tests to compare compiled functions against the expected ones.
+         */
+        bool operator == (Function const & other) const {
+            return numArgSlots_ == other.numArgSlots_ && numRegisters_ == other.numRegisters_ && instructions_ == other.instructions_;
+        }
+
+        bool operator != (Function const & other) const { return ! (*this == other); }
+
+        /** Writes the function metadata followed by its instructions, one per line.
+         */
+        friend void write(Writer & w, Function const & f) {
+            w << "args: " << f.numArgSlots_ << ", registers: " << f.numRegisters_;
+            for (Instruction const & ins : f.instructions_)
+                w << "\n    " << ins;
         }
 
     private:

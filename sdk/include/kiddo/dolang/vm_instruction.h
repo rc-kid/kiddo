@@ -134,6 +134,9 @@ namespace kiddo::dolang {
 
         Instruction() = default;
 
+        constexpr bool operator == (Instruction const & other) const { return bits_ == other.bits_; }
+        constexpr bool operator != (Instruction const & other) const { return bits_ != other.bits_; }
+
         friend void write(Writer & w, Instruction const & ins) {
             w << Instruction::opcodeToStr(ins.opcode());
             switch (encoding(ins.opcode())) {
