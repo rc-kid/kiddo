@@ -1,7 +1,9 @@
 #pragma once
 
 #include <kiddo/kiddo.h>
+#include <kiddo/dolang/symbol.h>
 #include <kiddo/dolang/lexer.h>
+#include <kiddo/dolang/ast_token.h>
 
 namespace kiddo::dolang {
     class Type;
@@ -932,4 +934,849 @@ inline void write(Writer & w, kiddo::dolang::ast::Kind kind) {
 
 inline void write(Writer & w, kiddo::dolang::ast::Node const * node) {
     kiddo::dolang::ast::DebugPrinter::print(w, node);
+}
+
+
+// new below
+
+namespace kiddo::dolang2::ast {
+
+    enum class Kind {
+        Block,
+        Identifier,
+        Number,
+        Arg,
+        FunDecl,
+        Lambda,
+        Function,
+        Method,
+        // top level statements
+        UseDecl,
+        GlobalDecl,
+        ConstDecl,
+        // statements
+        LetDecl,
+        Break,
+        Continue,
+        Return,
+        If,
+        MatchCase,
+        Match,
+        While,
+        For,
+        Test,
+        Write,
+
+
+
+
+        // expressions
+        BinaryOp,
+        UnaryOp,
+        Member,
+        CallArg,
+        Call,
+
+        // types
+        ArrayType,
+        TupleField,
+        TupleType,
+        MapType,
+
+    }; 
+
+    /** Template for an AST node. 
+     
+        Each node has source code location and a kind, which we use for RTTI. Note that the kind corresponds to the actual type of the node, not its semantic meaning.
+     */
+    class Node {
+    public:
+        virtual ~Node() = default;
+
+        Node(Node const &) = delete;
+        Node & operator = (Node const &) = delete;
+
+        Kind kind() const { return kind_; }
+
+        Location loc() const { return loc_; }
+
+
+    protected:
+        Node(Kind kind, Location loc): kind_{kind}, loc_{loc} { }
+    private:
+        Kind kind_;
+        Location loc_;
+    }; 
+
+    template<typename T>
+    class List : public Node {
+    public:
+
+        List(List<T> && other):
+            Node{other.kind(), other.loc()},
+            children_{std::move(other.children_)} {
+        }
+
+        ~List() override {
+            for (Node * child : children_)
+                delete child;
+        }
+
+        using iterator = typename std::vector<T *>::iterator;
+        using const_iterator = typename std::vector<T *>::const_iterator;
+
+        uint32_t numChildren() const { return static_cast<uint32_t>(children_.size()); }
+
+        iterator begin() { return children_.begin(); }
+        iterator end() { return children_.end(); }
+
+        const_iterator begin() const { return children_.begin(); }
+        const_iterator end() const { return children_.end(); }
+
+        T * child(uint32_t i) const {
+            ASSERT(i < children_.size());
+            return children_[i];
+        }
+
+        /** Appends given node to the list. 
+         */
+        T * addChild(unique_ptr<T> child) {
+            ASSERT(child != nullptr);
+            T * result = child.release();
+            children_.push_back(result);
+            return result;
+        }
+
+        bool multiline() const {
+            // TODO we can figure this out from the location information in the children, useful only for printing really
+            UNIMPLEMENTED;
+        }
+
+    protected:
+
+        List(Kind kind, Location loc): Node{kind, loc} { }
+
+    private:
+        std::vector<T *> children_;
+    };
+
+
+    /** Block statement which is simply a sequence of statements. 
+     */
+    class Block : public List<Node> {
+    public:
+        static constexpr Kind KIND = Kind::Block;
+
+        Block(Location l): List<Node>(KIND, l) {}
+    }; 
+
+    /** Identifier is simple AST node holding just a symbol. 
+     
+        It is used inside expressions as well as in more complex forms, such as function calls where we also want to preserve the symbol location (which the symbol alone would not give).
+     */
+    class Identifier : public Node {
+    public:
+
+        static constexpr Kind KIND = Kind::Identifier;
+
+        Identifier(Symbol name, Location l) : 
+            Node{KIND, l}, 
+            name_{name} {
+        }
+
+        Identifier(Token const & t): 
+            Node{KIND, t.loc}, 
+            name_{t.asSymbol()} {
+        }
+
+        Symbol name() const { return name_; }
+
+    private:
+        Symbol name_;
+    };
+
+    class Number : public Node {
+    public:
+
+        static constexpr Kind KIND = Kind::Number;
+
+        float num() const { return num_; }
+
+        bool isInteger() const { return std::floor(num_) == num_; }
+
+        bool isInt16() const { 
+            return isInteger() && num_ >= std::numeric_limits<int16_t>::min() && num_ <= std::numeric_limits<int16_t>::max(); 
+        }
+
+    private:
+
+        float num_;
+
+    };
+
+    /** Function argument, which contains the argument name, type and defualt value. 
+     
+        Type and default value are optional. In such case the type must be inferred by the typechecker.
+     */
+    class Arg : public Node {
+    public:
+
+        static constexpr Kind KIND = Kind::Arg;
+
+        Arg(Symbol name, Location l): 
+            Node{KIND, l}, 
+            name_{name} {
+        }
+
+        ~Arg() override {
+            delete typeAst_;
+            delete defaultValue_;
+        }
+
+        Symbol name() const { return name_; }
+        Node * typeAst() const { return typeAst_; }
+        Node * defaultValue() const { return defaultValue_; }
+
+        bool hasDefaultValue() const { return defaultValue_ != nullptr; }
+
+    private:
+
+        Symbol name_;
+        Node * typeAst_ = nullptr;
+        Node * defaultValue_ = nullptr;
+
+    };
+
+    /** Function declaration.  
+      
+        Consists of the arguments and the return type. Provides iterators over the arguments. Base template for the actual function nodes (Function, Method and Lambda) defined below. 
+        
+        This is also the AST used for function type declarations.
+     */
+    class FunDecl : public List<Arg> {
+    public:
+
+        static constexpr Kind KIND = Kind::FunDecl;
+
+        FunDecl(Location l): List<Arg>{KIND, l} {}
+
+        ~FunDecl() override {
+            delete returnType_;
+        }
+
+        Node * returnType() const { return returnType_; }
+        bool returnOptional() const { return returnOptional_; }
+
+    protected:
+        FunDecl(Kind kind, Location l): List<Arg>{KIND, l} {}
+
+    private:
+
+        Node * returnType_ = nullptr;
+        bool returnOptional_ = false;
+    };
+    
+    /** Lambd (anonymous function). 
+     
+        Has body only and *may* leave the arguments and the return type implicit, in which case theyt are inferred from the expected type (i.e. where we are storing them lambda). If the lambda is not stored anywhere, or is stored in a variable with no hints, the arguments and return type must be explicit.
+     */
+    class Lambda : public FunDecl {
+    public:
+
+        static constexpr Kind KIND = Kind::Lambda;
+
+        // TODO how to create ? 
+
+        ~Lambda() override {
+            delete body_;
+        }
+
+        /** Function body, which has to be a list of statements. 
+         */
+        List * body() const { return body_; }
+
+    private:
+        List * body_ = nullptr;
+    }; 
+
+    /** Named function. 
+     
+        Has function name and body.
+     */
+    class Function : public Lambda {
+    public:
+
+        static constexpr Kind KIND = Kind::Function;
+
+        Symbol name() const { return name_; }
+
+    private:
+       Symbol name_;
+    }; 
+
+    /** Method. 
+     
+        Has method name, object type name and body. 
+     */
+    class Method : public Lambda {
+    public:
+
+        static constexpr Kind KIND = Kind::Method;
+
+        Symbol name() const { return name_; }
+        Symbol className() const { return className_; }
+
+    private:
+        Symbol name_;
+        Symbol className_;
+    };
+
+    /** Use declaration which takes as argument the library name. 
+     */
+    class UseDecl : public Node {
+    public:
+        static constexpr Kind KIND = Kind::UseDecl;
+
+        UseDecl(Location loc, Symbol name): Node{Kind::UseDecl, loc}, name_{name} { }
+
+        Symbol name() const { return name_; }
+    private:
+        Symbol name_;
+    }; // ast::UseDecl
+
+    /** Base template for variable declarations. 
+     
+        Inherited by the GlobalDecl, ConstDecl and LetDecl nodes which do not add any functionality, but determine the binding type of the variable. The location points at the variable name to be declared as this is where the errors should be reported. The type and value are optional, in which case they must be inferred by the typechecker.
+     */
+    class VarDecl : public Node {
+    public:
+
+        Symbol name() const { return name_; }
+        Node * typeAst() const { return typeAst_; }
+        Node * value() const { return value_; }
+
+        void setTypeAst(unique_ptr<Node> typeAst) { 
+            ASSERT(typeAst_ == nullptr);
+            typeAst_ = typeAst.release(); 
+        }
+
+        void setValue(unique_ptr<Node> value) { 
+            ASSERT(value_ == nullptr);
+            value_ = value.release(); 
+        }
+
+    protected: 
+        VarDecl(Kind kind, Location loc, Symbol name): 
+            Node{kind, loc}, 
+            name_{name} { 
+       }
+
+        ~VarDecl() override {
+            delete typeAst_;
+            delete value_;
+        }
+    private:
+        Symbol name_;
+        Node * typeAst_ = nullptr;
+        Node * value_ = nullptr;
+    };
+
+    /** Global variable declaration (global scope only)
+     
+        The location points at the variable name to be declared, as that is where the errors should be reported.
+     */
+    class GlobalDecl : public VarDecl {
+    public:
+        static constexpr Kind KIND = Kind::GlobalDecl;
+
+        GlobalDecl(Token const & t):
+            VarDecl{KIND, t.loc, t.asSymbol()} {
+            ASSERT(t == TokenKind::Identifier);
+        }
+    };
+
+    /** Const variable declaration (global or local scope)
+     
+        The location points at the variable name to be declared, as that is where the errors should be reported.
+     */
+    class ConstDecl : public VarDecl {
+    public:
+        static constexpr Kind KIND = Kind::ConstDecl;
+        
+        ConstDecl(Token const & t):
+            VarDecl{KIND, t.loc, t.asSymbol()} {
+            ASSERT(t == TokenKind::Identifier);
+        }
+    };
+
+    /** Local variable declaration (local scope only)
+     
+        The location points at the variable name to be declared, as that is where the errors should be reported.
+     */
+    class LetDecl : public VarDecl {
+    public:
+        static constexpr Kind KIND = Kind::LetDecl;
+
+        LetDecl(Token const & t):
+            VarDecl{KIND, t.loc, t.asSymbol()} {
+            ASSERT(t == TokenKind::Identifier);
+        }
+    };
+
+    /** Break statement.
+     */
+    class Break : public Node {
+    public:
+        static constexpr Kind KIND = Kind::Break;
+
+        Break(Location loc): Node{Kind::Break, loc} { }
+    };  // ast::Break
+
+    /** Continue statement.
+     */
+    class Continue : public Node {
+    public:
+        static constexpr Kind KIND = Kind::Continue;
+
+        Continue(Location loc): Node{Kind::Continue, loc} { }
+    }; // ast::Continue
+
+    /** Return statement.
+     
+        With optional value. 
+     */
+    class Return : public Node {
+    public:
+        static constexpr Kind KIND = Kind::Return;
+
+        Return(Location loc): Node{Kind::Return, loc} { }
+
+        ~Return() override {
+            delete value_;
+        }
+
+        Node * value() const { return value_; }
+
+        void setValue(unique_ptr<Node> value) { 
+            ASSERT(value_ == nullptr);
+            value_ = value.release(); 
+        }
+
+    private:
+        Node * value_;
+    }; // ast::Return
+
+    /** If statement with condition and true & false cases.
+     
+        The if statement doubles also as the if expression and hence the true and false cases are Nodes not Blocks.
+     */
+    class If : public Node {
+    public:
+        static constexpr Kind KIND = Kind::If;
+
+        If(Location loc): Node{Kind::If, loc} { }
+
+        ~If() override {
+            delete condition_;
+            delete thenCase_;
+            delete elseCase_;
+        }
+
+        Node * condition() const { return condition_; }
+        Node * thenCase() const { return thenCase_; }
+        Node * elseCase() const { return elseCase_; }
+
+        void setCondition(unique_ptr<Node> condition) { 
+            ASSERT(condition_ == nullptr);
+            condition_ = condition.release(); 
+        }
+
+        void setThenCase(unique_ptr<Node> thenCase) { 
+            ASSERT(thenCase_ == nullptr);
+            thenCase_ = thenCase.release(); 
+        }
+
+        void setElseCase(unique_ptr<Node> elseCase) { 
+            ASSERT(elseCase_ == nullptr);
+            elseCase_ = elseCase.release(); 
+        }
+
+    private:
+        Node * condition_;
+        Node * thenCase_;
+        Node * elseCase_;
+    }; // ast::If
+
+    /** Match cases consist of a pattern and a body. 
+     */
+    class MatchCase : public Node {
+    public:
+        static constexpr Kind KIND = Kind::MatchCase;
+
+        ~MatchCase() override {
+            delete pattern_;
+            delete body_;
+        }
+
+        Node * pattern() const { return pattern_; }
+        Node * body() const { return body_; }
+    private:
+        Node * pattern_;
+        Node * body_;
+    }; // ast::MatchCase
+
+    /** Match statement, which is the value matched,  list of match cases and an optional else case. 
+     */
+    class Match : public List<MatchCase> {
+    public:
+        static constexpr Kind KIND = Kind::Match;
+
+        ~Match() override {
+            delete value_;
+            delete elseCase_;
+        }
+
+        Node * value() const { return value_; }
+        Node * elseCase() const { return elseCase_; }
+    private:
+        Node * value_;
+        Node * elseCase_;
+    }; // ast::Match
+
+    /** While loop. 
+     */
+    class While : public Node {
+    public:
+        static constexpr Kind KIND = Kind::While;
+
+        While(Location loc): Node{Kind::While, loc} { }
+
+        ~While() override {
+            delete condition_;
+            delete body_;
+        }
+
+        Node * condition() const { return condition_; }
+        Node * body() const { return body_; }
+
+        void setCondition(unique_ptr<Node> condition) { 
+            ASSERT(condition_ == nullptr);
+            condition_ = condition.release(); 
+        }
+
+        void setBody(unique_ptr<Node> body) { 
+            ASSERT(body_ == nullptr);
+            body_ = body.release(); 
+        }
+
+    private:
+        Node * condition_;
+        Node * body_;
+    }; // ast::While
+
+    class For : public Node {
+    public:
+        static constexpr Kind KIND = Kind::For;
+
+        ~For() override {
+            delete container_;
+            delete step_;
+            delete body_;
+        }
+
+        //Symbol iter() const { return iter_; }
+        //Symbol iter2() const { return iter2_; }
+
+        Node * container() const { return container_; }
+        Node * step() const { return step_; }
+        Node * body() const { return body_; }
+
+        void setContainer(unique_ptr<Node> container) { 
+            ASSERT(container_ == nullptr);
+            container_ = container.release(); 
+        }
+
+        void setStep(unique_ptr<Node> step) { 
+            ASSERT(step_ == nullptr);
+            step_ = step.release(); 
+        }
+
+        void setBody(unique_ptr<Node> body) { 
+            ASSERT(body_ == nullptr);
+            body_ = body.release(); 
+        }
+        
+    private:
+        //Symbol iter_;
+        //Symbol iter2_;
+        Node * container_;
+        Node * step_;
+        Node * body_;
+    }; // ast::For
+
+    class Assign : public Node {
+
+    }; 
+
+    /** Test statement. 
+     
+        Simply verifies that the value evaluates to true at runtime, otherwise stops the program with an error. Useful for testing and debugging.
+     */
+    class Test : public Node {
+    public:
+        static constexpr Kind KIND = Kind::Test;
+
+        Test(Location loc): Node{Kind::Test, loc} { }
+
+        ~Test() override {
+            delete value_;
+        }
+
+        Node * value() const { return value_; }
+
+        void setValue(unique_ptr<Node> value) { 
+            ASSERT(value_ == nullptr);
+            value_ = value.release(); 
+        }
+
+    private:
+        Node * value_;
+    }; // ast::Test
+
+    /** Writes given value to the debug console output. Useful for testing and debugging.
+     */
+    class Write : public Node {
+    public:
+        static constexpr Kind KIND = Kind::Write;
+
+        Write(Location loc): Node{Kind::Write, loc} { }
+
+        ~Write() override {
+            delete value_;
+        }
+
+        Node * value() const { return value_; }
+
+        void setValue(unique_ptr<Node> value) { 
+            ASSERT(value_ == nullptr);
+            value_ = value.release(); 
+        }
+
+    private:
+        Node * value_;
+    }; // ast::Write
+
+    /** Binary operator. 
+     
+        Takes the binary operator kind and left and right operands. 
+     */
+    class BinaryOp : public Node {
+    public:
+
+        static constexpr Kind KIND = Kind::BinaryOp;
+
+        BinaryOp(Token const & op, Node * left, Node * right = nullptr): 
+            Node{Kind::BinaryOp, op.loc}, 
+            op_{op.kind}, 
+            left_{left}, 
+            right_{right} {
+            ASSERT(op.isBinaryOperator());
+        }
+
+        ~BinaryOp() override {
+            delete left_;
+            delete right_;
+        }
+
+        TokenKind op() const { return op_; }
+        Node * left() const { return left_; }
+        Node * right() const { return right_; }
+
+    private:
+        TokenKind op_;
+        Node * left_;
+        Node * right_;
+    }; // ast::BinaryOp
+
+    /** Unary operator. 
+     
+        Takes the unary operator kind and the operand. 
+     */
+    class UnaryOp : public Node {
+    public:
+
+        static constexpr Kind KIND = Kind::UnaryOp;
+
+        UnaryOp(Token const & op, Node * operand): 
+            Node{Kind::UnaryOp, op.loc}, 
+            op_{op.kind}, 
+            operand_{operand} {
+            ASSERT(op.isUnaryOperator());
+        }
+
+        ~UnaryOp() override {
+            delete operand_;
+        }
+
+        TokenKind op() const { return op_; }
+        Node * operand() const { return operand_; }
+
+    private:
+
+        TokenKind op_;
+        Node * operand_;
+    }; // ast::UnaryOp
+
+    /** Member access. 
+     
+        Member access holds a node for the object itself and a symbol name for the member. Corresponds to the `.` operator in the source code.
+     */
+    class Member : public Node {
+    public:
+
+        static constexpr Kind KIND = Kind::Member;
+
+        ~Member() override {
+            delete object_;
+        }
+
+        Node * object() const { return object_; }
+        Symbol name() const { return name_; }
+
+    private:
+        Node * object_;
+        Symbol name_;
+
+    }; // ast::Member
+
+
+    /** Function call argument. 
+     
+        As the functions can be called with positional, or named arguments, the call argument contains *always* the value, and optionally the name of the argument as well. Empty symbol denotes no value name presented
+     */
+    class CallArg : public Node {
+    public:
+
+        static constexpr Kind KIND = Kind::CallArg;
+
+
+        ~CallArg() override {
+            delete value_;
+            delete name_;
+        }
+
+        Node * value() const { return value_; }
+        Identifier * name() const { return name_; }
+
+    private:
+        Node * value_;
+        Identifier * name_;
+
+    }; 
+
+    /** Function or method call. 
+     
+        Call holds the callee, which is any node that evaluates to a function or method, and the arguments over which it can iterate. Each argument holds the value itself and optionally its name for keyword matching. 
+     */
+    class Call : public List<CallArg> {
+    public:
+
+        static constexpr Kind KIND = Kind::Call;
+    
+        ~Call() override {
+            delete callee_;
+        }
+
+        Node * callee() const { return callee_; }
+    private:
+        Node * callee_;
+    }; 
+
+
+    // types
+
+    /** Array type simply holds in it the type of the elements it contains. 
+     */
+    class ArrayType : public Node {
+    public:
+        static constexpr Kind KIND = Kind::ArrayType;
+
+        ArrayType(Location loc): Node{Kind::ArrayType, loc} { }
+
+        ~ArrayType() override {
+            delete elementType_;
+        }
+
+        Node * elementType() const { return elementType_; } 
+
+        void setElementType(unique_ptr<Node> type) {
+            ASSERT(elementType_ == nullptr);
+            elementType_ = type.release();
+        }
+
+    private:
+
+        Node * elementType_;
+
+    }; // ast::ArrayType
+
+    class TupleField : public Node {
+    public:
+        static constexpr Kind KIND = Kind::TupleField;
+
+        TupleField(Location loc, Symbol name): Node{Kind::TupleField, loc}, name_{name} { }
+
+        ~TupleField() override {
+            delete type_;
+        }
+
+        Symbol name() const { return name_; }
+        Node * type() const { return type_; }
+
+
+    private:
+        Symbol name_;
+        Node * type_ = nullptr;
+    }; // ast::FieldType
+
+    class TupleType : public List<TupleField> {
+    public:
+
+        static constexpr Kind KIND = Kind::TupleType;
+
+        TupleType(Location loc): List{Kind::TupleType, loc} { }
+
+    }; // ast::TupleType
+
+    class MapType : public Node {
+    public:
+        static constexpr Kind KIND = Kind::MapType;
+
+        MapType(Location loc): Node{Kind::MapType, loc} { }
+
+        ~MapType() override {
+            delete keyType_;
+            delete valueType_;
+        }
+
+        Node * keyType() const { return keyType_; }
+        Node * valueType() const { return valueType_; }
+
+        void setKeyType(unique_ptr<Node> type) {
+            ASSERT(keyType_ == nullptr);
+            keyType_ = type.release();
+        }
+
+        void setValueType(unique_ptr<Node> type) {
+            ASSERT(valueType_ == nullptr);
+            valueType_ = type.release();
+        }
+
+    private:
+        Node * keyType_ = nullptr;
+        Node * valueType_ = nullptr;
+
+    }; // ast::MapType
+
+
 }

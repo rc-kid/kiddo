@@ -3,6 +3,7 @@
 #include <kiddo/kiddo.h>
 #include <kiddo/dolang/lexer.h>
 #include <kiddo/dolang/ast.h>
+#include <kiddo/dolang/ast_program.h>
 
 namespace kiddo::dolang {
 

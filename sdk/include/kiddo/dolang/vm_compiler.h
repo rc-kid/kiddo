@@ -38,7 +38,7 @@ namespace kiddo::dolang {
 
         uint32_t implicitCast(uint32_t slot, Type const * from, Type const * to);
 
-        /** Compile time function context.
+        /** Compile time function context
          */
         class FunctionContext {
         public:
@@ -63,6 +63,23 @@ namespace kiddo::dolang {
                 f.addRegisters(numSlots);
                 return result;
             }
+
+            uint32_t getVariableSlot(Symbol name) {
+                auto it = locals_.find(name);
+                ASSERT(it != locals_.end());
+                return it->second;
+            }
+
+            uint32_t addVariable(Symbol name, uint32_t numSlots = 1) {
+                ASSERT(locals_.find(name) == locals_.end());
+                uint32_t slot = getFreeSlot(numSlots);
+                locals_[name] = slot;
+                return slot;
+            }
+
+        private:
+
+            std::unordered_map<Symbol, uint32_t> locals_;
 
         };
 

@@ -1,0 +1,93 @@
+#pragma once
+
+#include <unordered_set>
+
+#include <kiddo/kiddo.h>
+#include <kiddo/string.h>
+#include <kiddo/dolang/ast_token.h>
+
+namespace kiddo::dolang2::ast {
+
+    class Block;
+
+    /** AST Program and all of its associated metadata. 
+     
+        
+     */
+    class Program {
+    public:
+
+        Program();
+        ~Program();
+
+        Program(Program const &) = delete;
+        Program & operator = (Program const &) = delete;
+
+        Program(Program &&) = default;
+        Program & operator = (Program &&) = default;
+
+        /** Returns the interned symbol for the given name. The empty name is always the default (empty) symbol.
+         */
+        Symbol symbol(String name) { return Symbol{intern(symbols_, std::move(name))}; }
+
+        /** Returns the interned text literal for the given text. The empty text is always the default (empty) literal.
+         */
+        TextLiteral literal(String text) { return TextLiteral{intern(literals_, std::move(text))}; }
+
+        /** Returns the root block of the program, which contains all the top-level definitions. 
+         */
+        Block * root() { return root_; }
+
+
+        bool hasError() const { return error_.empty() == false; }
+
+        String const & errorMessage() const { return error_; }
+        Location errorLocation() const { return errorLoc_; }
+
+        void error(Token const & t, String msg) {
+            errorLoc_ = t.loc;
+            error_ = std::move(msg);
+        }
+
+        void error(Location loc, String msg) {
+            errorLoc_ = loc;
+            error_ = std::move(msg);
+        }
+
+    private:
+
+        /** Interns the value in the given pool and returns its id (which happens to be the pointer to the interned c_str). 
+
+            TODO on fantasy, no heap strings must be interned to heap, but this is not necessary on the device, so we are wasting a bit of memory here. 
+         */
+        static uint32_t intern(std::unordered_set<String> & pool, String value) {
+            if (value.empty())
+                return 0;
+            auto i = pool.find(value);
+            if (i == pool.end()) {
+                if constexpr (sizeof(void*) != 4) {
+                    if (! Heap::contains(value.c_str()))
+                        value = String{value.c_str(), value.size() + 1}; // copy to heap if not already on heap
+                }
+                i = pool.insert(std::move(value)).first;
+            }
+            uint32_t result = Heap::ptrToOffset(i->c_str());
+            ASSERT(result != 0); // reserved for the empty string
+            return result;
+        }
+
+
+
+        Block * root_;
+
+        String error_;
+        Location errorLoc_;
+
+        // metadata
+
+        std::unordered_set<String> symbols_;
+        std::unordered_set<String> literals_;
+    }; 
+
+
+} // namespace kiddo::dolang::ast

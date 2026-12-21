@@ -72,6 +72,7 @@ add_compile_options(-Wall -Wextra)
 add_compile_definitions("KIDDO_BACKEND_${KIDDO_BACKEND}")
 
 add_compile_options(-fmacro-prefix-map=/home/peta/devel/kiddo/=/)
+add_compile_options(-fdiagnostics-color=always)
 
 # setup general include directories
 include_directories("sdk/include")
