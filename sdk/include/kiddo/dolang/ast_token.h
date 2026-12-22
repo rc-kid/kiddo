@@ -94,6 +94,10 @@ namespace kiddo::dolang2::ast {
         kwXor, // reserved
     }; // kiddo::dolang::TokenKind
 
+    /** Prints the token kind, operators and keywords as they appear in the source code. 
+     */
+    void write(Writer & w, TokenKind kind);
+
     class Token {
     public:
         TokenKind kind; 

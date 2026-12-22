@@ -10,14 +10,19 @@ namespace kiddo::dolang2::ast {
     class Parser {
     public:
 
-        /* TODO 
-        static ast2::Program parse(String const & source, Context & ctx) {
+        static ast::Program parse(String const & source) {
+            MemoryReadStream stream{immutable_ptr<uint8_t>{reinterpret_cast<uint8_t const *>(source.c_str()), static_cast<uint32_t>(source.size())}};
+            return parse(stream);
         }
-        */
+
+        static ast::Program parse(char const * source) {
+            MemoryReadStream stream{immutable_ptr<uint8_t>{reinterpret_cast<uint8_t const *>(source), static_cast<uint32_t>(std::strlen(source))}};
+            return parse(stream);
+        }   
 
         static ast::Program parse(ReadStream & from) {
             Parser p{from};
-
+            p.PROGRAM();
             return std::move(p.root_);
         }
 
@@ -31,8 +36,45 @@ namespace kiddo::dolang2::ast {
             Parses list of X into the given list node (likely a descendant). Returns the list node itself, or nullptr if the parsing failed. The result is not necessary as we also take list aas argument, but using it allows to use the TRY macro used inside the parser.
          */
         template<typename T>
-        List<T> * LIST(List<T> * list, std::function<unique_ptr<T>()> parseChild) {
-            UNIMPLEMENTED;
+        List<T> * LIST(List<T> * list, TokenKind close, std::function<unique_ptr<T>()> parseChild) {
+            markBlockStart();
+            if (top() == TokenKind::Indent) {
+                pop();
+                while (true) {
+                    auto x = parseChild();
+                    if (root_.hasError())
+                        return nullptr;
+                    list->addChild(std::move(x));
+                    bool comma = condPop(TokenKind::opComma);
+                    if (condPop(TokenKind::Newline))
+                        continue;
+                    if (condPop(TokenKind::Dedent))
+                        return list;
+                    if (! comma) {
+                        unexpectedTokenError(top(), STR("Expected , or new line, got " << top().kind));
+                        return nullptr;
+                    }
+                }
+            } else {
+                // determine if we are at the end of the list, which is either the closing bracket, or if the closing token is new line, end of file is also valid end
+                auto isListEnd = [this, close]() {
+                    if (top() == close)
+                        return true;
+                    return (close == TokenKind::EndOfFile && top() == TokenKind::Newline);
+                };
+                if (isListEnd())
+                    return list;
+                while (true) {
+                    auto x = parseChild();
+                    if (root_.hasError())
+                        return nullptr;
+                    list->addChild(std::move(x));
+                    if (! condPop(TokenKind::opComma))
+                        return list;
+                    if (isListEnd())
+                        return list;
+                }
+            }
         }
 
         /** BLOCK := indent STATEMENT { newline STATEMENT } dedent
@@ -64,8 +106,9 @@ namespace kiddo::dolang2::ast {
         unique_ptr<ConstDecl> CONST_DECL();
 
 
-        /** FUN_DECL := 'fun' ident [ '.' ident ] SIGNATURE(FUN_ARG) BLOCK
+        /** FUN_DECL := 'fun' ident [ '.' ident ] '(' LIST(FUN_ARG) ')' [ RET_TYPE ] BLOCK
             FUN_ARG := ident [ ':' TYPE ] [ '=' EXPR ]
+            RET_TYPE := '->' [ optional ] TYPE
          */
         unique_ptr<Node> FUN_DECL();
 
@@ -127,8 +170,65 @@ namespace kiddo::dolang2::ast {
 
         // expressions
 
+        /** EXPR := OR_EXPR [ 'is' PATTERN ]
 
+            The `is` operator has the lowest precedence and is non-associative, so it can only appear at the top of an expression, or inside parentheses. It evaluates to bool. The `is not` form is `is` followed by a negated pattern, as `not` is part of the PATTERN.
+
+            The if, match, return, break and continue expressions are parsed as PRIMARY.
+         */
         unique_ptr<Node> EXPR();
+
+        /** OR_EXPR := AND_EXPR { 'or' AND_EXPR }
+         */
+        unique_ptr<Node> OR_EXPR();
+        /** AND_EXPR := NOT_EXPR { 'and' NOT_EXPR }
+         */
+        unique_ptr<Node> AND_EXPR();
+
+        /** NOT_EXPR := 'not' NOT_EXPR | PRIMARY
+         */
+        unique_ptr<Node> NOT_EXPR();
+
+        /** EQ_EXPR := CMP_EXPR { '==' CMP_EXPR }
+                     |= CMP_EXPR { '!=' CMP_EXPR }
+
+            Mixing == and != in a single chain is an error.
+         */
+        unique_ptr<Node> EQ_EXPR();
+
+        /** CMP_EXPR := ADD_EXPR { ( '<' | '<=' | '>' | '>=' ) ADD_EXPR }
+         */
+        unique_ptr<Node> CMP_EXPR();
+
+        /** ADD_EXPR := MUL_EXPR { ( '+' | '-' ) MUL_EXPR }
+         */
+        unique_ptr<Node> ADD_EXPR();
+
+        /** MUL_EXPR := UNARY_EXPR { ( '*' | '/' | 'div' | 'mod' ) UNARY_EXPR }
+         */
+        unique_ptr<Node> MUL_EXPR();
+
+        /** UNARY_EXPR := ( '-' | 'clone' ) UNARY_EXPR | POSTFIX_EXPR
+         */
+        unique_ptr<Node> UNARY_EXPR();
+
+        /** POSTFIX_EXPR := PRIMARY { '.' ident | '[' EXPR ']' | CALL_EXPR [ 'orelse' EXPR ] }
+            CALL_EXPR := '(' LIST(CALL_ARG) ')'
+
+            orelse can only follow a call. Its right hand side takes everything, so the postfix expression always ends with it. That the call returns an optional value is a semantic check.
+         */
+        unique_ptr<Node> POSTFIX_EXPR();
+
+        /** PRIMARY := LITERAL | ident | 'self' | 'none'
+                    |= PAREN_OR_TUPLE | IF_EXPR | MATCH_EXPR | RETURN_STMT | 'break' | 'continue'
+            LITERAL := number | string | 'true' | 'false'
+                    |= ARRAY_LITERAL | MAP_LITERAL | FUN_LITERAL
+
+            Parenthesized expression and tuple literal both start with '(' so they are parsed together, see PAREN_OR_TUPLE.
+         */
+        unique_ptr<Node> PRIMARY();
+
+        // TODO paren or tuple, and the others
 
 
         // type declarations

@@ -945,6 +945,7 @@ namespace kiddo::dolang2::ast {
         Block,
         Identifier,
         Number,
+        Text,
         Arg,
         FunDecl,
         Lambda,
@@ -985,6 +986,10 @@ namespace kiddo::dolang2::ast {
 
     }; 
 
+    /** Prints the ast node kind as string. 
+     */
+    void write(Writer & w, Kind kind);
+
     /** Template for an AST node. 
      
         Each node has source code location and a kind, which we use for RTTI. Note that the kind corresponds to the actual type of the node, not its semantic meaning.
@@ -1000,9 +1005,35 @@ namespace kiddo::dolang2::ast {
 
         Location loc() const { return loc_; }
 
+        void printTo(Writer & w) const {
+            printTo(w, 0);
+        }
+
 
     protected:
         Node(Kind kind, Location loc): kind_{kind}, loc_{loc} { }
+
+        virtual void printTo(Writer & w, uint32_t indent) const = 0;
+
+        void printBase(Writer & w, uint32_t indent) const {
+            for (uint32_t i = 0; i < indent; ++i)
+                w << "  ";
+            w << kind_ << "@" << loc_;
+        }
+
+        /** Prints the child on a new line, indented from the parent whose indent is given. Does nothing if the child is nullptr, so that optional children can be passed directly. 
+         */
+        static void printChild(Writer & w, Node const * child, uint32_t indent) {
+            w << "\n";
+            if (child == nullptr) {
+                for (uint32_t i = 0; i < indent + 2; ++i)
+                    w << "  ";
+                w << "null";
+            } else {
+                child->printTo(w, indent + 2);
+            }
+        }
+
     private:
         Kind kind_;
         Location loc_;
@@ -1056,6 +1087,16 @@ namespace kiddo::dolang2::ast {
 
         List(Kind kind, Location loc): Node{kind, loc} { }
 
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChildren(w, indent);
+        }
+
+        void printChildren(Writer & w, uint32_t indent) const {
+            for (Node const * child : children_)
+                printChild(w, child, indent);
+        }
+
     private:
         std::vector<T *> children_;
     };
@@ -1091,14 +1132,30 @@ namespace kiddo::dolang2::ast {
 
         Symbol name() const { return name_; }
 
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+        }
+
     private:
         Symbol name_;
     };
 
+    /** Numeric literal. 
+     
+        All numeric literals are floats under the hood.
+     */
     class Number : public Node {
     public:
 
         static constexpr Kind KIND = Kind::Number;
+
+        Number(Token const & t): 
+            Node{KIND, t.loc}, 
+            num_{t.asNum()} {
+        }
 
         float num() const { return num_; }
 
@@ -1108,11 +1165,43 @@ namespace kiddo::dolang2::ast {
             return isInteger() && num_ >= std::numeric_limits<int16_t>::min() && num_ <= std::numeric_limits<int16_t>::max(); 
         }
 
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << num_;
+        }
+
     private:
 
         float num_;
 
     };
+
+    /** Text literal.
+     
+        Contains the internalized string.
+     */
+    class Text : public Node {
+    public:
+        static constexpr Kind KIND = Kind::Text;
+
+        Text(Token const & t): 
+            Node{KIND, t.loc}, 
+            text_{t.asTextLiteral()} {
+        }
+
+        TextLiteral text() const { return text_; }
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << text_;
+        }
+
+    private:
+        TextLiteral text_;
+    }; // ast::Text
 
     /** Function argument, which contains the argument name, type and defualt value. 
      
@@ -1122,6 +1211,11 @@ namespace kiddo::dolang2::ast {
     public:
 
         static constexpr Kind KIND = Kind::Arg;
+
+        Arg(Token const & name): 
+            Node{KIND, name.loc}, 
+            name_{name.asSymbol()} {
+        }
 
         Arg(Symbol name, Location l): 
             Node{KIND, l}, 
@@ -1137,7 +1231,26 @@ namespace kiddo::dolang2::ast {
         Node * typeAst() const { return typeAst_; }
         Node * defaultValue() const { return defaultValue_; }
 
+        void setTypeAst(unique_ptr<Node> typeAst) { 
+            ASSERT(typeAst_ == nullptr);
+            typeAst_ = typeAst.release(); 
+        }
+
+        void setDefaultValue(unique_ptr<Node> defaultValue) { 
+            ASSERT(defaultValue_ == nullptr);
+            defaultValue_ = defaultValue.release(); 
+        }
+
         bool hasDefaultValue() const { return defaultValue_ != nullptr; }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+            printChild(w, typeAst_, indent);
+            printChild(w, defaultValue_, indent);
+        }
 
     private:
 
@@ -1161,18 +1274,39 @@ namespace kiddo::dolang2::ast {
         FunDecl(Location l): List<Arg>{KIND, l} {}
 
         ~FunDecl() override {
-            delete returnType_;
+            delete returnTypeAst_;
         }
 
-        Node * returnType() const { return returnType_; }
+        Node * returnTypeAst() const { return returnTypeAst_; }
         bool returnOptional() const { return returnOptional_; }
 
+        void setReturnTypeAst(unique_ptr<Node> returnType) { 
+            ASSERT(returnTypeAst_ == nullptr);
+            returnTypeAst_ = returnType.release(); 
+        }
+
+        void setReturnOptional(bool optional) { returnOptional_ = optional; }
+
     protected:
-        FunDecl(Kind kind, Location l): List<Arg>{KIND, l} {}
+        FunDecl(Kind kind, Location l): List<Arg>{kind, l} {}
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printSignature(w, indent);
+        }
+
+        /** Prints the optional return flag on the node's line, followed by the arguments and the return type as children. 
+         */
+        void printSignature(Writer & w, uint32_t indent) const {
+            if (returnOptional_)
+                w << " optional";
+            printChildren(w, indent);
+            printChild(w, returnTypeAst_, indent);
+        }
 
     private:
 
-        Node * returnType_ = nullptr;
+        Node * returnTypeAst_ = nullptr;
         bool returnOptional_ = false;
     };
     
@@ -1195,6 +1329,16 @@ namespace kiddo::dolang2::ast {
          */
         List * body() const { return body_; }
 
+    protected:
+
+        Lambda(Kind kind, Location loc): FunDecl{kind, loc} { }
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printSignature(w, indent);
+            printChild(w, body_, indent);
+        }
+
     private:
         List * body_ = nullptr;
     }; 
@@ -1208,10 +1352,30 @@ namespace kiddo::dolang2::ast {
 
         static constexpr Kind KIND = Kind::Function;
 
-        Symbol name() const { return name_; }
+        Function(Location loc, std::unique_ptr<Identifier> name): 
+            Lambda{Kind::Function, loc}, 
+            name_{name.release()} { 
+        }
+
+        ~Function() override {
+            delete name_;
+        }
+
+        Identifier * name() const { return name_; }
+        void setName(Identifier * name) { name_ = name; }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            if (name_ != nullptr)
+                w << " " << name_->name();
+            printSignature(w, indent);
+            printChild(w, body(), indent);
+        }
 
     private:
-       Symbol name_;
+        Identifier * name_ = nullptr;
     }; 
 
     /** Method. 
@@ -1223,12 +1387,39 @@ namespace kiddo::dolang2::ast {
 
         static constexpr Kind KIND = Kind::Method;
 
-        Symbol name() const { return name_; }
-        Symbol className() const { return className_; }
+        Method(Location loc, std::unique_ptr<Identifier> name, std::unique_ptr<Identifier> className): 
+            Lambda{Kind::Method, loc}, 
+            name_{name.release()}, 
+            className_{className.release()} { 
+        }
+
+        ~Method() override {
+            delete name_;
+            delete className_;
+        }
+
+        Identifier * name() const { return name_; }
+        Identifier * className() const { return className_; }
+
+        void setName(Identifier * name) { name_ = name; }
+        void setClassName(Identifier * className) { className_ = className; }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " ";
+            if (className_ != nullptr)
+                w << className_->name() << ".";
+            if (name_ != nullptr)
+                w << name_->name();
+            printSignature(w, indent);
+            printChild(w, body(), indent);
+        }
 
     private:
-        Symbol name_;
-        Symbol className_;
+        Identifier * name_ = nullptr;
+        Identifier * className_ = nullptr;
     };
 
     /** Use declaration which takes as argument the library name. 
@@ -1240,6 +1431,14 @@ namespace kiddo::dolang2::ast {
         UseDecl(Location loc, Symbol name): Node{Kind::UseDecl, loc}, name_{name} { }
 
         Symbol name() const { return name_; }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+        }
+
     private:
         Symbol name_;
     }; // ast::UseDecl
@@ -1275,6 +1474,14 @@ namespace kiddo::dolang2::ast {
             delete typeAst_;
             delete value_;
         }
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+            printChild(w, typeAst_, indent);
+            printChild(w, value_, indent);
+        }
+
     private:
         Symbol name_;
         Node * typeAst_ = nullptr;
@@ -1330,6 +1537,12 @@ namespace kiddo::dolang2::ast {
         static constexpr Kind KIND = Kind::Break;
 
         Break(Location loc): Node{Kind::Break, loc} { }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+        }
     };  // ast::Break
 
     /** Continue statement.
@@ -1339,6 +1552,12 @@ namespace kiddo::dolang2::ast {
         static constexpr Kind KIND = Kind::Continue;
 
         Continue(Location loc): Node{Kind::Continue, loc} { }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+        }
     }; // ast::Continue
 
     /** Return statement.
@@ -1362,8 +1581,15 @@ namespace kiddo::dolang2::ast {
             value_ = value.release(); 
         }
 
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, value_, indent);
+        }
+
     private:
-        Node * value_;
+        Node * value_ = nullptr;
     }; // ast::Return
 
     /** If statement with condition and true & false cases.
@@ -1401,10 +1627,19 @@ namespace kiddo::dolang2::ast {
             elseCase_ = elseCase.release(); 
         }
 
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, condition_, indent);
+            printChild(w, thenCase_, indent);
+            printChild(w, elseCase_, indent);
+        }
+
     private:
-        Node * condition_;
-        Node * thenCase_;
-        Node * elseCase_;
+        Node * condition_ = nullptr;
+        Node * thenCase_ = nullptr;
+        Node * elseCase_ = nullptr;
     }; // ast::If
 
     /** Match cases consist of a pattern and a body. 
@@ -1420,9 +1655,18 @@ namespace kiddo::dolang2::ast {
 
         Node * pattern() const { return pattern_; }
         Node * body() const { return body_; }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, pattern_, indent);
+            printChild(w, body_, indent);
+        }
+
     private:
-        Node * pattern_;
-        Node * body_;
+        Node * pattern_ = nullptr;
+        Node * body_ = nullptr;
     }; // ast::MatchCase
 
     /** Match statement, which is the value matched,  list of match cases and an optional else case. 
@@ -1438,9 +1682,21 @@ namespace kiddo::dolang2::ast {
 
         Node * value() const { return value_; }
         Node * elseCase() const { return elseCase_; }
+
+    protected:
+
+        /** Prints the matched value first, followed by the cases and the optional else case.
+         */
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, value_, indent);
+            printChildren(w, indent);
+            printChild(w, elseCase_, indent);
+        }
+
     private:
-        Node * value_;
-        Node * elseCase_;
+        Node * value_ = nullptr;
+        Node * elseCase_ = nullptr;
     }; // ast::Match
 
     /** While loop. 
@@ -1469,9 +1725,17 @@ namespace kiddo::dolang2::ast {
             body_ = body.release(); 
         }
 
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, condition_, indent);
+            printChild(w, body_, indent);
+        }
+
     private:
-        Node * condition_;
-        Node * body_;
+        Node * condition_ = nullptr;
+        Node * body_ = nullptr;
     }; // ast::While
 
     class For : public Node {
@@ -1505,13 +1769,22 @@ namespace kiddo::dolang2::ast {
             ASSERT(body_ == nullptr);
             body_ = body.release(); 
         }
-        
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, container_, indent);
+            printChild(w, step_, indent);
+            printChild(w, body_, indent);
+        }
+
     private:
         //Symbol iter_;
         //Symbol iter2_;
-        Node * container_;
-        Node * step_;
-        Node * body_;
+        Node * container_ = nullptr;
+        Node * step_ = nullptr;
+        Node * body_ = nullptr;
     }; // ast::For
 
     class Assign : public Node {
@@ -1539,8 +1812,15 @@ namespace kiddo::dolang2::ast {
             value_ = value.release(); 
         }
 
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, value_, indent);
+        }
+
     private:
-        Node * value_;
+        Node * value_ = nullptr;
     }; // ast::Test
 
     /** Writes given value to the debug console output. Useful for testing and debugging.
@@ -1562,8 +1842,15 @@ namespace kiddo::dolang2::ast {
             value_ = value.release(); 
         }
 
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, value_, indent);
+        }
+
     private:
-        Node * value_;
+        Node * value_ = nullptr;
     }; // ast::Write
 
     /** Binary operator. 
@@ -1575,11 +1862,11 @@ namespace kiddo::dolang2::ast {
 
         static constexpr Kind KIND = Kind::BinaryOp;
 
-        BinaryOp(Token const & op, Node * left, Node * right = nullptr): 
+        BinaryOp(Token const & op, std::unique_ptr<Node> left): 
             Node{Kind::BinaryOp, op.loc}, 
             op_{op.kind}, 
-            left_{left}, 
-            right_{right} {
+            left_{left.release()} 
+        {
             ASSERT(op.isBinaryOperator());
         }
 
@@ -1592,10 +1879,24 @@ namespace kiddo::dolang2::ast {
         Node * left() const { return left_; }
         Node * right() const { return right_; }
 
+        void setRight(unique_ptr<Node> right) { 
+            ASSERT(right_ == nullptr);
+            right_ = right.release(); 
+        }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << op_;
+            printChild(w, left_, indent);
+            printChild(w, right_, indent);
+        }
+
     private:
         TokenKind op_;
         Node * left_;
-        Node * right_;
+        Node * right_ = nullptr;
     }; // ast::BinaryOp
 
     /** Unary operator. 
@@ -1607,10 +1908,9 @@ namespace kiddo::dolang2::ast {
 
         static constexpr Kind KIND = Kind::UnaryOp;
 
-        UnaryOp(Token const & op, Node * operand): 
+        UnaryOp(Token const & op): 
             Node{Kind::UnaryOp, op.loc}, 
-            op_{op.kind}, 
-            operand_{operand} {
+            op_{op.kind} {
             ASSERT(op.isUnaryOperator());
         }
 
@@ -1621,10 +1921,23 @@ namespace kiddo::dolang2::ast {
         TokenKind op() const { return op_; }
         Node * operand() const { return operand_; }
 
+        void setOperand(unique_ptr<Node> operand) { 
+            ASSERT(operand_ == nullptr);
+            operand_ = operand.release(); 
+        }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << op_;
+            printChild(w, operand_, indent);
+        }
+
     private:
 
         TokenKind op_;
-        Node * operand_;
+        Node * operand_ = nullptr;
     }; // ast::UnaryOp
 
     /** Member access. 
@@ -1636,6 +1949,14 @@ namespace kiddo::dolang2::ast {
 
         static constexpr Kind KIND = Kind::Member;
 
+        Member(unique_ptr<Node> object, Token const & name):
+            Node{Kind::Member, name.loc}, 
+            object_{object.release()}, 
+            name_{name.asSymbol()} 
+        {
+            ASSERT(name == TokenKind::Identifier);
+        }
+
         ~Member() override {
             delete object_;
         }
@@ -1643,8 +1964,16 @@ namespace kiddo::dolang2::ast {
         Node * object() const { return object_; }
         Symbol name() const { return name_; }
 
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+            printChild(w, object_, indent);
+        }
+
     private:
-        Node * object_;
+        Node * object_ = nullptr;
         Symbol name_;
 
     }; // ast::Member
@@ -1668,9 +1997,20 @@ namespace kiddo::dolang2::ast {
         Node * value() const { return value_; }
         Identifier * name() const { return name_; }
 
+    protected:
+
+        /** Prints the argument name (if any) on the node's line, followed by the value. 
+         */
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            if (name_ != nullptr)
+                w << " " << name_->name();
+            printChild(w, value_, indent);
+        }
+
     private:
-        Node * value_;
-        Identifier * name_;
+        Node * value_ = nullptr;
+        Identifier * name_ = nullptr;
 
     }; 
 
@@ -1688,8 +2028,19 @@ namespace kiddo::dolang2::ast {
         }
 
         Node * callee() const { return callee_; }
+
+    protected:
+
+        /** The callee is printed as the first child, followed by the arguments.
+         */
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, callee_, indent);
+            printChildren(w, indent);
+        }
+
     private:
-        Node * callee_;
+        Node * callee_ = nullptr;
     }; 
 
 
@@ -1714,9 +2065,16 @@ namespace kiddo::dolang2::ast {
             elementType_ = type.release();
         }
 
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, elementType_, indent);
+        }
+
     private:
 
-        Node * elementType_;
+        Node * elementType_ = nullptr;
 
     }; // ast::ArrayType
 
@@ -1733,6 +2091,13 @@ namespace kiddo::dolang2::ast {
         Symbol name() const { return name_; }
         Node * type() const { return type_; }
 
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+            printChild(w, type_, indent);
+        }
 
     private:
         Symbol name_;
@@ -1770,6 +2135,14 @@ namespace kiddo::dolang2::ast {
         void setValueType(unique_ptr<Node> type) {
             ASSERT(valueType_ == nullptr);
             valueType_ = type.release();
+        }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, keyType_, indent);
+            printChild(w, valueType_, indent);
         }
 
     private:

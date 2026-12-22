@@ -23,8 +23,18 @@ namespace kiddo::dolang2::ast {
         Program(Program const &) = delete;
         Program & operator = (Program const &) = delete;
 
-        Program(Program &&) = default;
-        Program & operator = (Program &&) = default;
+        /** The root block is owned by the program, so the moved from program must forget it, otherwise both would delete it. 
+         */
+        Program(Program && other):
+            root_{other.root_},
+            error_{std::move(other.error_)},
+            errorLoc_{other.errorLoc_},
+            symbols_{std::move(other.symbols_)},
+            literals_{std::move(other.literals_)} {
+            other.root_ = nullptr;
+        }
+
+        Program & operator = (Program && other) = delete;
 
         /** Returns the interned symbol for the given name. The empty name is always the default (empty) symbol.
          */

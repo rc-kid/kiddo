@@ -3,7 +3,7 @@
 #undef TRY 
 /** Tries the given expression. Returns null immediately if it fails.
  */
-#define TRY(EXPR) ({ auto result = EXPR; if (root_.hasError()) return nullptr; std::move(result); })
+#define TRY(EXPR) ({ auto kiddo_try_result = EXPR; if (root_.hasError()) return nullptr; std::move(kiddo_try_result); })
 
 /** Pops the next token, which must be of the given kind, otherwise raises the error and returns nullptr from the enclosing function. 
  */
@@ -29,7 +29,7 @@ namespace kiddo::dolang2::ast {
         }
         // nothing but the end of file can follow the last declaration
         if (! eof()) {
-            //return unexpected(top(), STR("Expected end of line, got " << top().kind));
+            unexpectedTokenError(top(), STR("Expected end of line, got " << top().kind));
         }
     }
 
@@ -90,15 +90,32 @@ namespace kiddo::dolang2::ast {
 
     unique_ptr<Node> Parser::FUN_DECL() {
         UNIMPLEMENTED;
-        /*
         Location l = POP(TokenKind::kwFun).loc;
-        auto result = std::make_unique<ast::FunDecl>(l, POP(TokenKind::Identifier).asSymbol());
-        if (condPop(TokenKind::opDot))
-            result->setChild(result->qualifier, std::make_unique<ast::SymbolName>(POP(TokenKind::Identifier)));
-        result->setChild(result->signature, TRY(SIGNATURE()));
-        result->setChild(result->body, TRY(BLOCK()));
-        return result;
-        */
+        auto name = std::make_unique<ast::Identifier>(POP(TokenKind::Identifier));
+        unique_ptr<ast::Lambda> result;
+        if (condPop(TokenKind::opDot)) {
+            auto name2 = std::make_unique<ast::Identifier>(POP(TokenKind::Identifier));
+            result = std::make_unique<ast::Method>(l, std::move(name), std::move(name2));
+        } else {
+            result = std::make_unique<ast::Function>(l, std::move(name));
+        }
+        auto argParser = [this]() -> unique_ptr<Arg> { 
+            auto result = std::make_unique<Arg>(POP(TokenKind::Identifier)); 
+            if (condPop(TokenKind::opColon))
+                result->setTypeAst(TRY(TYPE()));
+            if (condPop(TokenKind::opAssign))
+                result->setDefaultValue(TRY(EXPR()));
+            return result;
+        };
+        POP(TokenKind::opParOpen);
+        TRY(LIST<Arg>(result.get(), TokenKind::opParClose, argParser));
+        POP(TokenKind::opParClose);
+        if (condPop(TokenKind::opArrow)) {
+            if (condPop(TokenKind::kwOptional))
+                result->setReturnOptional(true);
+            result->setReturnTypeAst(TRY(TYPE()));
+        }
+       return result;
     }
 
     unique_ptr<Node> Parser::TYPE_DECL() {
@@ -240,14 +257,226 @@ namespace kiddo::dolang2::ast {
     }
 
     unique_ptr<Node> Parser::EXPR_STMT() {
-        UNIMPLEMENTED;
-        /*
         auto result = TRY(EXPR());
-        if (root_.hasError())
-            return nullptr;
-        return result;
-        */
+        switch (top().kind) {
+            case TokenKind::opAssign:
+            case TokenKind::opAddAssign:
+            case TokenKind::opSubAssign:
+            case TokenKind::opMulAssign:
+            case TokenKind::opDivAssign: {
+                auto assign = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
+                assign->setRight(TRY(EXPR()));
+                return assign;
+            }
+            default:
+                return result;
+        }
     }
+
+    unique_ptr<Node> Parser::EXPR() {
+        auto result = TRY(OR_EXPR());
+        if (top() == TokenKind::kwIs) {
+            UNIMPLEMENTED;
+        }
+
+        return result;
+    }
+
+    unique_ptr<Node> Parser::OR_EXPR() {
+        auto result = TRY(AND_EXPR());
+        while (top() == TokenKind::kwOr) {
+            auto bop = std::make_unique<BinaryOp>(pop(), std::move(result));
+            bop->setRight(TRY(AND_EXPR()));
+            result = std::move(bop);
+        }
+        return result;
+    }
+
+    unique_ptr<Node> Parser::AND_EXPR() {
+        auto result = TRY(NOT_EXPR());
+        while (top() == TokenKind::kwAnd) {
+            auto bop = std::make_unique<BinaryOp>(pop(), std::move(result));
+            bop->setRight(TRY(NOT_EXPR()));
+            result = std::move(bop);
+        }
+        return result;
+    }
+
+    unique_ptr<Node> Parser::NOT_EXPR() {
+        if (top() == TokenKind::kwNot) {
+            auto result = std::make_unique<UnaryOp>(pop());
+            result->setOperand(TRY(NOT_EXPR()));
+            return result;
+        } else {
+            return EQ_EXPR();
+        }
+    }
+
+    unique_ptr<Node> Parser::EQ_EXPR() {
+        auto result = TRY(CMP_EXPR());
+        if (top() == TokenKind::opEquals) {
+            do {
+                auto eqExpr = std::make_unique<BinaryOp>(pop(), std::move(result));
+                eqExpr->setRight(TRY(CMP_EXPR()));
+                result = std::move(eqExpr);
+            } while (top() == TokenKind::opEquals);
+        } else if (top() == TokenKind::opNotEquals) {
+            do {
+                auto eqExpr = std::make_unique<BinaryOp>(pop(), std::move(result));
+                eqExpr->setRight(TRY(CMP_EXPR()));
+                result = std::move(eqExpr);
+            } while (top() == TokenKind::opNotEquals);
+        }
+        return result;
+    }
+
+    unique_ptr<Node> Parser::CMP_EXPR() {
+        auto result = TRY(ADD_EXPR());
+        while (true) {
+            switch (top().kind) {
+                case TokenKind::opLess:
+                case TokenKind::opLessEquals:
+                case TokenKind::opGreater:
+                case TokenKind::opGreaterEquals: {
+                    auto cmpExpr = std::make_unique<BinaryOp>(pop(), std::move(result));
+                    cmpExpr->setRight(TRY(ADD_EXPR()));
+                    result = std::move(cmpExpr);
+                    break;
+                }
+                default:
+                    return result;
+            }
+        }
+    }
+
+    unique_ptr<Node> Parser::ADD_EXPR() {
+        auto result = TRY(MUL_EXPR());
+        while (true) {
+            switch (top().kind) {
+                case TokenKind::opAdd:
+                case TokenKind::opSub: { 
+                    auto cmpExpr = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
+                    cmpExpr->setRight(TRY(MUL_EXPR()));
+                    result = std::move(cmpExpr);
+                    break;
+                }
+                default:
+                    return result;
+            }
+        }
+    }
+
+    unique_ptr<Node> Parser::MUL_EXPR() {
+        auto result = TRY(UNARY_EXPR());
+        while (true) {
+            switch (top().kind) {
+                case TokenKind::opMul:
+                case TokenKind::opDiv:
+                case TokenKind::kwDiv:
+                case TokenKind::kwMod: { 
+                    auto cmpExpr = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
+                    cmpExpr->setRight(TRY(UNARY_EXPR()));
+                    result = std::move(cmpExpr);
+                    break;
+                }
+                default:
+                    return result;
+            }
+        }
+    }
+
+    unique_ptr<Node> Parser::UNARY_EXPR() {
+        switch (top().kind) {
+            case TokenKind::opSub:
+            case TokenKind::kwClone: {
+                auto unaryExpr = std::make_unique<ast::UnaryOp>(pop());
+                unaryExpr->setOperand(TRY(UNARY_EXPR()));
+                return unaryExpr;
+            }
+            default:
+                return POSTFIX_EXPR();
+        }
+    }
+
+    unique_ptr<Node> Parser::POSTFIX_EXPR() {
+        auto result = TRY(PRIMARY());
+        while (true) {
+            switch (top().kind) {
+                // member operator
+                case TokenKind::opDot:{
+                    pop(); // the dot
+                    result = std::make_unique<ast::Member>(std::move(result), POP(TokenKind::Identifier));
+                    break;
+                }
+                // index operator
+                case TokenKind::opSquareOpen: {
+                    auto index = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
+                    index->setRight(TRY(EXPR()));
+                    POP(TokenKind::opSquareClose);
+                    result = std::move(index);
+                    break;
+                }
+                case TokenKind::opParOpen: {
+                    UNIMPLEMENTED;
+                    /*
+                    auto call = std::make_unique<ast::Call>(pop().loc, std::move(result));
+                    if (! LIST(call.get(), TokenKind::opParClose, &Parser::CALL_ARG))
+                        return nullptr;
+                    POP(TokenKind::opParClose);
+                    // the EXPR eats everything so no need to recurse, we can return the orelse immediately
+                    if (top() == TokenKind::kwOrElse) {
+                        auto orelse = std::make_unique<ast::Orelse>(pop().loc, std::move(call));
+                        orelse->setChild(orelse->value, TRY_ORELSE(EXPR(), return nullptr));
+                        return orelse;
+                    } 
+                    result = std::move(call);
+                    break;
+                    */
+                }
+                default:
+                    return result;
+            }
+        }
+
+    }
+
+    unique_ptr<Node> Parser::PRIMARY() {
+            switch (top().kind) {
+                case TokenKind::Number:
+                    return std::make_unique<Number>(pop());
+                case TokenKind::Text:
+                    return std::make_unique<Text>(pop());
+                case TokenKind::kwTrue:
+                case TokenKind::kwFalse:
+                case TokenKind::kwNone:
+                case TokenKind::kwSelf:
+                case TokenKind::Identifier:
+                    return std::make_unique<Identifier>(pop());
+                /*
+                case TokenKind::opParOpen:
+                    return PAREN_OR_TUPLE();
+                case TokenKind::opSquareOpen:
+                    return ARRAY_LITERAL();
+                case TokenKind::opCurlyOpen:
+                    return MAP_LITERAL();
+                case TokenKind::kwIf:
+                    return IF_EXPR();
+                case TokenKind::kwMatch:
+                    return MATCH_EXPR();
+                case TokenKind::kwReturn:
+                    return RETURN_STMT();
+                case TokenKind::kwBreak:
+                    return std::make_unique<ast::Break>(pop());
+                case TokenKind::kwContinue:
+                    return std::make_unique<ast::Continue>(pop());
+                case TokenKind::kwFun:
+                    return FUN_LITERAL();
+                */
+                default:
+                    return unexpectedTokenError(top(), STR("Expected primary expression, got " << top().kind));
+            }
+    }
+
 
 
 
