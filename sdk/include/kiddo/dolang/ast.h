@@ -946,6 +946,11 @@ namespace kiddo::dolang2::ast {
         Identifier,
         Number,
         Text,
+        ArrayLiteral,
+        TupleItem,
+        TupleLiteral,
+        MapItem,
+        MapLiteral,
         Arg,
         FunDecl,
         Lambda,
@@ -955,6 +960,9 @@ namespace kiddo::dolang2::ast {
         UseDecl,
         GlobalDecl,
         ConstDecl,
+        TypeField,
+        TypeDecl, 
+        EnumDecl,
         // statements
         LetDecl,
         Break,
@@ -977,12 +985,14 @@ namespace kiddo::dolang2::ast {
         Member,
         CallArg,
         Call,
+        OrElse,
 
         // types
         ArrayType,
         TupleField,
         TupleType,
         MapType,
+        EnumType,
 
     }; 
 
@@ -1203,6 +1213,102 @@ namespace kiddo::dolang2::ast {
         TextLiteral text_;
     }; // ast::Text
 
+    class ArrayLiteral : public List<Node> {
+    public:
+        static constexpr Kind KIND = Kind::ArrayLiteral;
+
+        ArrayLiteral(Location l): List<Node>(KIND, l) {}
+    }; // ast::ArrayLiteral
+
+    class TupleItem : public Node {
+    public:
+        static constexpr Kind KIND = Kind::TupleItem;
+
+        TupleItem(Token const & t): 
+            Node{KIND, t.loc}, 
+            name_{t.asSymbol()} 
+        {
+            ASSERT(t.kind == TokenKind::Identifier);
+        }
+
+        ~TupleItem() override {
+            delete value_;
+        }
+
+        Symbol name() const { return name_; }
+        Node * value() const { return value_; }
+
+        void setValue(unique_ptr<Node> value) { 
+            ASSERT(value_ == nullptr);
+            value_ = value.release(); 
+        }
+
+    protected:
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+            printChild(w, value_, indent);
+        }
+
+    private:
+
+        Symbol name_;
+        Node * value_ = nullptr;
+    }; // ast::TupleItem
+
+    class TupleLiteral : public List<TupleItem> {
+    public:
+        static constexpr Kind KIND = Kind::TupleLiteral;    
+
+        TupleLiteral(Location l): List<TupleItem>(KIND, l) {}
+
+    }; // ast::TupleLiteral
+
+    class MapItem : public Node {
+    public:
+        static constexpr Kind KIND = Kind::MapItem;
+
+        MapItem(Location l): Node{KIND, l} {}
+
+        ~MapItem() override {
+            delete key_;
+            delete value_;
+        }
+
+        Node * key() const { return key_; }
+        Node * value() const { return value_; }
+
+        void setKey(unique_ptr<Node> key) { 
+            ASSERT(key_ == nullptr);
+            key_ = key.release(); 
+        }
+
+        void setValue(unique_ptr<Node> value) { 
+            ASSERT(value_ == nullptr);
+            value_ = value.release(); 
+        }
+
+    protected:
+    
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, key_, indent);
+            printChild(w, value_, indent);
+        }
+
+    private:
+        Node * key_ = nullptr;
+        Node * value_ = nullptr;
+    }; // ast::MapItem
+
+    class MapLiteral : public List<MapItem> {
+    public:
+        static constexpr Kind KIND = Kind::MapLiteral;
+
+        MapLiteral(Location l): List<MapItem>(KIND, l) {}
+
+    }; // ast:MapLiteral
+
     /** Function argument, which contains the argument name, type and defualt value. 
      
         Type and default value are optional. In such case the type must be inferred by the typechecker.
@@ -1309,7 +1415,7 @@ namespace kiddo::dolang2::ast {
         Node * returnTypeAst_ = nullptr;
         bool returnOptional_ = false;
     };
-    
+
     /** Lambd (anonymous function). 
      
         Has body only and *may* leave the arguments and the return type implicit, in which case theyt are inferred from the expected type (i.e. where we are storing them lambda). If the lambda is not stored anywhere, or is stored in a variable with no hints, the arguments and return type must be explicit.
@@ -1515,6 +1621,121 @@ namespace kiddo::dolang2::ast {
             ASSERT(t == TokenKind::Identifier);
         }
     };
+
+    /** Declaratio of a type field. 
+     
+        Unlike functrion arguments, type fields are not optional. 
+     */
+    class TypeField : public Node {
+    public:
+
+        static constexpr Kind KIND = Kind::TypeField;
+
+        TypeField(Token const & t): 
+            Node{KIND, t.loc}, 
+            name_{t.asSymbol()} {
+            ASSERT(t == TokenKind::Identifier);
+        }
+
+        ~TypeField() override {
+            delete typeAst_;
+            delete defaultValue_;
+        }
+
+        Symbol name() const { return name_; }
+        Node * typeAst() const { return typeAst_; }
+        Node * defaultValue() const { return defaultValue_; }
+
+        void setTypeAst(unique_ptr<Node> typeAst) { 
+            ASSERT(typeAst_ == nullptr);
+            typeAst_ = typeAst.release(); 
+        }
+
+        void setDefaultValue(unique_ptr<Node> defaultValue) { 
+            ASSERT(defaultValue_ == nullptr);
+            defaultValue_ = defaultValue.release(); 
+        }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+            printChild(w, typeAst_, indent);
+            printChild(w, defaultValue_, indent);
+        }
+
+    private:
+        Symbol name_;
+        Node * typeAst_ = nullptr;
+        Node * defaultValue_ = nullptr;
+    }; // ast::TypeField
+
+    class TypeDecl : public List<TypeField> {
+    public:
+
+        TypeDecl(Token const & t): 
+            List{Kind::TypeDecl, t.loc},
+            name_{t.asSymbol()} 
+        {
+            ASSERT(t == TokenKind::Identifier);
+        }
+
+        ~TypeDecl() override {
+            delete extends_;
+        }
+
+        Symbol name() const { return name_; }
+        Identifier * extends() const { return extends_; }
+        Lambda * constructor() const { return constructor_; }
+
+        void setExtends(unique_ptr<Identifier> extends) { 
+            ASSERT(extends_ == nullptr);
+            extends_ = extends.release(); 
+        }
+
+        void setConstructor(unique_ptr<Lambda> constructor) { 
+            ASSERT(constructor_ == nullptr);
+            constructor_ = constructor.release(); 
+        }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+            printChild(w, extends_, indent);
+            printChildren(w, indent);
+        }
+
+    private:
+        Symbol name_; 
+        Identifier * extends_ = nullptr;
+        Lambda * constructor_ = nullptr;
+
+    }; // ast::TypeDecl
+
+    class EnumDecl : public List<Identifier> {
+    public:
+        static constexpr Kind KIND = Kind::EnumDecl;
+
+        EnumDecl(Location loc, Symbol name): List{Kind::EnumType, loc}, name_{name} { }
+
+        Symbol name() const { return name_; }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+            printChildren(w, indent);
+        }
+
+    private:
+        Symbol name_;
+
+    }; // ast::EnumDecl
+
 
     /** Local variable declaration (local scope only)
      
@@ -1742,18 +1963,32 @@ namespace kiddo::dolang2::ast {
     public:
         static constexpr Kind KIND = Kind::For;
 
+        For(Location loc): Node{Kind::For, loc} { }
+
         ~For() override {
+            delete iter_;
+            delete iter2_;
             delete container_;
             delete step_;
             delete body_;
         }
 
-        //Symbol iter() const { return iter_; }
-        //Symbol iter2() const { return iter2_; }
+        Identifier * iter() const { return iter_; }
+        Identifier * iter2() const { return iter2_; }
 
         Node * container() const { return container_; }
         Node * step() const { return step_; }
         Node * body() const { return body_; }
+
+        void setIter(unique_ptr<Identifier> iter) { 
+            ASSERT(iter_ == nullptr);
+            iter_ = iter.release(); 
+        }
+
+        void setIter2(unique_ptr<Identifier> iter2) { 
+            ASSERT(iter2_ == nullptr);
+            iter2_ = iter2.release(); 
+        }
 
         void setContainer(unique_ptr<Node> container) { 
             ASSERT(container_ == nullptr);
@@ -1780,8 +2015,8 @@ namespace kiddo::dolang2::ast {
         }
 
     private:
-        //Symbol iter_;
-        //Symbol iter2_;
+        Identifier * iter_ = nullptr;
+        Identifier * iter2_ = nullptr;
         Node * container_ = nullptr;
         Node * step_ = nullptr;
         Node * body_ = nullptr;
@@ -1988,6 +2223,11 @@ namespace kiddo::dolang2::ast {
 
         static constexpr Kind KIND = Kind::CallArg;
 
+        CallArg(Location loc, unique_ptr<Node> value, unique_ptr<Identifier> name): 
+            Node{Kind::CallArg, loc}, 
+            value_{value.release()}, 
+            name_{name.release()} {
+        }
 
         ~CallArg() override {
             delete value_;
@@ -2022,6 +2262,11 @@ namespace kiddo::dolang2::ast {
     public:
 
         static constexpr Kind KIND = Kind::Call;
+
+        Call(Location loc, unique_ptr<Node> callee): 
+            List{Kind::Call, loc}, 
+            callee_{callee.release()} {
+        }
     
         ~Call() override {
             delete callee_;
@@ -2042,6 +2287,49 @@ namespace kiddo::dolang2::ast {
     private:
         Node * callee_ = nullptr;
     }; 
+
+    class OrElse : public Node {
+    public:
+    
+        static constexpr Kind KIND = Kind::OrElse;
+
+        OrElse(Location loc, unique_ptr<Call> call): 
+            Node{Kind::OrElse, loc},
+            call_{call.release()} {
+        }
+
+        ~OrElse() override {
+            delete call_;
+            delete orElse_;
+        }
+
+        Node * left() const { return call_; }
+        Node * right() const { return orElse_; }
+
+        void setCall(unique_ptr<Call> call) { 
+            ASSERT(call_ == nullptr);
+            call_ = call.release(); 
+        }
+
+        void setOrElse(unique_ptr<Node> orElse) { 
+            ASSERT(orElse_ == nullptr);
+            orElse_ = orElse.release(); 
+        }
+
+    protected:
+    
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            printChild(w, call_, indent);
+            printChild(w, orElse_, indent);
+        }
+
+    private:
+    
+        Call * call_ = nullptr;
+        Node * orElse_ = nullptr;    
+
+    }; // ast::OrElse
 
 
     // types
@@ -2150,6 +2438,5 @@ namespace kiddo::dolang2::ast {
         Node * valueType_ = nullptr;
 
     }; // ast::MapType
-
 
 }

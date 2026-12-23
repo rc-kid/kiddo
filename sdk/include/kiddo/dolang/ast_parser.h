@@ -36,7 +36,7 @@ namespace kiddo::dolang2::ast {
             Parses list of X into the given list node (likely a descendant). Returns the list node itself, or nullptr if the parsing failed. The result is not necessary as we also take list aas argument, but using it allows to use the TRY macro used inside the parser.
          */
         template<typename T>
-        List<T> * LIST(List<T> * list, TokenKind close, std::function<unique_ptr<T>()> parseChild) {
+        List<T> * LIST(List<T> * list, std::function<bool(TokenKind)> isListEnd, std::function<unique_ptr<T>()> parseChild) {
             markBlockStart();
             if (top() == TokenKind::Indent) {
                 pop();
@@ -56,13 +56,7 @@ namespace kiddo::dolang2::ast {
                     }
                 }
             } else {
-                // determine if we are at the end of the list, which is either the closing bracket, or if the closing token is new line, end of file is also valid end
-                auto isListEnd = [this, close]() {
-                    if (top() == close)
-                        return true;
-                    return (close == TokenKind::EndOfFile && top() == TokenKind::Newline);
-                };
-                if (isListEnd())
+                if (isListEnd(top().kind))
                     return list;
                 while (true) {
                     auto x = parseChild();
@@ -71,11 +65,17 @@ namespace kiddo::dolang2::ast {
                     list->addChild(std::move(x));
                     if (! condPop(TokenKind::opComma))
                         return list;
-                    if (isListEnd())
+                    if (isListEnd(top().kind))
                         return list;
                 }
             }
         }
+        template<typename T>
+        List<T> * LIST(List<T> * list, TokenKind close, std::function<unique_ptr<T>()> parseChild) {
+            return LIST<T>(list, [close](TokenKind k) { return k == close; }, parseChild);
+        }
+
+
 
         /** BLOCK := indent STATEMENT { newline STATEMENT } dedent
 
@@ -112,7 +112,11 @@ namespace kiddo::dolang2::ast {
          */
         unique_ptr<Node> FUN_DECL();
 
-        /** TYPE_DECL := 'type' ident [ 'extends' ident ] '=' '(' LIST(FIELD_DECL) ')'
+        /** TYPE_DECL := 'type' ident [ 'extends' ident ] '=' '(' LIST(FIELD_DECL) [ TYPE_CONSTRUCTOR ] ')'
+            FIELD_DECL := ident [ ':' TYPPE ] [ '=' EXPR ]
+            TYPE_CONSTRUCTOR := 'constructor' = LAMBDA
+
+            Note that the constructor lambda cannot have any arguments, which we check later in the typechecker. 
          */
         unique_ptr<Node> TYPE_DECL();
 
@@ -214,6 +218,7 @@ namespace kiddo::dolang2::ast {
 
         /** POSTFIX_EXPR := PRIMARY { '.' ident | '[' EXPR ']' | CALL_EXPR [ 'orelse' EXPR ] }
             CALL_EXPR := '(' LIST(CALL_ARG) ')'
+            CALL_ARG := [ ident '=' ] EXPR
 
             orelse can only follow a call. Its right hand side takes everything, so the postfix expression always ends with it. That the call returns an optional value is a semantic check.
          */
@@ -222,13 +227,42 @@ namespace kiddo::dolang2::ast {
         /** PRIMARY := LITERAL | ident | 'self' | 'none'
                     |= PAREN_OR_TUPLE | IF_EXPR | MATCH_EXPR | RETURN_STMT | 'break' | 'continue'
             LITERAL := number | string | 'true' | 'false'
-                    |= ARRAY_LITERAL | MAP_LITERAL | FUN_LITERAL
+                    |= ARRAY_LITERAL | MAP_LITERAL | LAMBDA
 
             Parenthesized expression and tuple literal both start with '(' so they are parsed together, see PAREN_OR_TUPLE.
          */
         unique_ptr<Node> PRIMARY();
 
-        // TODO paren or tuple, and the others
+        /** PAREN_OR_TUPLE := '(' EXPR ')'
+                           |= '(' LIST(TUPLE_FIELD) ')'
+            TUPLE_FIELD = ident '=' EXPR
+         */
+        unique_ptr<Node> PAREN_OR_TUPLE();
+
+        /** ARRAY_LITERAL := '[' LIST(EXPR) ']'
+         */
+        unique_ptr<Node> ARRAY_LITERAL();
+
+        /** MAP_LITERAL := '{' LIST(MAP_ITEM) '}'
+            MAP_ITEM := EXPR '->' EXPR
+         */
+        unique_ptr<Node> MAP_LITERAL();
+
+        /** LAMBDA := 'fun' [ SIGNATURE(LAMBDA_ARG) ] BLOCK 
+            LAMBDA_ARG := ident [ ':' TYPE ] [ 'is' PATTERN ]
+         
+            The signature is optional, `(` starts it and `indent` starts the body. When the signature is missing, the function has no arguments list (args() is nullptr), which is different from the empty one (`fun()`).
+
+         */
+        unique_ptr<Lambda> LAMBDA();
+
+        /** IF_EXPR := 'if' EXPR 'then' EXPR 'else' EXPR
+
+            Cases are expressions only. As the block start flag is not set, line breaks inside are continuations.
+         */
+        unique_ptr<Node> IF_EXPR();
+
+        // TODO match expr and others perhaps
 
 
         // type declarations
@@ -253,7 +287,9 @@ namespace kiddo::dolang2::ast {
          */
         unique_ptr<MapType> MAP_TYPE();
 
+        // patterns
 
+        unique_ptr<Node> PATTERN();
 
     private:
 

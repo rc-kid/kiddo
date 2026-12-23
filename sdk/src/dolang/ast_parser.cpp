@@ -119,35 +119,40 @@ namespace kiddo::dolang2::ast {
     }
 
     unique_ptr<Node> Parser::TYPE_DECL() {
-        UNIMPLEMENTED;
-        /*
-        Location l = POP(TokenKind::kwType).loc;
-        auto result = std::make_unique<ast::TypeDecl>(l, POP(TokenKind::Identifier).asSymbol());
+        POP(TokenKind::kwType);
+        auto result = std::make_unique<ast::TypeDecl>(POP(TokenKind::Identifier));
         if (condPop(TokenKind::kwExtends))
-            result->setBase(POP(TokenKind::Identifier).asSymbol());
+            result->setExtends(std::make_unique<ast::Identifier>(POP(TokenKind::Identifier)));
         POP(TokenKind::opAssign);
-        auto fields = std::make_unique<ast::List>(POP(TokenKind::opParOpen).loc);
-        if (! LIST(fields.get(), TokenKind::opParClose, &Parser::FIELD_DECL))
-            return nullptr;
+        POP(TokenKind::opParOpen);
+        TRY(LIST<ast::TypeField>(result.get(), 
+            [](TokenKind k) { return k == TokenKind::opParClose || k == TokenKind::kwConstructor; }, 
+            [this]() -> unique_ptr<ast::TypeField> {
+                auto result = std::make_unique<ast::TypeField>(POP(TokenKind::Identifier));
+                if (condPop(TokenKind::opColon))
+                    result->setTypeAst(TRY(TYPE()));
+                if (condPop(TokenKind::opAssign))
+                    result->setDefaultValue(TRY(EXPR()));
+                return result;
+        }));
+        if (condPop(TokenKind::kwConstructor))
+            result->setConstructor(TRY(LAMBDA()));
         POP(TokenKind::opParClose);
-        result->setChild(result->fields, std::move(fields));
         return result;
-        */
     }
 
     unique_ptr<Node> Parser::ENUM_DECL() {
-        UNIMPLEMENTED;
-        /*
-        Location l = POP(TokenKind::kwEnum).loc;
-        auto result = std::make_unique<ast::EnumDecl>(l, POP(TokenKind::Identifier).asSymbol());
+        POP(TokenKind::kwEnum);
+        auto name = POP(TokenKind::Identifier);
+        auto result = std::make_unique<ast::EnumDecl>(name.loc, name.asSymbol());
         POP(TokenKind::opAssign);
-        auto values = std::make_unique<ast::List>(POP(TokenKind::opParOpen).loc);
-        if (! LIST(values.get(), TokenKind::opParClose, &Parser::ENUM_VALUE))
-            return nullptr;
-        POP(TokenKind::opParClose);
-        result->setChild(result->values, std::move(values));
+        TRY(LIST<ast::Identifier>(
+            result.get(), 
+            [](TokenKind k) { return k == TokenKind::EndOfFile || k == TokenKind::Newline; }, 
+            [this]() -> unique_ptr<ast::Identifier> {
+                return std::make_unique<ast::Identifier>(POP(TokenKind::Identifier));
+        }));
         return result;
-        */
     }
 
     // statememts
@@ -236,16 +241,15 @@ namespace kiddo::dolang2::ast {
     }
 
     unique_ptr<For> Parser::FOR_STMT() {
-        UNIMPLEMENTED;
-        /*
-        Location l = POP(TokenKind::kwFor).loc;
-        auto result = std::make_unique<ast::For>(l);
-        result->setChild(result->iterator, TRY(LET_DECL()));
+        auto result = std::make_unique<For>(POP(TokenKind::kwFor).loc);
+        result->setIter(std::make_unique<Identifier>(POP(TokenKind::Identifier)));
+        if (condPop(TokenKind::opComma))
+            result->setIter2(std::make_unique<Identifier>(POP(TokenKind::Identifier)));
         POP(TokenKind::kwIn);
-        result->setChild(result->iterable, TRY(EXPR()));
-        result->setChild(result->body, TRY(BLOCK()));
-        return result;
-        */
+        result->setContainer(TRY(EXPR()));
+        if (condPop(TokenKind::kwStep))
+            result->setStep(TRY(EXPR()));
+        result->setBody(TRY(BLOCK()));
     }
 
     unique_ptr<Return> Parser::RETURN_STMT() {
@@ -417,27 +421,36 @@ namespace kiddo::dolang2::ast {
                     break;
                 }
                 case TokenKind::opParOpen: {
-                    UNIMPLEMENTED;
-                    /*
                     auto call = std::make_unique<ast::Call>(pop().loc, std::move(result));
-                    if (! LIST(call.get(), TokenKind::opParClose, &Parser::CALL_ARG))
-                        return nullptr;
+                    TRY(LIST<CallArg>(call.get(), TokenKind::opParClose, [this]() -> unique_ptr<CallArg> {
+                        auto t = top();
+                        auto value = TRY(EXPR());
+                        if (condPop(TokenKind::opAssign)) {
+                            // both the token *and* the actual ast must be a simple identifier, see PAREN_OR_TUPLE
+                            if (t != TokenKind::Identifier || value->kind() != Kind::Identifier) {
+                                return unexpectedTokenError(t, "Expected simple identifier");
+                            }
+                            auto name = std::unique_ptr<Identifier>(static_cast<Identifier *>(value.release()));
+                            value = TRY(EXPR());
+                            return std::make_unique<CallArg>(value->loc(), std::move(value), std::move(name));
+                        } else {
+                            return std::make_unique<CallArg>(value->loc(), std::move(value), nullptr);
+                        }
+                    }));
                     POP(TokenKind::opParClose);
-                    // the EXPR eats everything so no need to recurse, we can return the orelse immediately
                     if (top() == TokenKind::kwOrElse) {
-                        auto orelse = std::make_unique<ast::Orelse>(pop().loc, std::move(call));
-                        orelse->setChild(orelse->value, TRY_ORELSE(EXPR(), return nullptr));
+                        auto orelse = std::make_unique<ast::OrElse>(pop().loc, std::move(call));
+                        orelse->setOrElse(TRY(EXPR()));
+                        // there can only be one orElse, so return immediately after parsing it
                         return orelse;
-                    } 
-                    result = std::move(call);
-                    break;
-                    */
+                    }
+                   result = std::move(call);
+                   break;
                 }
                 default:
                     return result;
             }
         }
-
     }
 
     unique_ptr<Node> Parser::PRIMARY() {
@@ -452,7 +465,6 @@ namespace kiddo::dolang2::ast {
                 case TokenKind::kwSelf:
                 case TokenKind::Identifier:
                     return std::make_unique<Identifier>(pop());
-                /*
                 case TokenKind::opParOpen:
                     return PAREN_OR_TUPLE();
                 case TokenKind::opSquareOpen:
@@ -461,21 +473,97 @@ namespace kiddo::dolang2::ast {
                     return MAP_LITERAL();
                 case TokenKind::kwIf:
                     return IF_EXPR();
+                /*
                 case TokenKind::kwMatch:
                     return MATCH_EXPR();
+                */
                 case TokenKind::kwReturn:
                     return RETURN_STMT();
                 case TokenKind::kwBreak:
-                    return std::make_unique<ast::Break>(pop());
+                    return std::make_unique<ast::Break>(pop().loc);
                 case TokenKind::kwContinue:
-                    return std::make_unique<ast::Continue>(pop());
+                    return std::make_unique<ast::Continue>(pop().loc);
                 case TokenKind::kwFun:
-                    return FUN_LITERAL();
-                */
+                    return LAMBDA();
                 default:
                     return unexpectedTokenError(top(), STR("Expected primary expression, got " << top().kind));
             }
     }
+
+    /** PAREN_OR_TUPLE := '(' EXPR ')'
+                         |= '(' LIST(TUPLE_FIELD) ')'
+        TUPLE_FIELD = ident '=' EXPR
+        */
+    unique_ptr<Node> Parser::PAREN_OR_TUPLE() {
+        POP(TokenKind::opParOpen);
+        auto t = top();
+        auto x = TRY(EXPR());
+        if (top() == TokenKind::opParClose) {
+            POP(TokenKind::opParClose);
+            return x;
+        } else if (top() == TokenKind::opAssign) {
+            // both the token *and* the actual ast must be a simple identifier. This prevents things like a.b and true from passing
+            if (t.kind != TokenKind::Identifier || x->kind() != Kind::Identifier)
+                return unexpectedTokenError(t, "Expected simple identifier");
+            pop(); // the '='
+            auto firstItem = std::make_unique<TupleItem>(t);
+            firstItem->setValue(TRY(EXPR()));
+            auto result = std::make_unique<TupleLiteral>(t.loc);
+            result->addChild(std::move(firstItem));
+            if (! condPop(TokenKind::opComma)) {
+                // The comma can be omitted at the end of line, same as in LIST. But the first item is parsed before we know this is a tuple, i.e. outside of LIST and without its indent being opened, so the newline after it is a mere continuation, which top() skips. We therefore have to look at the raw token to see it. LIST below then opens the indent from that newline and parses the remaining items.
+                if (raw(0) != TokenKind::Newline && top() != TokenKind::opParClose)
+                    return unexpectedTokenError(top(), STR("Expected ',' or ')', got " << top().kind));
+            }
+            TRY(LIST<TupleItem>(result.get(), TokenKind::opParClose, [this]() -> unique_ptr<TupleItem> {
+                auto result = std::make_unique<TupleItem>(POP(TokenKind::Identifier));
+                POP(TokenKind::opAssign);
+                result->setValue(TRY(EXPR()));
+                return result;
+            }));
+            POP(TokenKind::opParClose);
+            return result;
+        } else {
+            return unexpectedTokenError(top(), STR("Expected ')' or '=', got " << top().kind));
+        }
+    }
+
+    unique_ptr<Node> Parser::ARRAY_LITERAL() {
+        auto result = std::make_unique<ast::ArrayLiteral>(POP(TokenKind::opSquareOpen).loc);
+        TRY(LIST<Node>(result.get(), TokenKind::opSquareClose, [this]() -> unique_ptr<Node> {
+            return EXPR();
+        }));
+        POP(TokenKind::opSquareClose);
+        return result;
+    }
+
+    unique_ptr<Node> Parser::MAP_LITERAL() {
+        auto result = std::make_unique<ast::MapLiteral>(POP(TokenKind::opCurlyOpen).loc);
+        TRY(LIST<MapItem>(result.get(), TokenKind::opCurlyClose, [this]() -> unique_ptr<MapItem> {
+            auto result = std::make_unique<MapItem>(top().loc);
+            result->setKey(TRY(EXPR()));
+            POP(TokenKind::opArrow);
+            result->setValue(TRY(EXPR()));
+            return result;
+        }));
+        POP(TokenKind::opCurlyClose);
+        return result;
+    }
+
+    unique_ptr<Lambda> Parser::LAMBDA() {
+        UNIMPLEMENTED;
+    }
+
+    unique_ptr<Node> Parser::IF_EXPR() {
+        auto result = std::make_unique<ast::If>(POP(TokenKind::kwIf).loc);
+        result->setCondition(TRY(EXPR()));
+        POP(TokenKind::kwThen);
+        result->setThenCase(TRY(EXPR()));
+        POP(TokenKind::kwElse);
+        result->setElseCase(TRY(EXPR()));
+        return result;
+    }
+
 
 
 
@@ -538,5 +626,28 @@ namespace kiddo::dolang2::ast {
         result->setValueType(TRY(TYPE()));
         POP(TokenKind::opCurlyClose);
         return result;
+    }
+
+    // patterns
+
+    unique_ptr<Node> Parser::PATTERN() {
+        UNIMPLEMENTED;
+        /*
+        switch (top().kind) {
+            case TokenKind::kwNone:
+                return std::make_unique<NonePattern>(pop().loc);
+            case TokenKind::kwTrue:
+            case TokenKind::kwFalse:
+                return std::make_unique<BoolPattern>(pop().loc, top().kind == TokenKind::kwTrue);
+            case TokenKind::Number:
+                return std::make_unique<NumberPattern>(pop());
+            case TokenKind::Text:
+                return std::make_unique<TextPattern>(pop());
+            case TokenKind::Identifier:
+                return std::make_unique<IdentifierPattern>(pop());
+            default:
+                return unexpectedTokenError(top(), STR("Expected pattern, got " << top().kind));
+        }
+        */
     }
 }

@@ -95,6 +95,11 @@ namespace kiddo::dolang2::ast {
             case Kind::Identifier: w << "Identifier"; break;
             case Kind::Number: w << "Number"; break;
             case Kind::Text: w << "Text"; break;
+            case Kind::ArrayLiteral: w << "ArrayLiteral"; break;
+            case Kind::TupleItem: w << "TupleItem"; break;
+            case Kind::TupleLiteral: w << "TupleLiteral"; break;
+            case Kind::MapItem: w << "MapItem"; break;
+            case Kind::MapLiteral: w << "MapLiteral"; break;
             case Kind::Arg: w << "Arg"; break;
             case Kind::FunDecl: w << "FunDecl"; break;
             case Kind::Lambda: w << "Lambda"; break;
@@ -103,6 +108,9 @@ namespace kiddo::dolang2::ast {
             case Kind::UseDecl: w << "UseDecl"; break;
             case Kind::GlobalDecl: w << "GlobalDecl"; break;
             case Kind::ConstDecl: w << "ConstDecl"; break;
+            case Kind::TypeField: w << "TypeField"; break;
+            case Kind::TypeDecl: w << "TypeDecl"; break;
+            case Kind::EnumDecl: w << "EnumDecl"; break;
             case Kind::LetDecl: w << "LetDecl"; break;
             case Kind::Break: w << "Break"; break;
             case Kind::Continue: w << "Continue"; break;
@@ -119,6 +127,7 @@ namespace kiddo::dolang2::ast {
             case Kind::Member: w << "Member"; break;
             case Kind::CallArg: w << "CallArg"; break;
             case Kind::Call: w << "Call"; break;
+            case Kind::OrElse: w << "OrElse"; break;
             case Kind::ArrayType: w << "ArrayType"; break;
             case Kind::TupleField: w << "TupleField"; break;
             case Kind::TupleType: w << "TupleType"; break;

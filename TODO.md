@@ -1,3 +1,9 @@
+- determine if lambda args should be different and therefore lambda should not inherit from functin type (probably makes sense)
+- check the whole pattern parsing and add the match statement parsing as well
+- add tests for enums and types 
+- check the v2 version against v1 if it is better and start writing the typechecker
+
+
 # Checklist
 
 - front panel - make round inned edges in the dpad
