@@ -951,9 +951,10 @@ namespace kiddo::dolang2::ast {
         TupleLiteral,
         MapItem,
         MapLiteral,
+        LambdaArg,
+        Lambda,
         Arg,
         FunDecl,
-        Lambda,
         Function,
         Method,
         // top level statements
@@ -989,7 +990,7 @@ namespace kiddo::dolang2::ast {
 
         // types
         ArrayType,
-        TupleField,
+        TupleFieldType,
         TupleType,
         MapType,
         EnumType,
@@ -1309,6 +1310,125 @@ namespace kiddo::dolang2::ast {
 
     }; // ast:MapLiteral
 
+
+    /** Function argument, which contains the argument name, type and defualt value. 
+     
+        Type and default value are optional. In such case the type must be inferred by the typechecker.
+     */
+    class LambdaArg : public Node {
+    public:
+
+        static constexpr Kind KIND = Kind::LambdaArg;
+
+        LambdaArg(Token const & name): 
+            Node{KIND, name.loc}, 
+            name_{name.asSymbol()} {
+        }
+
+        LambdaArg(Symbol name, Location l): 
+            Node{KIND, l}, 
+            name_{name} {
+        }
+
+        ~LambdaArg() override {
+            delete typeAst_;
+            delete pattern_;
+        }
+
+        Symbol name() const { return name_; }
+        Node * typeAst() const { return typeAst_; }
+        Node * pattern() const { return pattern_; }
+
+        void setTypeAst(unique_ptr<Node> typeAst) { 
+            ASSERT(typeAst_ == nullptr);
+            typeAst_ = typeAst.release(); 
+        }
+
+        void setPattern(unique_ptr<Node> pattern) { 
+            ASSERT(pattern_ == nullptr);
+            pattern_ = pattern.release(); 
+        }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << name_;
+            printChild(w, typeAst_, indent);
+            printChild(w, pattern_, indent);
+        }
+
+    private:
+
+        Symbol name_;
+        Node * typeAst_ = nullptr;
+        Node * pattern_ = nullptr;
+
+    };
+
+    /** Lambda (anonymous function). 
+     
+        Has body only and *may* leave the arguments and the return type implicit, in which case theyt are inferred from the expected type (i.e. where we are storing them lambda). If the lambda is not stored anywhere, or is stored in a variable with no hints, the arguments and return type must be explicit.
+     */
+    class Lambda : public List<LambdaArg> {
+    public:
+
+        static constexpr Kind KIND = Kind::Lambda;
+
+        Lambda(Location l): List<LambdaArg>{KIND, l} {}
+
+        ~Lambda() override {
+            delete returnTypeAst_;
+            delete body_;
+        }
+
+        /** True if the lambda has its own signature (`fun(...)`), false if the whole signature comes from the expected type (`fun`). Distinguishes `fun` from `fun()`, as neither has any arguments. 
+         */
+        bool hasExplicitSignature() const { return explicitSignature_; }
+
+        void setExplicitSignature(bool value) { explicitSignature_ = value; }
+
+        Node * returnTypeAst() const { return returnTypeAst_; }
+        bool returnOptional() const { return returnOptional_; }
+
+        void setReturnTypeAst(unique_ptr<Node> returnType) { 
+            ASSERT(returnTypeAst_ == nullptr);
+            returnTypeAst_ = returnType.release(); 
+        }
+
+        void setReturnOptional(bool optional) { returnOptional_ = optional; }
+
+        Block * body() const { return body_; }
+
+        void setBody(unique_ptr<Block> body) {
+            ASSERT(body_ == nullptr);
+            body_ = body.release();
+        }
+
+    protected:
+
+        Lambda(Kind kind, Location loc): List<LambdaArg>{kind, loc} { }
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            if (! explicitSignature_)
+                w << " implicit";
+            if (returnOptional_)
+                w << " optional";
+            printChildren(w, indent);
+            printChild(w, returnTypeAst_, indent);
+            printChild(w, body_, indent);
+        }
+
+    private:
+
+        Node * returnTypeAst_ = nullptr;
+        bool returnOptional_ = false;
+        bool explicitSignature_ = false;
+        Block * body_ = nullptr;
+    };
+
+
     /** Function argument, which contains the argument name, type and defualt value. 
      
         Type and default value are optional. In such case the type must be inferred by the typechecker.
@@ -1381,6 +1501,7 @@ namespace kiddo::dolang2::ast {
 
         ~FunDecl() override {
             delete returnTypeAst_;
+            delete body_;
         }
 
         Node * returnTypeAst() const { return returnTypeAst_; }
@@ -1392,6 +1513,13 @@ namespace kiddo::dolang2::ast {
         }
 
         void setReturnOptional(bool optional) { returnOptional_ = optional; }
+
+        Block * body() const { return body_; }
+
+        void setBody(unique_ptr<Block> body) {
+            ASSERT(body_ == nullptr);
+            body_ = body.release();
+        }
 
     protected:
         FunDecl(Kind kind, Location l): List<Arg>{kind, l} {}
@@ -1408,58 +1536,27 @@ namespace kiddo::dolang2::ast {
                 w << " optional";
             printChildren(w, indent);
             printChild(w, returnTypeAst_, indent);
+            printChild(w, body_, indent);
         }
 
     private:
 
         Node * returnTypeAst_ = nullptr;
         bool returnOptional_ = false;
+        Block * body_ = nullptr;
     };
-
-    /** Lambd (anonymous function). 
-     
-        Has body only and *may* leave the arguments and the return type implicit, in which case theyt are inferred from the expected type (i.e. where we are storing them lambda). If the lambda is not stored anywhere, or is stored in a variable with no hints, the arguments and return type must be explicit.
-     */
-    class Lambda : public FunDecl {
-    public:
-
-        static constexpr Kind KIND = Kind::Lambda;
-
-        // TODO how to create ? 
-
-        ~Lambda() override {
-            delete body_;
-        }
-
-        /** Function body, which has to be a list of statements. 
-         */
-        List * body() const { return body_; }
-
-    protected:
-
-        Lambda(Kind kind, Location loc): FunDecl{kind, loc} { }
-
-        void printTo(Writer & w, uint32_t indent) const override {
-            printBase(w, indent);
-            printSignature(w, indent);
-            printChild(w, body_, indent);
-        }
-
-    private:
-        List * body_ = nullptr;
-    }; 
 
     /** Named function. 
      
         Has function name and body.
      */
-    class Function : public Lambda {
+    class Function : public FunDecl {
     public:
 
         static constexpr Kind KIND = Kind::Function;
 
         Function(Location loc, std::unique_ptr<Identifier> name): 
-            Lambda{Kind::Function, loc}, 
+            FunDecl{Kind::Function, loc}, 
             name_{name.release()} { 
         }
 
@@ -1468,7 +1565,6 @@ namespace kiddo::dolang2::ast {
         }
 
         Identifier * name() const { return name_; }
-        void setName(Identifier * name) { name_ = name; }
 
     protected:
 
@@ -1477,7 +1573,6 @@ namespace kiddo::dolang2::ast {
             if (name_ != nullptr)
                 w << " " << name_->name();
             printSignature(w, indent);
-            printChild(w, body(), indent);
         }
 
     private:
@@ -1488,13 +1583,13 @@ namespace kiddo::dolang2::ast {
      
         Has method name, object type name and body. 
      */
-    class Method : public Lambda {
+    class Method : public FunDecl {
     public:
 
         static constexpr Kind KIND = Kind::Method;
 
         Method(Location loc, std::unique_ptr<Identifier> name, std::unique_ptr<Identifier> className): 
-            Lambda{Kind::Method, loc}, 
+            FunDecl{Kind::Method, loc}, 
             name_{name.release()}, 
             className_{className.release()} { 
         }
@@ -1507,9 +1602,6 @@ namespace kiddo::dolang2::ast {
         Identifier * name() const { return name_; }
         Identifier * className() const { return className_; }
 
-        void setName(Identifier * name) { name_ = name; }
-        void setClassName(Identifier * className) { className_ = className; }
-
     protected:
 
         void printTo(Writer & w, uint32_t indent) const override {
@@ -1520,7 +1612,6 @@ namespace kiddo::dolang2::ast {
             if (name_ != nullptr)
                 w << name_->name();
             printSignature(w, indent);
-            printChild(w, body(), indent);
         }
 
     private:
@@ -1683,6 +1774,7 @@ namespace kiddo::dolang2::ast {
 
         ~TypeDecl() override {
             delete extends_;
+            delete constructor_;
         }
 
         Symbol name() const { return name_; }
@@ -1705,6 +1797,7 @@ namespace kiddo::dolang2::ast {
             printBase(w, indent);
             w << " " << name_;
             printChild(w, extends_, indent);
+            printChild(w, constructor_, indent);
             printChildren(w, indent);
         }
 
@@ -2009,6 +2102,8 @@ namespace kiddo::dolang2::ast {
 
         void printTo(Writer & w, uint32_t indent) const override {
             printBase(w, indent);
+            printChild(w, iter_, indent);
+            printChild(w, iter2_, indent);
             printChild(w, container_, indent);
             printChild(w, step_, indent);
             printChild(w, body_, indent);
@@ -2366,33 +2461,43 @@ namespace kiddo::dolang2::ast {
 
     }; // ast::ArrayType
 
-    class TupleField : public Node {
+    class TupleFieldType : public Node {
     public:
-        static constexpr Kind KIND = Kind::TupleField;
+        static constexpr Kind KIND = Kind::TupleFieldType;
 
-        TupleField(Location loc, Symbol name): Node{Kind::TupleField, loc}, name_{name} { }
+        TupleFieldType(Token const & t): 
+            Node{Kind::TupleFieldType, t.loc}, 
+            name_{t.asSymbol()} 
+        {
+            ASSERT(t == TokenKind::Identifier);
+        }
 
-        ~TupleField() override {
-            delete type_;
+        ~TupleFieldType() override {
+            delete typeAst_;
         }
 
         Symbol name() const { return name_; }
-        Node * type() const { return type_; }
+        Node * typeAst() const { return typeAst_; }
+
+        void setTypeAst(unique_ptr<Node> type) {
+            ASSERT(typeAst_ == nullptr);
+            typeAst_ = type.release();
+        }
 
     protected:
 
         void printTo(Writer & w, uint32_t indent) const override {
             printBase(w, indent);
             w << " " << name_;
-            printChild(w, type_, indent);
+            printChild(w, typeAst_, indent);
         }
 
     private:
         Symbol name_;
-        Node * type_ = nullptr;
+        Node * typeAst_ = nullptr;
     }; // ast::FieldType
 
-    class TupleType : public List<TupleField> {
+    class TupleType : public List<TupleFieldType> {
     public:
 
         static constexpr Kind KIND = Kind::TupleType;

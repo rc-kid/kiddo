@@ -34,6 +34,8 @@ namespace kiddo::dolang2::ast {
                      |= indent LINE(X) { [ ',' ] newline LINE(X) } [ ',' ] dedent
 
             Parses list of X into the given list node (likely a descendant). Returns the list node itself, or nullptr if the parsing failed. The result is not necessary as we also take list aas argument, but using it allows to use the TRY macro used inside the parser.
+
+            When parseChild returns nullptr without raising an error, the item has been parsed, but is not added to the list (e.g. the constructor in TYPE_DECL).
          */
         template<typename T>
         List<T> * LIST(List<T> * list, std::function<bool(TokenKind)> isListEnd, std::function<unique_ptr<T>()> parseChild) {
@@ -44,7 +46,8 @@ namespace kiddo::dolang2::ast {
                     auto x = parseChild();
                     if (root_.hasError())
                         return nullptr;
-                    list->addChild(std::move(x));
+                    if (x != nullptr)
+                        list->addChild(std::move(x));
                     bool comma = condPop(TokenKind::opComma);
                     if (condPop(TokenKind::Newline))
                         continue;
@@ -62,7 +65,8 @@ namespace kiddo::dolang2::ast {
                     auto x = parseChild();
                     if (root_.hasError())
                         return nullptr;
-                    list->addChild(std::move(x));
+                    if (x != nullptr)
+                        list->addChild(std::move(x));
                     if (! condPop(TokenKind::opComma))
                         return list;
                     if (isListEnd(top().kind))
@@ -112,9 +116,11 @@ namespace kiddo::dolang2::ast {
          */
         unique_ptr<Node> FUN_DECL();
 
-        /** TYPE_DECL := 'type' ident [ 'extends' ident ] '=' '(' LIST(FIELD_DECL) [ TYPE_CONSTRUCTOR ] ')'
-            FIELD_DECL := ident [ ':' TYPPE ] [ '=' EXPR ]
-            TYPE_CONSTRUCTOR := 'constructor' = LAMBDA
+        /** TYPE_DECL := 'type' ident [ 'extends' ident ] '=' '(' LIST(FIELD_DECL) ')'
+            FIELD_DECL := ident [ ':' TYPE ] [ '=' EXPR ]
+                       |= 'constructor' '=' LAMBDA
+
+            There can be at most one constructor and it must be the last item in the list.
 
             Note that the constructor lambda cannot have any arguments, which we check later in the typechecker. 
          */
@@ -236,6 +242,8 @@ namespace kiddo::dolang2::ast {
         /** PAREN_OR_TUPLE := '(' EXPR ')'
                            |= '(' LIST(TUPLE_FIELD) ')'
             TUPLE_FIELD = ident '=' EXPR
+
+            Empty parentheses are an error, as tuples must have at least one field.
          */
         unique_ptr<Node> PAREN_OR_TUPLE();
 
@@ -251,8 +259,7 @@ namespace kiddo::dolang2::ast {
         /** LAMBDA := 'fun' [ SIGNATURE(LAMBDA_ARG) ] BLOCK 
             LAMBDA_ARG := ident [ ':' TYPE ] [ 'is' PATTERN ]
          
-            The signature is optional, `(` starts it and `indent` starts the body. When the signature is missing, the function has no arguments list (args() is nullptr), which is different from the empty one (`fun()`).
-
+            The signature is optional, `(` starts it and `indent` starts the body. When the signature is missing, hasExplicitSignature() of the lambda is false, which is different from the empty arguments list (`fun()`).
          */
         unique_ptr<Lambda> LAMBDA();
 
@@ -279,7 +286,10 @@ namespace kiddo::dolang2::ast {
          */
         unique_ptr<ArrayType> ARRAY_TYPE();
 
-        /** TUPLE_TYPE := '(' LIST(FIELD_TYPE) ')'
+        /** TUPLE_TYPE := '(' LIST(TUPLE_FIELD_TYPE) ')'
+            TUPLE_FIELD_TYPE := ident ':' TYPE
+
+            There must be at least one field.
          */
         unique_ptr<TupleType> TUPLE_TYPE();
 

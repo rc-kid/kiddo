@@ -89,13 +89,13 @@ namespace kiddo::dolang2::ast {
     }
 
     unique_ptr<Node> Parser::FUN_DECL() {
-        UNIMPLEMENTED;
         Location l = POP(TokenKind::kwFun).loc;
         auto name = std::make_unique<ast::Identifier>(POP(TokenKind::Identifier));
-        unique_ptr<ast::Lambda> result;
+        unique_ptr<ast::FunDecl> result;
         if (condPop(TokenKind::opDot)) {
-            auto name2 = std::make_unique<ast::Identifier>(POP(TokenKind::Identifier));
-            result = std::make_unique<ast::Method>(l, std::move(name), std::move(name2));
+            // the first identifier is the object type, the method name follows the dot
+            auto methodName = std::make_unique<ast::Identifier>(POP(TokenKind::Identifier));
+            result = std::make_unique<ast::Method>(l, std::move(methodName), std::move(name));
         } else {
             result = std::make_unique<ast::Function>(l, std::move(name));
         }
@@ -115,7 +115,8 @@ namespace kiddo::dolang2::ast {
                 result->setReturnOptional(true);
             result->setReturnTypeAst(TRY(TYPE()));
         }
-       return result;
+        result->setBody(TRY(BLOCK()));
+        return result;
     }
 
     unique_ptr<Node> Parser::TYPE_DECL() {
@@ -125,9 +126,19 @@ namespace kiddo::dolang2::ast {
             result->setExtends(std::make_unique<ast::Identifier>(POP(TokenKind::Identifier)));
         POP(TokenKind::opAssign);
         POP(TokenKind::opParOpen);
-        TRY(LIST<ast::TypeField>(result.get(), 
-            [](TokenKind k) { return k == TokenKind::opParClose || k == TokenKind::kwConstructor; }, 
-            [this]() -> unique_ptr<ast::TypeField> {
+        TRY(LIST<ast::TypeField>(result.get(), TokenKind::opParClose,
+            [this, & typeDecl = *result]() -> unique_ptr<ast::TypeField> {
+                // the constructor is the last item of the list, but it is not a field, so it is stored in the type itself
+                if (top() == TokenKind::kwConstructor) {
+                    if (typeDecl.constructor() != nullptr)
+                        return unexpectedTokenError(top(), "Type can only have one constructor");
+                    pop();
+                    POP(TokenKind::opAssign);
+                    typeDecl.setConstructor(TRY(LAMBDA()));
+                    return nullptr;
+                } else if (typeDecl.constructor() != nullptr) {
+                    return unexpectedTokenError(top(), "Constructor must be last in the type declaration");
+                }
                 auto result = std::make_unique<ast::TypeField>(POP(TokenKind::Identifier));
                 if (condPop(TokenKind::opColon))
                     result->setTypeAst(TRY(TYPE()));
@@ -135,8 +146,6 @@ namespace kiddo::dolang2::ast {
                     result->setDefaultValue(TRY(EXPR()));
                 return result;
         }));
-        if (condPop(TokenKind::kwConstructor))
-            result->setConstructor(TRY(LAMBDA()));
         POP(TokenKind::opParClose);
         return result;
     }
@@ -236,6 +245,7 @@ namespace kiddo::dolang2::ast {
     unique_ptr<While> Parser::WHILE_STMT() {
         auto result = std::make_unique<ast::While>(POP(TokenKind::kwWhile).loc);
         result->setCondition(TRY(EXPR()));
+        POP(TokenKind::kwDo);
         result->setBody(TRY(BLOCK()));
         return result;
     }
@@ -249,7 +259,9 @@ namespace kiddo::dolang2::ast {
         result->setContainer(TRY(EXPR()));
         if (condPop(TokenKind::kwStep))
             result->setStep(TRY(EXPR()));
+        POP(TokenKind::kwDo);
         result->setBody(TRY(BLOCK()));
+        return result;
     }
 
     unique_ptr<Return> Parser::RETURN_STMT() {
@@ -496,6 +508,8 @@ namespace kiddo::dolang2::ast {
         */
     unique_ptr<Node> Parser::PAREN_OR_TUPLE() {
         POP(TokenKind::opParOpen);
+        if (top() == TokenKind::opParClose)
+            return unexpectedTokenError(top(), "Tuple must have at least one field");
         auto t = top();
         auto x = TRY(EXPR());
         if (top() == TokenKind::opParClose) {
@@ -551,7 +565,27 @@ namespace kiddo::dolang2::ast {
     }
 
     unique_ptr<Lambda> Parser::LAMBDA() {
-        UNIMPLEMENTED;
+        auto result = std::make_unique<ast::Lambda>(POP(TokenKind::kwFun).loc);
+        auto argParser = [this]() -> unique_ptr<LambdaArg> { 
+            auto result = std::make_unique<LambdaArg>(POP(TokenKind::Identifier)); 
+            if (condPop(TokenKind::opColon))
+                result->setTypeAst(TRY(TYPE()));
+            if (condPop(TokenKind::kwIs))
+                result->setPattern(TRY(PATTERN()));
+            return result;
+        };
+        if (condPop(TokenKind::opParOpen)) {
+            result->setExplicitSignature(true);
+            TRY(LIST<LambdaArg>(result.get(), TokenKind::opParClose, argParser));
+            POP(TokenKind::opParClose);
+            if (condPop(TokenKind::opArrow)) {
+                if (condPop(TokenKind::kwOptional))
+                    result->setReturnOptional(true);
+                result->setReturnTypeAst(TRY(TYPE()));
+            }
+        }
+        result->setBody(TRY(BLOCK()));
+        return result;
     }
 
     unique_ptr<Node> Parser::IF_EXPR() {
@@ -563,11 +597,6 @@ namespace kiddo::dolang2::ast {
         result->setElseCase(TRY(EXPR()));
         return result;
     }
-
-
-
-
-
 
     unique_ptr<Node> Parser::TYPE() {
         switch (top().kind) {
@@ -609,14 +638,17 @@ namespace kiddo::dolang2::ast {
     }
 
     unique_ptr<TupleType> Parser::TUPLE_TYPE() {
-        UNIMPLEMENTED;
-        /*
         auto result = std::make_unique<TupleType>(POP(TokenKind::opParOpen).loc);
-        if (! LIST(result.get(), TokenKind::opParClose, &Parser::FIELD_TYPE))
-            return nullptr;
+        if (top() == TokenKind::opParClose)
+            return unexpectedTokenError(top(), "Tuple must have at least one field");
+        TRY(LIST<TupleFieldType>(result.get(), TokenKind::opParClose, [this]() -> unique_ptr<TupleFieldType> {
+            auto result = std::make_unique<TupleFieldType>(POP(TokenKind::Identifier));
+            POP(TokenKind::opColon);
+            result->setTypeAst(TRY(TYPE()));
+            return result;
+        }));
         POP(TokenKind::opParClose);
         return result;
-        */
     }
 
     unique_ptr<MapType> Parser::MAP_TYPE() {

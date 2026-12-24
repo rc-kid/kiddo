@@ -453,7 +453,9 @@ TEST(dolang2, parser_errorUnclosedParen) {
 }
 
 TEST(dolang2, parser_errorEmptyParen) {
-    EXPECT(failsWith("()", ast::Location{1, 2}, "Expected primary expression, got )"));
+    // there are no empty tuples
+    EXPECT(failsWith("()", ast::Location{1, 2}, "Tuple must have at least one field"));
+    EXPECT(failsWith("x = (\n)", ast::Location{2, 1}, "Tuple must have at least one field"));
 }
 
 // tuple literals
@@ -871,4 +873,437 @@ TEST(dolang2, parser_errorIfExprMissingThen) {
 
 TEST(dolang2, parser_errorIfExprMissingElse) {
     EXPECT(failsWith("if a then 1", ast::Location{1, 12}, "Expected else, got EOF"));
+}
+
+
+// functions
+
+TEST(dolang2, parser_function) {
+    // no arguments and no return type
+    EXPECT(parsesAs("fun foo()\n    a",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            Identifier@(2:5) a"
+    ));
+}
+
+TEST(dolang2, parser_functionArgs) {
+    EXPECT(parsesAs("fun inc(x : num, by : num = 1) -> num\n    return x + by",
+        "Block@(1:1)\n"
+        "    Function@(1:1) inc\n"
+        "        Arg@(1:9) x\n"
+        "            Identifier@(1:13) num\n"
+        "            null\n"
+        "        Arg@(1:18) by\n"
+        "            Identifier@(1:23) num\n"
+        "            Number@(1:29) 1\n"
+        "        Identifier@(1:35) num\n"
+        "        Block@(2:5)\n"
+        "            Return@(2:5)\n"
+        "                BinaryOp@(2:14) +\n"
+        "                    Identifier@(2:12) x\n"
+        "                    Identifier@(2:16) by"
+    ));
+}
+
+TEST(dolang2, parser_functionArgsMultiLine) {
+    char const * expected =
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        Arg@(2:5) a\n"
+        "            Identifier@(2:9) num\n"
+        "            null\n"
+        "        Arg@(3:5) b\n"
+        "            Identifier@(3:9) text\n"
+        "            null\n"
+        "        Identifier@(4:6) num\n"
+        "        Block@(5:5)\n"
+        "            Identifier@(5:5) c";
+    EXPECT(parsesAs("fun foo(\n    a : num,\n    b : text\n) -> num\n    c", expected));
+    EXPECT(parsesAs("fun foo(\n    a : num\n    b : text\n) -> num\n    c", expected));
+}
+
+TEST(dolang2, parser_functionOptionalReturn) {
+    EXPECT(parsesAs("fun foo() -> optional [num]\n    return none",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo optional\n"
+        "        ArrayType@(1:23)\n"
+        "            Identifier@(1:24) num\n"
+        "        Block@(2:5)\n"
+        "            Return@(2:5)\n"
+        "                Identifier@(2:12) none"
+    ));
+}
+
+TEST(dolang2, parser_functionBodyStatements) {
+    // the declaration after the body belongs to the top level again
+    EXPECT(parsesAs("fun foo()\n    let a = 1\n    a = 2\n\n    return\nuse bar",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            LetDecl@(2:9) a\n"
+        "                null\n"
+        "                Number@(2:13) 1\n"
+        "            BinaryOp@(3:7) =\n"
+        "                Identifier@(3:5) a\n"
+        "                Number@(3:9) 2\n"
+        "            Return@(5:5)\n"
+        "                null\n"
+        "    UseDecl@(6:1) bar"
+    ));
+}
+
+TEST(dolang2, parser_method) {
+    // object type name comes first, then the method name
+    EXPECT(parsesAs("fun Point.move(by : Point)\n    a",
+        "Block@(1:1)\n"
+        "    Method@(1:1) Point.move\n"
+        "        Arg@(1:16) by\n"
+        "            Identifier@(1:21) Point\n"
+        "            null\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            Identifier@(2:5) a"
+    ));
+}
+
+TEST(dolang2, parser_errorFunctionMissingBody) {
+    EXPECT(failsWith("fun foo()", ast::Location{1, 10}, "Expected Indent, got EOF"));
+    EXPECT(failsWith("fun foo()\na", ast::Location{2, 1}, "Expected Indent, got Newline"));
+    // the body must start on its own line
+    EXPECT(failsWith("fun foo() a", ast::Location{1, 11}, "Expected Indent, got Identifier"));
+}
+
+TEST(dolang2, parser_errorFunctionSignature) {
+    EXPECT(failsWith("fun ()\n    a", ast::Location{1, 5}, "Expected Identifier, got ("));
+    EXPECT(failsWith("fun foo\n    a", ast::Location{2, 5}, "Expected (, got Identifier"));
+    EXPECT(failsWith("fun Point.(x : num)\n    a", ast::Location{1, 11}, "Expected Identifier, got ("));
+    EXPECT(failsWith("fun foo(a : num\n    a", ast::Location{2, 5}, "Expected ), got Identifier"));
+    EXPECT(failsWith("fun foo() ->\n    a b", ast::Location{2, 7}, "Expected Indent, got Identifier"));
+}
+
+TEST(dolang2, parser_errorFunctionArgPattern) {
+    // patterns are only allowed in lambdas
+    EXPECT(failsWith("fun foo(a is 1)\n    a", ast::Location{1, 11}, "Expected ), got is"));
+}
+
+// lambdas
+
+TEST(dolang2, parser_lambdaImplicitSignature) {
+    EXPECT(parsesAs("x = fun\n    return 1",
+        "Block@(1:1)\n"
+        "    BinaryOp@(1:3) =\n"
+        "        Identifier@(1:1) x\n"
+        "        Lambda@(1:5) implicit\n"
+        "            null\n"
+        "            Block@(2:5)\n"
+        "                Return@(2:5)\n"
+        "                    Number@(2:12) 1"
+    ));
+}
+
+TEST(dolang2, parser_lambdaEmptySignature) {
+    // not the same as the implicit signature
+    EXPECT(parsesAs("x = fun()\n    a",
+        "Block@(1:1)\n"
+        "    BinaryOp@(1:3) =\n"
+        "        Identifier@(1:1) x\n"
+        "        Lambda@(1:5)\n"
+        "            null\n"
+        "            Block@(2:5)\n"
+        "                Identifier@(2:5) a"
+    ));
+}
+
+TEST(dolang2, parser_lambdaArgs) {
+    // types are optional, the second child of the argument is the pattern
+    // TODO test patterns when PATTERN is implemented
+    EXPECT(parsesAs("x += fun(a, b : num) -> optional num\n    a",
+        "Block@(1:1)\n"
+        "    BinaryOp@(1:3) +=\n"
+        "        Identifier@(1:1) x\n"
+        "        Lambda@(1:6) optional\n"
+        "            LambdaArg@(1:10) a\n"
+        "                null\n"
+        "                null\n"
+        "            LambdaArg@(1:13) b\n"
+        "                Identifier@(1:17) num\n"
+        "                null\n"
+        "            Identifier@(1:34) num\n"
+        "            Block@(2:5)\n"
+        "                Identifier@(2:5) a"
+    ));
+}
+
+TEST(dolang2, parser_lambdaInDeclarations) {
+    EXPECT(parsesAs("global f = fun(a : num)\n    a\nuse bar",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) f\n"
+        "        null\n"
+        "        Lambda@(1:12)\n"
+        "            LambdaArg@(1:16) a\n"
+        "                Identifier@(1:20) num\n"
+        "                null\n"
+        "            null\n"
+        "            Block@(2:5)\n"
+        "                Identifier@(2:5) a\n"
+        "    UseDecl@(3:1) bar"
+    ));
+}
+
+TEST(dolang2, parser_lambdaNested) {
+    // both blocks end at the same line
+    EXPECT(parsesAs("fun foo()\n    let f = fun\n        a\n    b",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            LetDecl@(2:9) f\n"
+        "                null\n"
+        "                Lambda@(2:13) implicit\n"
+        "                    null\n"
+        "                    Block@(3:9)\n"
+        "                        Identifier@(3:9) a\n"
+        "            Identifier@(4:5) b"
+    ));
+}
+
+TEST(dolang2, parser_lambdaAsCallArg) {
+    // the end of the body also separates the arguments
+    EXPECT(parsesAs("f(\n    fun(x)\n        a\n    1\n)\nb",
+        "Block@(1:1)\n"
+        "    Call@(1:2)\n"
+        "        Identifier@(1:1) f\n"
+        "        CallArg@(2:5)\n"
+        "            Lambda@(2:5)\n"
+        "                LambdaArg@(2:9) x\n"
+        "                    null\n"
+        "                    null\n"
+        "                null\n"
+        "                Block@(3:9)\n"
+        "                    Identifier@(3:9) a\n"
+        "        CallArg@(4:5)\n"
+        "            Number@(4:5) 1\n"
+        "    Identifier@(6:1) b"
+    ));
+}
+
+TEST(dolang2, parser_errorLambdaMissingBody) {
+    EXPECT(failsWith("x = fun", ast::Location{1, 8}, "Expected Indent, got EOF"));
+    EXPECT(failsWith("x = fun()\na", ast::Location{2, 1}, "Expected Indent, got Newline"));
+    EXPECT(failsWith("x = fun a", ast::Location{1, 9}, "Expected Indent, got Identifier"));
+}
+
+TEST(dolang2, parser_errorLambdaDefaultValue) {
+    // lambda arguments cannot have default values
+    EXPECT(failsWith("x = fun(a = 1)\n    a", ast::Location{1, 11}, "Expected ), got ="));
+    EXPECT(failsWith("x = fun(a : num = 1)\n    a", ast::Location{1, 17}, "Expected ), got ="));
+}
+
+// loops
+
+TEST(dolang2, parser_while) {
+    EXPECT(parsesAs("fun foo()\n    while a < 1 do\n        break\n    b",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            While@(2:5)\n"
+        "                BinaryOp@(2:13) <\n"
+        "                    Identifier@(2:11) a\n"
+        "                    Number@(2:15) 1\n"
+        "                Block@(3:9)\n"
+        "                    Break@(3:9)\n"
+        "            Identifier@(4:5) b"
+    ));
+}
+
+TEST(dolang2, parser_for) {
+    // the children are the variables, the container, the step and the body
+    EXPECT(parsesAs("fun foo()\n    for i in xs do\n        i\n    b",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            For@(2:5)\n"
+        "                Identifier@(2:9) i\n"
+        "                null\n"
+        "                Identifier@(2:14) xs\n"
+        "                null\n"
+        "                Block@(3:9)\n"
+        "                    Identifier@(3:9) i\n"
+        "            Identifier@(4:5) b"
+    ));
+}
+
+TEST(dolang2, parser_forTwoVariablesAndStep) {
+    EXPECT(parsesAs("fun foo()\n    for v, k in m step 2 do\n        v",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            For@(2:5)\n"
+        "                Identifier@(2:9) v\n"
+        "                Identifier@(2:12) k\n"
+        "                Identifier@(2:17) m\n"
+        "                Number@(2:24) 2\n"
+        "                Block@(3:9)\n"
+        "                    Identifier@(3:9) v"
+    ));
+}
+
+TEST(dolang2, parser_errorLoopMissingDo) {
+    EXPECT(failsWith("fun foo()\n    while a\n        b", ast::Location{3, 9}, "Expected do, got Identifier"));
+    EXPECT(failsWith("fun foo()\n    for i in a\n        b", ast::Location{3, 9}, "Expected do, got Identifier"));
+}
+
+// type constructors
+
+TEST(dolang2, parser_typeConstructor) {
+    // the children are the parent type, the constructor and the fields
+    EXPECT(parsesAs("type P = (\n    x : num\n    constructor = fun\n        a\n)\nuse bar",
+        "Block@(1:1)\n"
+        "    TypeDecl@(1:6) P\n"
+        "        null\n"
+        "        Lambda@(3:19) implicit\n"
+        "            null\n"
+        "            Block@(4:9)\n"
+        "                Identifier@(4:9) a\n"
+        "        TypeField@(2:5) x\n"
+        "            Identifier@(2:9) num\n"
+        "            null\n"
+        "    UseDecl@(6:1) bar"
+    ));
+}
+
+TEST(dolang2, parser_errorTypeConstructorNotLast) {
+    EXPECT(failsWith("type P = (\n    constructor = fun\n        a\n    x = 1\n)", ast::Location{4, 5}, "Constructor must be last in the type declaration"));
+}
+
+TEST(dolang2, parser_errorTypeConstructor) {
+    EXPECT(failsWith("type P = (\n    constructor fun\n        a\n)", ast::Location{2, 17}, "Expected =, got fun"));
+    EXPECT(failsWith("type P = (\n    constructor = 1\n)", ast::Location{2, 19}, "Expected fun, got Number"));
+    EXPECT(failsWith("type P = (\n    constructor = fun\n        a\n    constructor = fun\n        b\n)", ast::Location{4, 5}, "Type can only have one constructor"));
+}
+
+// tuple types
+
+TEST(dolang2, parser_tupleType) {
+    EXPECT(parsesAs("global t : (a : num, b : Point)",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) t\n"
+        "        TupleType@(1:12)\n"
+        "            TupleFieldType@(1:13) a\n"
+        "                Identifier@(1:17) num\n"
+        "            TupleFieldType@(1:22) b\n"
+        "                Identifier@(1:26) Point\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_tupleTypeTrailingComma) {
+    EXPECT(parsesAs("global t : (a : num,)",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) t\n"
+        "        TupleType@(1:12)\n"
+        "            TupleFieldType@(1:13) a\n"
+        "                Identifier@(1:17) num\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_tupleTypeMultiLine) {
+    // commas are optional at the end of line
+    char const * expected =
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) t\n"
+        "        TupleType@(1:12)\n"
+        "            TupleFieldType@(2:5) a\n"
+        "                Identifier@(2:9) num\n"
+        "            TupleFieldType@(3:5) b\n"
+        "                Identifier@(3:9) text\n"
+        "        null\n"
+        "    UseDecl@(5:1) bar";
+    EXPECT(parsesAs("global t : (\n    a : num,\n    b : text,\n)\nuse bar", expected));
+    EXPECT(parsesAs("global t : (\n    a : num\n    b : text\n)\nuse bar", expected));
+}
+
+TEST(dolang2, parser_tupleTypeNested) {
+    // any type can be a field type and tuples can be part of other types
+    EXPECT(parsesAs("global t : [(a : (b : num), c : {num -> (d : bool)})]",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) t\n"
+        "        ArrayType@(1:12)\n"
+        "            TupleType@(1:13)\n"
+        "                TupleFieldType@(1:14) a\n"
+        "                    TupleType@(1:18)\n"
+        "                        TupleFieldType@(1:19) b\n"
+        "                            Identifier@(1:23) num\n"
+        "                TupleFieldType@(1:29) c\n"
+        "                    MapType@(1:33)\n"
+        "                        Identifier@(1:34) num\n"
+        "                        TupleType@(1:41)\n"
+        "                            TupleFieldType@(1:42) d\n"
+        "                                Identifier@(1:46) bool\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_tupleTypeWithValue) {
+    EXPECT(parsesAs("global t : (a : num) = (a = 1)",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) t\n"
+        "        TupleType@(1:12)\n"
+        "            TupleFieldType@(1:13) a\n"
+        "                Identifier@(1:17) num\n"
+        "        TupleLiteral@(1:25)\n"
+        "            TupleItem@(1:25) a\n"
+        "                Number@(1:29) 1"
+    ));
+}
+
+TEST(dolang2, parser_tupleTypeInSignature) {
+    EXPECT(parsesAs("fun foo(p : (a : num)) -> (b : num)\n    p",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        Arg@(1:9) p\n"
+        "            TupleType@(1:13)\n"
+        "                TupleFieldType@(1:14) a\n"
+        "                    Identifier@(1:18) num\n"
+        "            null\n"
+        "        TupleType@(1:27)\n"
+        "            TupleFieldType@(1:28) b\n"
+        "                Identifier@(1:32) num\n"
+        "        Block@(2:5)\n"
+        "            Identifier@(2:5) p"
+    ));
+}
+
+TEST(dolang2, parser_errorTupleTypeMissingFieldType) {
+    // field types are mandatory
+    EXPECT(failsWith("global t : (a)", ast::Location{1, 14}, "Expected :, got )"));
+    EXPECT(failsWith("global t : (a : num, b)", ast::Location{1, 23}, "Expected :, got )"));
+    EXPECT(failsWith("global t : (a :)", ast::Location{1, 16}, "Expected type, got )"));
+}
+
+TEST(dolang2, parser_errorTupleTypeMissingFieldName) {
+    EXPECT(failsWith("global t : (num, text)", ast::Location{1, 13}, "Expected Identifier, got num"));
+}
+
+TEST(dolang2, parser_errorTupleTypeDefaultValue) {
+    // only object fields can have default values
+    EXPECT(failsWith("global t : (a : num = 1)", ast::Location{1, 21}, "Expected ), got ="));
+}
+
+TEST(dolang2, parser_errorTupleTypeSeparators) {
+    EXPECT(failsWith("global t : (a : num b : num)", ast::Location{1, 21}, "Expected ), got Identifier"));
+    EXPECT(failsWith("global t : (a : num", ast::Location{1, 20}, "Expected ), got EOF"));
+}
+
+TEST(dolang2, parser_errorTupleTypeEmpty) {
+    EXPECT(failsWith("global t : ()", ast::Location{1, 13}, "Tuple must have at least one field"));
+    EXPECT(failsWith("global t : (\n)", ast::Location{2, 1}, "Tuple must have at least one field"));
 }

@@ -800,7 +800,7 @@ Returns from the function, optionally returning value of required type. `return`
 
 ## Type Inference
 
-While _doLang_ uses static typing and every binding as well as function can be typed, type inference is heavily used to avoid the need for writing the types. Crucially, let bindings and tuple and object fields do not have to be explicitly typed if their type can be inferred from the assignment (which is most cases, except an empty array or map). 
+While _doLang_ uses static typing and every binding as well as function can be typed, type inference is heavily used to avoid the need for writing the types. Crucially, let bindings, object fields and the values of tuple literals do not have to be explicitly typed if their type can be inferred from the assignment (which is most cases, except an empty array or map). When a tuple type is written explicitly, all its fields must have their types, i.e. `let t = (foo = 1)` and `let t : (foo : num) = (foo = 1)` are both valid, but `let t : (foo) = (foo = 1)` is an error. 
 
 Type inference is local to a single statement: the type of a binding is inferred only from the initial value in its own declaration, never from later assignments, or from how the binding is used. A binding declared without an initial value must therefore have its type declared:
 
@@ -946,7 +946,7 @@ Function declaration has a name, which for methods is prefixed with the object t
     FIELD_DECL := ident [ ':' TYPE ] [ '=' EXPR ] 
                |= 'constructor' '=' FUN_LITERAL
 
-Object type declaration is a list of fields, each with name, optional type and optional default value, and optionally the constructor. Unlike function arguments, the field type can be omitted when it can be inferred from the default value. Both the constructor and function or event fields may use function literals inside the parentheses. The constructor must use the implicit signature form, i.e. `constructor = fun`.
+Object type declaration is a list of fields, each with name, optional type and optional default value, and optionally the constructor. There can be at most one constructor and it must be the last item in the list, which the parser checks. Unlike function arguments, the field type can be omitted when it can be inferred from the default value. Both the constructor and function or event fields may use function literals inside the parentheses. The constructor must use the implicit signature form, i.e. `constructor = fun`.
 
     ENUM_DECL := 'enum' ident '=' LIST(ident)
 
@@ -1014,10 +1014,10 @@ A type is either number, boolean, text, or user defined type, which is parsed as
 
 Array type is simply a type encosed in square brackets. Nested arrays are thus supported.
 
-    TUPLE_TYPE := '(' LIST(FIELD_TYPE) ')'
-    FIELD_TYPE := ident [ ':' TYPE ]
+    TUPLE_TYPE := '(' LIST(TUPLE_FIELD_TYPE) ')'
+    TUPLE_FIELD_TYPE := ident ':' TYPE
 
-Tuple is list of comma separated fields defined inside parentheses. Field has name and may specify a type.
+Tuple is list of comma separated fields defined inside parentheses. There must be at least one field, i.e. `()` is not a valid type. Every field must have both name and type. Unlike the fields of object types, tuple type fields have no default values their types could be inferred from.
 
     MAP_TYPE := '{' POD_TYPE '->' TYPE '}'
 
@@ -1082,9 +1082,10 @@ Parentheses serve multiple purposes: grouping of expressions (`(a + b)`), tuple 
 
 In `POSTFIX_EXPR` position, the parentheses are the function call (`CALL_EXPR`) and both positional and named items can be used. In `PRIMARY` position, the form is decided after the items have been parsed, so that the grammar stays LL(1) even though we only know which form is used after the first expression:
 
-- when all items are named values, it is a tuple literal, including the empty tuple `()`
+- when all items are named values, it is a tuple literal
 - when there is exactly one positional item, it is a parenthesized expression, also with a trailing comma, i.e. `(a,)` is the same as `(a)`
 - anything else, such as `(a, b)`, or `(a = 1, b)`, is a syntax error, as tuple values must always be named
+- empty parentheses `()` are a syntax error, as a tuple must have at least one field
 
 Line breaks in parentheses follow the `LIST` rules, i.e. a multi-line parenthesized expression is written the same way as a multi-line list with a single item.
 

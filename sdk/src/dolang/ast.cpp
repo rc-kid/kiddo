@@ -100,9 +100,10 @@ namespace kiddo::dolang2::ast {
             case Kind::TupleLiteral: w << "TupleLiteral"; break;
             case Kind::MapItem: w << "MapItem"; break;
             case Kind::MapLiteral: w << "MapLiteral"; break;
+            case Kind::LambdaArg: w << "LambdaArg"; break;
+            case Kind::Lambda: w << "Lambda"; break;
             case Kind::Arg: w << "Arg"; break;
             case Kind::FunDecl: w << "FunDecl"; break;
-            case Kind::Lambda: w << "Lambda"; break;
             case Kind::Function: w << "Function"; break;
             case Kind::Method: w << "Method"; break;
             case Kind::UseDecl: w << "UseDecl"; break;
@@ -129,7 +130,7 @@ namespace kiddo::dolang2::ast {
             case Kind::Call: w << "Call"; break;
             case Kind::OrElse: w << "OrElse"; break;
             case Kind::ArrayType: w << "ArrayType"; break;
-            case Kind::TupleField: w << "TupleField"; break;
+            case Kind::TupleFieldType: w << "TupleFieldType"; break;
             case Kind::TupleType: w << "TupleType"; break;
             case Kind::MapType: w << "MapType"; break;
             default:
