@@ -79,6 +79,7 @@ namespace kiddo::dolang2::ast {
             case TokenKind::kwThen: w << "then"; break;
             case TokenKind::kwTrue: w << "true"; break;
             case TokenKind::kwType: w << "type"; break;
+            case TokenKind::kwUnderscore: w << "_"; break;
             case TokenKind::kwUse: w << "use"; break;
             case TokenKind::kwWhen: w << "when"; break;
             case TokenKind::kwWhile: w << "while"; break;
@@ -129,6 +130,8 @@ namespace kiddo::dolang2::ast {
             case Kind::CallArg: w << "CallArg"; break;
             case Kind::Call: w << "Call"; break;
             case Kind::OrElse: w << "OrElse"; break;
+            case Kind::ArrayPattern: w << "ArrayPattern"; break;
+            case Kind::TuplePattern: w << "TuplePattern"; break;
             case Kind::ArrayType: w << "ArrayType"; break;
             case Kind::TupleFieldType: w << "TupleFieldType"; break;
             case Kind::TupleType: w << "TupleType"; break;

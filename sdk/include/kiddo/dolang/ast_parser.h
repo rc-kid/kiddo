@@ -153,6 +153,7 @@ namespace kiddo::dolang2::ast {
         /** MATCH_STMT := 'match' EXPR 'when' indent MATCH_STMT_CASES dedent
             MATCH_STMT_CASES := CASE_STMT { newline CASE_STMT } [ 'else' BLOCK ]
                              |= 'else' BLOCK
+            CASE_STMT := is PATTERN then BLOCK
 
             There must be at least one case, which can be the else case. A line starting with `else` produces no newline, so the else case follows the last case directly.
          */
@@ -299,7 +300,58 @@ namespace kiddo::dolang2::ast {
 
         // patterns
 
+
+
+        /** PATTERN       := NOT_PATTERN { 'or' NOT_PATTERN }
+            NOT_PATTERN   := { 'not' } PATTERN_ITEM
+            PATTERN_ITEM  := text | 'true' | 'false'
+                        |= NUM_PATTERN | TYPE_PATTERN
+                        |= TUPLE_PATTERN | ARRAY_PATTERN | '(' PATTERN ')'
+            TYPE_PATTERN  := ident TUPLE_PATTERN
+            TUPLE_PATTERN := '(' LIST(TUPLE_ITEM) ')'
+            TUPLE_ITEM    := ident 'is' ( PATTERN | '_' ) | '*'
+            ARRAY_PATTERN := '[' LIST(PATTERN | '_' | '*') ']'
+            NUM_PATTERN   := MUL_PATTERN { ( '+' | '-' ) MUL_PATTERN }
+            MUL_PATTERN   := UNARY_PATTERN { ( '*' | '/' | 'div' | 'mod' ) UNARY_PATTERN }
+            UNARY_PATTERN := { '-' } ( number | NAME | '(' NUM_PATTERN ')' )
+            NAME          := ident { '.' ident }
+
+            Patterns are effectively a simplified expresson language that can describe values with some extra features such as the _ and * matchers.
+
+            The grammar is not LL(1), as both NAME and `(` can start multiple pattern items. This is solved without backtracking: tuples are recognized by looking at the two tokens after the `(`, while a NAME, or a group in parentheses is parsed first and then passed to NUM_PATTERN as its first operand (see PATTERN_ITEM and PAREN_PATTERN).
+
+            Names are either constants, or enum values, which the parser cannot tell apart. Name of a type is only valid in the type pattern. That the names used in arithmetics are numbers is a semantic check.
+         */
         unique_ptr<Node> PATTERN();
+        unique_ptr<Node> NOT_PATTERN();
+        unique_ptr<Node> PATTERN_ITEM();
+
+        /** PATTERN | '_'
+
+            `_` is a keyword, but it is returned as Identifier, same as `true` and `false`. As nothing else can be named `_`, such Identifier always means any value.
+         */
+        unique_ptr<Node> PATTERN_OR_ANY();
+
+        /** Parses everything that starts with `(`, i.e. TUPLE_PATTERN, '(' PATTERN ')' and NUM_PATTERN whose first operand is in parentheses. 
+         */
+        unique_ptr<Node> PAREN_PATTERN();
+
+        /** The opening parenthesis has already been popped by the caller. l is the location of the pattern, i.e. of the parenthesis, or of the type name in type patterns. 
+         */
+        unique_ptr<TuplePattern> TUPLE_PATTERN(Location l);
+
+        unique_ptr<ArrayPattern> ARRAY_PATTERN();
+
+        /** If first is given, it is the already parsed first operand. Returned as is if no operator follows. Same for MUL_PATTERN. 
+         */
+        unique_ptr<Node> NUM_PATTERN(unique_ptr<Node> first = nullptr);
+        unique_ptr<Node> MUL_PATTERN(unique_ptr<Node> first = nullptr);
+        unique_ptr<Node> UNARY_PATTERN();
+        unique_ptr<Node> NAME();
+
+        /** True if the parsed pattern can be an operand in NUM_PATTERN, i.e. it is a number, name, or arithmetics on these. 
+         */
+        static bool isNumPattern(Node const * node);
 
     private:
 
@@ -346,7 +398,7 @@ namespace kiddo::dolang2::ast {
             - a newline indented less is a Dedent, repeated until the indent matches an enclosing block (and invalid if it matches none). End of input closes all open blocks the same way
             - a newline at the same indent is the end of statement, unless the next line starts with `else` or a closing bracket, which continue the statement, so the newline is skipped
 
-            The raw tokens are kept in a two token window (the newline and the token after it, which decides whether the newline is skipped). top() computes the next token from the window and the current state without changing either, so the grammar can peek at any time, even right before a block starts. All decisions are made in pop(), which also consumes the raw tokens.
+            The raw tokens are kept in a three token window (the newline and the token after it, which decides whether the newline is skipped, and one more for the lookahead in PAREN_PATTERN). top() computes the next token from the window and the current state without changing either, so the grammar can peek at any time, even right before a block starts. All decisions are made in pop(), which also consumes the raw tokens.
          */
         //@{
 
@@ -408,10 +460,10 @@ namespace kiddo::dolang2::ast {
             }
         }
 
-        /** Returns the i-th raw token (0 or 1) from the lexer, reading it if not buffered yet.
+        /** Returns the i-th raw token (0 to 2) from the lexer, reading it if not buffered yet.
          */
         Token const & raw(uint32_t i) {
-            ASSERT(i < 2);
+            ASSERT(i < 3);
             while (buffered_ <= i)
                 window_[buffered_++] = lexer_.next();
             return window_[i];
@@ -421,8 +473,8 @@ namespace kiddo::dolang2::ast {
          */
         void consume(uint32_t n) {
             ASSERT(n <= buffered_);
-            if (n == 1)
-                window_[0] = window_[1];
+            for (uint32_t i = n; i < buffered_; ++i)
+                window_[i - n] = window_[i];
             buffered_ -= n;
         }
 
@@ -446,7 +498,7 @@ namespace kiddo::dolang2::ast {
         Lexer lexer_;
 
         /** Raw tokens from the lexer, see raw(). */
-        Token window_[2];
+        Token window_[3];
         uint32_t buffered_ = 0;
 
         /** Indents of the open blocks, the first one is the top level. */

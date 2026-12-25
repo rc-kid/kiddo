@@ -87,6 +87,7 @@ namespace kiddo::dolang2::ast {
         kwThen, 
         kwTrue, 
         kwType, 
+        kwUnderscore, // any value in patterns
         kwUse, 
         kwWhen, 
         kwWhile, 
@@ -170,6 +171,7 @@ namespace kiddo::dolang2::ast {
                 case TokenKind::opSquareOpen:
                 case TokenKind::kwAnd:
                 case TokenKind::kwOr:
+                case TokenKind::kwIs:
                     return true;
                 default:
                     return false;

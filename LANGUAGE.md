@@ -22,7 +22,7 @@ As there is no character type, single characters can be represented as text valu
 
 The following are reserved keywords and cannot be used as identifiers:
 
-    and, as, bool, break, clone, const, constructor, continue, div, do, else, enum, event, extends, false, for, fun, global, if, in, int, is, let, match, mod, none, not, num, optional, or, orelse, return, self, step, test, text, then, true, type, use, when, while, write, xor
+    and, as, bool, break, clone, const, constructor, continue, div, do, else, enum, event, extends, false, for, fun, global, if, in, int, is, let, match, mod, none, not, num, optional, or, orelse, return, self, step, test, text, then, true, type, _, use, when, while, write, xor
 
 > TODO and others. Note that `xor` is reserved for the future bitwise operators.
 
@@ -1001,7 +1001,7 @@ Patterns have their own small expression grammar with `or`, `not` and the arithm
 
 `(` at the start of `PATTERN_FACTOR` is either the tuple pattern, or the parenthesized pattern. Both are parsed as a list (same as the tuple literal and the parenthesized expression, see `PAREN_OR_TUPLE`): when all items are tuple items, it is the tuple pattern (including `()`), otherwise there must be a single item, which is the parenthesized pattern. A plain name followed by `is` is always the name of a tuple item, so `(x)` is the parenthesized value `x`, while `(x is 1)` is the tuple pattern.
 
-`_` is an ordinary identifier for the lexer, the parser checks its name where it can be an item. `*` is the rest of the tuple, or array only at the start of an item, otherwise it is the multiplication (`[a, *]` vs `[a * b]`). The parser checks that `*` is the last item. That names are constants (or enum values), that the type in the type pattern is an object type and that tuple and type patterns list all fields unless they end with `*` are semantic checks.
+`_` is a keyword, which is only valid where it can be an item (names such as `_foo` are ordinary identifiers). `*` is the rest of the tuple, or array only at the start of an item, otherwise it is the multiplication (`[a, *]` vs `[a * b]`). The parser checks that `*` is the last item. That names are constants (or enum values), that the type in the type pattern is an object type and that tuple and type patterns list all fields unless they end with `*` are semantic checks.
 
 ## Types
 

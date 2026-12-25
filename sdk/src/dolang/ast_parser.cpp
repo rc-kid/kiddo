@@ -161,6 +161,8 @@ namespace kiddo::dolang2::ast {
             [this]() -> unique_ptr<ast::Identifier> {
                 return std::make_unique<ast::Identifier>(POP(TokenKind::Identifier));
         }));
+        if (result->numChildren() == 0)
+            return unexpectedTokenError(name, "Enum must have at least one value");
         return result;
     }
 
@@ -212,7 +214,6 @@ namespace kiddo::dolang2::ast {
     }
 
     unique_ptr<If> Parser::IF_STMT() {
-        UNIMPLEMENTED;
         auto result = std::make_unique<ast::If>(POP(TokenKind::kwIf).loc);
         result->setCondition(TRY(EXPR()));
         POP(TokenKind::kwThen);
@@ -228,18 +229,25 @@ namespace kiddo::dolang2::ast {
     }
 
     unique_ptr<Match> Parser::MATCH_STMT() {
-        UNIMPLEMENTED;
-        /*
-        Location l = POP(TokenKind::kwMatch).loc;
-        auto result = std::make_unique<ast::Match>(l);
-        result->setChild(result->value, TRY(EXPR()));
-        if (! LIST(result.get(), TokenKind::kwElse, &Parser::MATCH_CASE))
-            return nullptr;
-        if (condPop(TokenKind::kwElse)) {
-            result->setChild(result->elseCase, TRY(BLOCK()));
+        auto result = std::make_unique<ast::Match>(POP(TokenKind::kwMatch).loc);
+        result->setValue(TRY(EXPR()));
+        POP(TokenKind::kwWhen);
+        // the cases are not a LIST, there are no commas and the else case is inside the indented block
+        markBlockStart();
+        POP(TokenKind::Indent);
+        if (top() != TokenKind::kwElse) {
+            do {
+                auto matchCase = std::make_unique<ast::MatchCase>(POP(TokenKind::kwIs).loc);
+                matchCase->setPattern(TRY(PATTERN()));
+                POP(TokenKind::kwThen);
+                matchCase->setBody(TRY(BLOCK()));
+                result->addChild(std::move(matchCase));
+            } while (condPop(TokenKind::Newline));
         }
+        if (condPop(TokenKind::kwElse))
+            result->setElseCase(TRY(BLOCK()));
+        POP(TokenKind::Dedent);
         return result;
-        */
     }
 
     unique_ptr<While> Parser::WHILE_STMT() {
@@ -292,10 +300,12 @@ namespace kiddo::dolang2::ast {
     unique_ptr<Node> Parser::EXPR() {
         auto result = TRY(OR_EXPR());
         if (top() == TokenKind::kwIs) {
-            UNIMPLEMENTED;
+            auto isExpr = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
+            isExpr->setRight(TRY(PATTERN()));
+            return isExpr;
+        } else {
+            return result;
         }
-
-        return result;
     }
 
     unique_ptr<Node> Parser::OR_EXPR() {
@@ -663,23 +673,188 @@ namespace kiddo::dolang2::ast {
     // patterns
 
     unique_ptr<Node> Parser::PATTERN() {
-        UNIMPLEMENTED;
-        /*
+        auto result = TRY(NOT_PATTERN());
+        while (top() == TokenKind::kwOr) {
+            auto bop = std::make_unique<BinaryOp>(pop(), std::move(result));
+            bop->setRight(TRY(NOT_PATTERN()));
+            result = std::move(bop);
+        }
+        return result;
+    }
+
+    unique_ptr<Node> Parser::NOT_PATTERN() {
+        if (top() == TokenKind::kwNot) {
+            auto result = std::make_unique<UnaryOp>(pop());
+            result->setOperand(TRY(NOT_PATTERN()));
+            return result;
+        } else {
+            return PATTERN_ITEM();
+        }
+    }
+
+    unique_ptr<Node> Parser::PATTERN_ITEM() {
         switch (top().kind) {
-            case TokenKind::kwNone:
-                return std::make_unique<NonePattern>(pop().loc);
             case TokenKind::kwTrue:
             case TokenKind::kwFalse:
-                return std::make_unique<BoolPattern>(pop().loc, top().kind == TokenKind::kwTrue);
-            case TokenKind::Number:
-                return std::make_unique<NumberPattern>(pop());
+                return std::make_unique<Identifier>(pop());
             case TokenKind::Text:
-                return std::make_unique<TextPattern>(pop());
-            case TokenKind::Identifier:
-                return std::make_unique<IdentifierPattern>(pop());
+                return std::make_unique<Text>(pop());
+            case TokenKind::opParOpen:
+                // it's either tuple pattern, or pattern group, or numeric pattern 
+                return PAREN_PATTERN();
+            case TokenKind::opSquareOpen:
+                return ARRAY_PATTERN();
+            case TokenKind::Number:
+            case TokenKind::opSub:
+                return NUM_PATTERN();
+            case TokenKind::Identifier: {
+                // it's either type pattern, or a value, which can be the first operand of numeric pattern
+                auto name = TRY(NAME());
+                if (top() != TokenKind::opParOpen)
+                    return NUM_PATTERN(std::move(name));
+                // types cannot be qualified
+                if (name->kind() != Kind::Identifier)
+                    return unexpectedTokenError(top(), "Type name in pattern must be simple identifier");
+                pop(); // the '('
+                auto result = TRY(TUPLE_PATTERN(name->loc()));
+                result->setTypeName(unique_ptr<Identifier>(static_cast<Identifier *>(name.release())));
+                return result;
+            }
             default:
                 return unexpectedTokenError(top(), STR("Expected pattern, got " << top().kind));
         }
-        */
+    }
+
+    unique_ptr<Node> Parser::PATTERN_OR_ANY() {
+        if (top() == TokenKind::kwUnderscore)
+            return std::make_unique<Identifier>(pop());
+        return PATTERN();
+    }
+
+    unique_ptr<Node> Parser::PAREN_PATTERN() {
+        Location l = POP(TokenKind::opParOpen).loc;
+        if (top() == TokenKind::opParClose)
+            return unexpectedTokenError(top(), "Tuple pattern must have at least one field");
+        // tuple starts with either `*`, or `ident is`, neither of which can start a group. We have to know before the first item is parsed, so that LIST can open the indent of multi-line tuples. Otherwise a `*` on the line after the first item would be a continuation, i.e. multiplication
+        uint32_t i = raw(0) == TokenKind::Newline ? 1 : 0;
+        if (raw(i) == TokenKind::opMul || (raw(i) == TokenKind::Identifier && raw(i + 1) == TokenKind::kwIs))
+            return TUPLE_PATTERN(l);
+        auto result = TRY(PATTERN());
+        POP(TokenKind::opParClose);
+        // only numeric group can be followed by an operator. For anything else the operator is left for the caller, where it is an error
+        if (isNumPattern(result.get()))
+            return NUM_PATTERN(std::move(result));
+        return result;
+    }
+
+    unique_ptr<TuplePattern> Parser::TUPLE_PATTERN(Location l) {
+        auto result = std::make_unique<TuplePattern>(l);
+        TRY(LIST<TupleItem>(result.get(), TokenKind::opParClose, 
+            [this, & tuple = *result]() -> unique_ptr<TupleItem> {
+                if (tuple.hasRest())
+                    return unexpectedTokenError(top(), "* must be last in the tuple pattern");
+                // the rest is not a field, so it is stored in the tuple itself
+                if (condPop(TokenKind::opMul)) {
+                    tuple.setHasRest(true);
+                    return nullptr;
+                }
+                auto result = std::make_unique<TupleItem>(POP(TokenKind::Identifier));
+                POP(TokenKind::kwIs);
+                result->setValue(TRY(PATTERN_OR_ANY()));
+                return result;
+        }));
+        POP(TokenKind::opParClose);
+        return result;
+    }
+
+    unique_ptr<ArrayPattern> Parser::ARRAY_PATTERN() {
+        auto result = std::make_unique<ArrayPattern>(POP(TokenKind::opSquareOpen).loc);
+        TRY(LIST<Node>(result.get(), TokenKind::opSquareClose, 
+            [this, & array = *result]() -> unique_ptr<Node> {
+                if (array.hasRest())
+                    return unexpectedTokenError(top(), "* must be last in the array pattern");
+                // the rest is not an element, so it is stored in the array itself
+                if (condPop(TokenKind::opMul)) {
+                    array.setHasRest(true);
+                    return nullptr;
+                }
+                return PATTERN_OR_ANY();
+        }));
+        POP(TokenKind::opSquareClose);
+        return result;
+    }
+
+    unique_ptr<Node> Parser::NUM_PATTERN(unique_ptr<Node> first) {
+        auto result = TRY(MUL_PATTERN(std::move(first)));
+        while (top() == TokenKind::opAdd || top() == TokenKind::opSub) {
+            auto bop = std::make_unique<BinaryOp>(pop(), std::move(result));
+            bop->setRight(TRY(MUL_PATTERN()));
+            result = std::move(bop);
+        }
+        return result;
+    }
+
+    unique_ptr<Node> Parser::MUL_PATTERN(unique_ptr<Node> first) {
+        auto result = first != nullptr ? std::move(first) : TRY(UNARY_PATTERN());
+        while (true) {
+            switch (top().kind) {
+                case TokenKind::opMul:
+                case TokenKind::opDiv:
+                case TokenKind::kwDiv:
+                case TokenKind::kwMod: { 
+                    auto bop = std::make_unique<BinaryOp>(pop(), std::move(result));
+                    bop->setRight(TRY(UNARY_PATTERN()));
+                    result = std::move(bop);
+                    break;
+                }
+                default:
+                    return result;
+            }
+        }
+    }
+
+    unique_ptr<Node> Parser::UNARY_PATTERN() {
+        switch (top().kind) {
+            case TokenKind::opSub: {
+                auto result = std::make_unique<UnaryOp>(pop());
+                result->setOperand(TRY(UNARY_PATTERN()));
+                return result;
+            }
+            case TokenKind::Number:
+                return std::make_unique<Number>(pop());
+            case TokenKind::Identifier:
+                return NAME();
+            case TokenKind::opParOpen: {
+                // we are inside arithmetics already, so this can only be a numeric group
+                pop();
+                auto result = TRY(NUM_PATTERN());
+                POP(TokenKind::opParClose);
+                return result;
+            }
+            default:
+                return unexpectedTokenError(top(), STR("Expected number, or constant, got " << top().kind));
+        }
+    }
+
+    unique_ptr<Node> Parser::NAME() {
+        unique_ptr<Node> result = std::make_unique<Identifier>(POP(TokenKind::Identifier));
+        while (condPop(TokenKind::opDot))
+            result = std::make_unique<Member>(std::move(result), POP(TokenKind::Identifier));
+        return result;
+    }
+
+    bool Parser::isNumPattern(Node const * node) {
+        switch (node->kind()) {
+            case Kind::Number:
+            case Kind::Identifier:
+            case Kind::Member:
+                return true;
+            case Kind::UnaryOp:
+                return static_cast<UnaryOp const *>(node)->op() == TokenKind::opSub;
+            case Kind::BinaryOp:
+                return static_cast<BinaryOp const *>(node)->op() != TokenKind::kwOr;
+            default:
+                return false;
+        }
     }
 }

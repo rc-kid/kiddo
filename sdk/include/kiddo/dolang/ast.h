@@ -988,6 +988,10 @@ namespace kiddo::dolang2::ast {
         Call,
         OrElse,
 
+        // patterns
+        ArrayPattern,
+        TuplePattern,
+
         // types
         ArrayType,
         TupleFieldType,
@@ -1962,6 +1966,8 @@ namespace kiddo::dolang2::ast {
     public:
         static constexpr Kind KIND = Kind::MatchCase;
 
+        MatchCase(Location loc): Node{Kind::MatchCase, loc} { }
+
         ~MatchCase() override {
             delete pattern_;
             delete body_;
@@ -1969,6 +1975,16 @@ namespace kiddo::dolang2::ast {
 
         Node * pattern() const { return pattern_; }
         Node * body() const { return body_; }
+
+        void setPattern(unique_ptr<Node> pattern) { 
+            ASSERT(pattern_ == nullptr);
+            pattern_ = pattern.release(); 
+        }
+
+        void setBody(unique_ptr<Node> body) { 
+            ASSERT(body_ == nullptr);
+            body_ = body.release(); 
+        }
 
     protected:
 
@@ -1989,6 +2005,8 @@ namespace kiddo::dolang2::ast {
     public:
         static constexpr Kind KIND = Kind::Match;
 
+        Match(Location loc): List<MatchCase>{KIND, loc} { }
+
         ~Match() override {
             delete value_;
             delete elseCase_;
@@ -1996,6 +2014,16 @@ namespace kiddo::dolang2::ast {
 
         Node * value() const { return value_; }
         Node * elseCase() const { return elseCase_; }
+
+        void setValue(unique_ptr<Node> value) { 
+            ASSERT(value_ == nullptr);
+            value_ = value.release(); 
+        }
+
+        void setElseCase(unique_ptr<Node> elseCase) { 
+            ASSERT(elseCase_ == nullptr);
+            elseCase_ = elseCase.release(); 
+        }
 
     protected:
 
@@ -2428,6 +2456,75 @@ namespace kiddo::dolang2::ast {
 
 
     // types
+
+    /** Array pattern, i.e. list of patterns that match the array elements by their positions. 
+     
+        When the pattern ends with `*`, the array can have extra elements, which are ignored. The `*` is not an element of the list, see hasRest().
+     */
+    class ArrayPattern : public List<Node> {
+    public:
+        static constexpr Kind KIND = Kind::ArrayPattern;
+
+        ArrayPattern(Location loc): List<Node>{KIND, loc} { }
+
+        bool hasRest() const { return hasRest_; }
+
+        void setHasRest(bool value) { hasRest_ = value; }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            if (hasRest_)
+                w << " *";
+            printChildren(w, indent);
+        }
+
+    private:
+        bool hasRest_ = false;
+    }; // ast::ArrayPattern
+
+    /** Tuple pattern, which matches the fields of a tuple, or of an object by their names. The values of the items are the patterns the fields must match.
+     
+        When the type name is given, this is the type pattern (`Point(x is 1, *)`), which only matches objects of the given type (or its subtypes). For plain tuple patterns the type name is nullptr. 
+
+        When the pattern ends with `*`, the fields that are not listed are ignored. The `*` is not an element of the list, see hasRest().
+     */
+    class TuplePattern : public List<TupleItem> {
+    public:
+        static constexpr Kind KIND = Kind::TuplePattern;
+
+        TuplePattern(Location loc): List<TupleItem>{KIND, loc} { }
+
+        ~TuplePattern() override {
+            delete typeName_;
+        }
+
+        Identifier * typeName() const { return typeName_; }
+
+        void setTypeName(unique_ptr<Identifier> typeName) { 
+            ASSERT(typeName_ == nullptr);
+            typeName_ = typeName.release(); 
+        }
+
+        bool hasRest() const { return hasRest_; }
+
+        void setHasRest(bool value) { hasRest_ = value; }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            if (hasRest_)
+                w << " *";
+            printChild(w, typeName_, indent);
+            printChildren(w, indent);
+        }
+
+    private:
+        Identifier * typeName_ = nullptr;
+        bool hasRest_ = false;
+    }; // ast::TuplePattern
 
     /** Array type simply holds in it the type of the elements it contains. 
      */

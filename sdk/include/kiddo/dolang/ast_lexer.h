@@ -367,6 +367,7 @@ namespace kiddo::dolang2::ast {
             {"then", TokenKind::kwThen},
             {"true", TokenKind::kwTrue},
             {"type", TokenKind::kwType},
+            {"_", TokenKind::kwUnderscore},
             {"use", TokenKind::kwUse},
             {"when", TokenKind::kwWhen},
             {"while", TokenKind::kwWhile},
@@ -452,6 +453,7 @@ namespace kiddo::dolang2::ast {
             case TokenKind::kwThen: w << "then"; break;
             case TokenKind::kwTrue: w << "true"; break;
             case TokenKind::kwType: w << "type"; break;
+            case TokenKind::kwUnderscore: w << "_"; break;
             case TokenKind::kwUse: w << "use"; break;
             case TokenKind::kwWhen: w << "when"; break;
             case TokenKind::kwWhile: w << "while"; break;
