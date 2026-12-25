@@ -1946,6 +1946,28 @@ TEST(dolang2, parser_ifStmtNested) {
     ));
 }
 
+TEST(dolang2, parser_ifStmtInElseBlock) {
+    // if on its own line after the else is a statement in the else block, not else if
+    EXPECT(parsesAs("fun foo()\n    if a then\n        b\n    else\n        if c then\n            d\n        else\n            e\n        f",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            If@(2:5)\n"
+        "                Identifier@(2:8) a\n"
+        "                Block@(3:9)\n"
+        "                    Identifier@(3:9) b\n"
+        "                Block@(5:9)\n"
+        "                    If@(5:9)\n"
+        "                        Identifier@(5:12) c\n"
+        "                        Block@(6:13)\n"
+        "                            Identifier@(6:13) d\n"
+        "                        Block@(8:13)\n"
+        "                            Identifier@(8:13) e\n"
+        "                    Identifier@(9:9) f"
+    ));
+}
+
 TEST(dolang2, parser_errorIfStmt) {
     // the cases must be blocks
     EXPECT(failsWith("fun foo()\n    if a\n        b", ast::Location{3, 9}, "Expected then, got Identifier"));
@@ -2118,6 +2140,143 @@ TEST(dolang2, parser_isInStatements) {
 TEST(dolang2, parser_errorIsChained) {
     // is is not associative
     EXPECT(failsWith("a is 1 is 2", ast::Location{1, 8}, "Expected end of line, got is"));
+}
+
+// as operator
+
+TEST(dolang2, parser_as) {
+    // the right side is a type, not an expression
+    EXPECT(parsesAs("x as Circle\nx as [num]",
+        "Block@(1:1)\n"
+        "    BinaryOp@(1:3) as\n"
+        "        Identifier@(1:1) x\n"
+        "        Identifier@(1:6) Circle\n"
+        "    BinaryOp@(2:3) as\n"
+        "        Identifier@(2:1) x\n"
+        "        ArrayType@(2:6)\n"
+        "            Identifier@(2:7) num"
+    ));
+}
+
+TEST(dolang2, parser_asPrecedence) {
+    // as has the lowest precedence, even lower than is
+    EXPECT(parsesAs("a or b + 1 as int\na is 1 as T",
+        "Block@(1:1)\n"
+        "    BinaryOp@(1:12) as\n"
+        "        BinaryOp@(1:3) or\n"
+        "            Identifier@(1:1) a\n"
+        "            BinaryOp@(1:8) +\n"
+        "                Identifier@(1:6) b\n"
+        "                Number@(1:10) 1\n"
+        "        Identifier@(1:15) int\n"
+        "    BinaryOp@(2:8) as\n"
+        "        BinaryOp@(2:3) is\n"
+        "            Identifier@(2:1) a\n"
+        "            Number@(2:6) 1\n"
+        "        Identifier@(2:11) T"
+    ));
+}
+
+TEST(dolang2, parser_asOrElse) {
+    // the fallback takes everything but is and as
+    EXPECT(parsesAs("x as Circle orelse a or b\nx as Circle orelse return",
+        "Block@(1:1)\n"
+        "    OrElse@(1:13)\n"
+        "        BinaryOp@(1:3) as\n"
+        "            Identifier@(1:1) x\n"
+        "            Identifier@(1:6) Circle\n"
+        "        BinaryOp@(1:22) or\n"
+        "            Identifier@(1:20) a\n"
+        "            Identifier@(1:25) b\n"
+        "    OrElse@(2:13)\n"
+        "        BinaryOp@(2:3) as\n"
+        "            Identifier@(2:1) x\n"
+        "            Identifier@(2:6) Circle\n"
+        "        Return@(2:20)\n"
+        "            null"
+    ));
+}
+
+TEST(dolang2, parser_asInParentheses) {
+    EXPECT(parsesAs("(s as Circle orelse c).r + 1",
+        "Block@(1:1)\n"
+        "    BinaryOp@(1:26) +\n"
+        "        Member@(1:24) r\n"
+        "            OrElse@(1:14)\n"
+        "                BinaryOp@(1:4) as\n"
+        "                    Identifier@(1:2) s\n"
+        "                    Identifier@(1:7) Circle\n"
+        "                Identifier@(1:21) c\n"
+        "        Number@(1:28) 1"
+    ));
+}
+
+TEST(dolang2, parser_asChained) {
+    EXPECT(parsesAs("x as A orelse (x as B orelse c)",
+        "Block@(1:1)\n"
+        "    OrElse@(1:8)\n"
+        "        BinaryOp@(1:3) as\n"
+        "            Identifier@(1:1) x\n"
+        "            Identifier@(1:6) A\n"
+        "        OrElse@(1:23)\n"
+        "            BinaryOp@(1:18) as\n"
+        "                Identifier@(1:16) x\n"
+        "                Identifier@(1:21) B\n"
+        "            Identifier@(1:30) c"
+    ));
+}
+
+TEST(dolang2, parser_asAfterCallOrElse) {
+    // the first orelse belongs to the call, the second one to the cast
+    EXPECT(parsesAs("f() orelse a as T orelse b",
+        "Block@(1:1)\n"
+        "    OrElse@(1:19)\n"
+        "        BinaryOp@(1:14) as\n"
+        "            OrElse@(1:5)\n"
+        "                Call@(1:2)\n"
+        "                    Identifier@(1:1) f\n"
+        "                Identifier@(1:12) a\n"
+        "            Identifier@(1:17) T\n"
+        "        Identifier@(1:26) b"
+    ));
+}
+
+TEST(dolang2, parser_asInStatements) {
+    EXPECT(parsesAs("fun foo()\n    let c = s as Circle orelse return\n    if (s as Circle orelse c) is Circle(*) then\n        a",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            LetDecl@(2:9) c\n"
+        "                null\n"
+        "                OrElse@(2:25)\n"
+        "                    BinaryOp@(2:15) as\n"
+        "                        Identifier@(2:13) s\n"
+        "                        Identifier@(2:18) Circle\n"
+        "                    Return@(2:32)\n"
+        "                        null\n"
+        "            If@(3:5)\n"
+        "                BinaryOp@(3:31) is\n"
+        "                    OrElse@(3:21)\n"
+        "                        BinaryOp@(3:11) as\n"
+        "                            Identifier@(3:9) s\n"
+        "                            Identifier@(3:14) Circle\n"
+        "                        Identifier@(3:28) c\n"
+        "                    TuplePattern@(3:34) *\n"
+        "                        Identifier@(3:34) Circle\n"
+        "                Block@(4:9)\n"
+        "                    Identifier@(4:9) a\n"
+        "                null"
+    ));
+}
+
+TEST(dolang2, parser_errorAs) {
+    EXPECT(failsWith("x as", ast::Location{1, 5}, "Expected type, got EOF"));
+    EXPECT(failsWith("x as 1", ast::Location{1, 6}, "Expected type, got Number"));
+    EXPECT(failsWith("x as A as B", ast::Location{1, 8}, "Expected end of line, got as"));
+    EXPECT(failsWith("x as A is 1", ast::Location{1, 8}, "Expected end of line, got is"));
+    EXPECT(failsWith("x as A orelse", ast::Location{1, 14}, "Expected primary expression, got EOF"));
+    EXPECT(failsWith("x as A orelse x as B", ast::Location{1, 17}, "Expected end of line, got as"));
 }
 
 // patterns
@@ -2481,4 +2640,13 @@ TEST(dolang2, parser_errorUnderscoreName) {
     EXPECT(failsWith("global _ = 1", ast::Location{1, 8}, "Expected Identifier, got _"));
     EXPECT(failsWith("_ + 1", ast::Location{1, 1}, "Expected primary expression, got _"));
     EXPECT(failsWith("fun foo()\n    for _, a in b do\n        c", ast::Location{2, 9}, "Expected Identifier, got _"));
+}
+
+// indentation
+
+TEST(dolang2, parser_errorIndentation) {
+    // the indentation must match one of the open blocks
+    EXPECT(failsWith("fun foo()\n    if a then\n            b\n        c", ast::Location{4, 9}, "Unexpected dedent"));
+    EXPECT(failsWith("fun foo()\n    a\n  b", ast::Location{3, 3}, "Unexpected dedent"));
+    EXPECT(failsWith("a = [\n    1\n  2\n]", ast::Location{3, 3}, "Unexpected dedent"));
 }

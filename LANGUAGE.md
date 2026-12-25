@@ -69,7 +69,7 @@ Going back to a column that is not the indentation of any of the enclosing block
 
 ### Brackets
 
-Lists of items inside `()`, `[]` and `{}` brackets can be written in two forms. When the first item is on the same line as the opening bracket, the list is in its *single line* form. All items are separated by commas and a trailing comma after the last item is allowed. The whole list is a single logical line, i.e. the standard rules for an expression spanning multiple lines apply and any line break inside it is a continuation, which must be indented more than the statement. For the same reason, a single line list cannot contain function bodies, or other lists in the multi-line form:
+Lists of items inside `()`, `[]` and `{}` brackets can be written in two forms. When the first item is on the same line as the opening bracket, the list is in its *single line* form. All items are separated by commas and a trailing comma after the last item is allowed. The whole list is a single logical line, i.e. the standard rules for an expression spanning multiple lines apply and any line break inside it is a continuation, which must be indented more than the statement. For the same reason, a single line list should not contain function bodies, or other lists in the multi-line form:
 
     foo(a, b,
         c)           # three arguments
@@ -116,7 +116,7 @@ This works in every context, so for instance map definition can look like this:
         "c" -> 3
     }
 
-Function bodies can appear inside brackets too, but only in the multi-line form. As any other block, a function body ends with the first line indented less than the body, i.e. the next item, or the line with the closing bracket. The line break is thus the only separator after a function body. A comma at the end of the body's last line would be part of its last statement, which is an error:
+Function bodies can appear inside brackets too, in which case the multi-line form should be used. As any other block, a function body ends with the first line indented less than the body, i.e. the next item, or the line with the closing bracket. The line break is thus the only separator after a function body. A comma at the end of the body's last line would be part of its last statement, which is an error:
 
     type Player = (
         onHit = fun(damage : num)
@@ -606,7 +606,7 @@ The `is` operator tests whether a value matches a pattern (see Patterns below, t
     if direction is not Left then
         ...
 
-`is` has the lowest precedence of all operators and cannot be chained, so its left hand side is always the whole expression before it and it can only be combined with other operators inside parentheses: `a + b is 3` is `(a + b) is 3`, while `(a is 1) and (b is 2)` needs the parentheses. Note that this also means `not x is P` is `(not x) is P`, use `x is not P` instead.
+`is` has the lowest precedence of all operators except `as` and cannot be chained, so its left hand side is always the whole expression before it and it can only be combined with other operators inside parentheses: `a + b is 3` is `(a + b) is 3`, while `(a is 1) and (b is 2)` needs the parentheses. Note that this also means `not x is P` is `(not x) is P`, use `x is not P` instead.
 
 ### Patterns
 
@@ -629,7 +629,7 @@ Values can be combined with `or` and negated with `not`, with the same precedenc
     x is not (5 or 6)     # anything but 5 and 6
     x is not 5 or 6       # (not 5) or 6, i.e. anything but 5
 
-Type patterns cannot be negated, or combined with `or`, they are always the whole pattern (or the whole pattern of a field, or an element). A name of a type alone is not a pattern, i.e. `shape is Circle` is an error, use `shape is Circle(*)` instead.
+Type patterns can be negated and combined with `or` as well (`shape is not Circle(*)`). A name of a type alone is not a pattern, i.e. `shape is Circle` is an error, use `shape is Circle(*)` instead.
 
 Note that `is` is used inside the patterns, never `=`, or `:`. Matching on maps is not supported.
 
@@ -691,7 +691,14 @@ The `if` statement supports conditional execution and can be optionally followed
         else
             ...
 
-Both cases are always blocks, i.e. they start on a new line, indented more than the `if`. There is no special form for `else if` chains, the `if` is simply the only statement of the `else` block.
+Both cases are always blocks, i.e. they start on a new line, indented more than the `if`. The only exception are `else if` chains, where the `if` follows the `else` on the same line. The example above can thus also be written as:
+
+    if a < 10 then
+        ...
+    else if a < 20 then
+        ...
+    else
+        ...
 
 `if` can also be used as an expression, i.e. one can write for instance:
 
@@ -859,7 +866,7 @@ Whitespace between tokens is ignored. Comments (`#` to the end of the line), emp
 
 The lexer always starts with a `newline` token that gives the indentation of the first non-empty line, which is the indentation of the top level. After that, a `newline` token is emitted for every line break (empty lines and lines with only comments do not count), with the indentation of the line that follows.
 
-The parser keeps a stack of indentations, starting with the indentation of the top level. The top of the stack, `I`, is the indentation of the current block. It also keeps a *block start* flag, which is set by the grammar rules that may start with `indent` (see Appendix B) right before they look at the next token, and which is cleared when the next token is consumed. The flag is never set by a keyword alone, so the `if` and `match` expressions, which use the same keywords as the statements, but cannot contain blocks, simply do not set it. Inside a single line list, an `indent` is an error, as single line lists cannot contain blocks, or multi-line lists.
+The parser keeps a stack of indentations, starting with the indentation of the top level. The top of the stack, `I`, is the indentation of the current block. It also keeps a *block start* flag, which is set by the grammar rules that may start with `indent` (see Appendix B) right before they look at the next token, and which is cleared when the next token is consumed. The flag is never set by a keyword alone, so the `if` and `match` expressions, which use the same keywords as the statements, but cannot contain blocks, simply do not set it. Single line lists should not contain blocks, or multi-line lists, but the parser does not check this.
 
 A `newline` with indentation `c` is translated as follows:
 
@@ -895,14 +902,14 @@ produces the following tokens:
 
 - statements, as well as lines of items in multi-line lists, are separated by `newline`
 - multi-line lists are `indent` ... `dedent` inside the bracket tokens (enum values have no brackets, so the `dedent` ends the declaration)
-- single line lists contain no layout tokens at all
+- single line lists have no layout tokens of their own
 - `else` after a block arrives as `dedent 'else'`, and the closing bracket after a multi-line list as `dedent ')'`, without `newline`
 
 # Appendix B - Grammar
 
 The grammar works on the tokens produced by the lexer (see Appendix A). Nonterminals are uppercase, terminals are either quoted (`'if'`, `'('`), or lowercase: `ident`, `number`, `string` and the layout tokens `newline`, `indent` and `dedent`. `[ X ]` is optional, `{ X }` is repeated zero or more times and `|` separates alternatives (`|=` continues the alternatives on the next line).
 
-The grammar is LL(1). Note that a line starting with `else`, or a closing bracket never produces `newline` (see Appendix A), so `else` after a block, or the closing bracket after a multi-line list follows its `dedent` directly.
+The grammar is LL(1), with the exception of patterns (see Patterns). Note that a line starting with `else`, or a closing bracket never produces `newline` (see Appendix A), so `else` after a block, or the closing bracket after a multi-line list follows its `dedent` directly.
 
 The `indent` token only appears in the `BLOCK`, `LIST` and `MATCH_STMT` rules, which set the block start flag (see Appendix A) before looking at the next token. A line indented more is therefore only ever an `indent` where the grammar uses one of these rules, everywhere else it is a continuation.
 
@@ -916,7 +923,7 @@ A block is a sequence of statements, each starting on its own line. As `newline`
              |= indent LINE(X) { [ ',' ] newline LINE(X) } [ ',' ] dedent
     LINE(X) := X { ',' X }
 
-Items inside brackets are either in the single line form, separated by commas with optional trailing comma, or in the multi-line form (the first item is on a new line), in which `indent` is emitted after the opening bracket, `newline` between lines and `dedent` before the closing bracket. Items on the same line are separated by commas, the comma at the end of a line is optional. After an item and an optional comma, `newline` starts the next line of items, `dedent` ends the list and any other token is the next item on the same line, which requires the comma. An item that continues on further lines, or ends with a block, needs no special handling. Blocks (function bodies) and multi-line lists cannot appear inside a single line list, the parser reports both as errors. The closing bracket is part of the rules that use `LIST`. Enum values are the only list without brackets: the end of the line (or of the file) acts as the closing bracket of the single line form, while the multi-line form simply ends with the `dedent`.
+Items inside brackets are either in the single line form, separated by commas with optional trailing comma, or in the multi-line form (the first item is on a new line), in which `indent` is emitted after the opening bracket, `newline` between lines and `dedent` before the closing bracket. Items on the same line are separated by commas, the comma at the end of a line is optional. After an item and an optional comma, `newline` starts the next line of items, `dedent` ends the list and any other token is the next item on the same line, which requires the comma. An item that continues on further lines, or ends with a block, needs no special handling. Blocks (function bodies) and multi-line lists should not appear inside a single line list. The parser accepts them, but their use is discouraged. The closing bracket is part of the rules that use `LIST`. Enum values are the only list without brackets: the end of the line (or of the file) acts as the closing bracket of the single line form, while the multi-line form simply ends with the `dedent`.
 
 The right hand side of `=` (and other assignment operators) is always an `EXPR`, function bodies on the right hand side are function literals (see `FUN_LITERAL`). The grammar is thus context free and the parser never needs to know the type of the left hand side.
 
@@ -965,9 +972,9 @@ Statements that can appear inside function bodies. A statement starting with `if
 
 Local variable declarations, assignments and standalone expressions. Assignment is only allowed at the root of the expression statement. Whether the left hand side can be assigned to is a semantic check. `return` value is optional, there is no value when the next token is `newline`, or `dedent`. As `return` is also an expression (see `PRIMARY`), it can appear inside other expressions, but a `return` without a value must still be followed by `newline`, or `dedent`.
 
-    IF_STMT := 'if' EXPR 'then' BLOCK [ 'else' BLOCK ]
+    IF_STMT := 'if' EXPR 'then' BLOCK [ 'else' ( IF_STMT | BLOCK ) ]
 
-The `if` statement. The condition is terminated by `then`, so it can span multiple lines. There is no special rule for `else if` chains, the nested `IF_STMT` is a statement of the `else` block. As a line starting with `else` produces no `newline`, the `else` follows the `dedent` of the block directly. The `if` expression is described under expressions.
+The `if` statement. The condition is terminated by `then`, so it can span multiple lines. When the `else` is followed by `if` on the same line, it is an `else if` chain. An `if` on the next line is an ordinary statement of the `else` block. As a line starting with `else` produces no `newline`, the `else` follows the `dedent` of the block directly. The `if` expression is described under expressions.
 
     WHILE_STMT := 'while' EXPR 'do' BLOCK
     FOR_STMT := 'for' ident [ ',' ident ] 'in' EXPR [ 'step' EXPR ] 'do' BLOCK
@@ -983,25 +990,33 @@ The `match` statement. The matched value is terminated by `when`, which is follo
 
 ## Patterns
 
-    PATTERN := PATTERN_EXPR
-            |= ident { '.' ident } TUPLE_PATTERN
-    PATTERN_EXPR := NOT_PATTERN { 'or' NOT_PATTERN }
-    NOT_PATTERN := { 'not' } ADD_PATTERN
-    ADD_PATTERN := MUL_PATTERN { ( '+' | '-' ) MUL_PATTERN }
-    MUL_PATTERN := UNARY_PATTERN { ( '*' | '/' | 'div' | 'mod' ) UNARY_PATTERN }
-    UNARY_PATTERN := { '-' } PATTERN_FACTOR
-    PATTERN_FACTOR := number | string | 'true' | 'false' | TUPLE_PATTERN | ARRAY_PATTERN | '(' PATTERN_EXPR ')'
-                   |= ident { '.' ident }
+    PATTERN := NOT_PATTERN { 'or' NOT_PATTERN }
+    NOT_PATTERN := { 'not' } PATTERN_ITEM
+    PATTERN_ITEM := string | 'true' | 'false'
+                 |= NUM_PATTERN | TYPE_PATTERN
+                 |= TUPLE_PATTERN | ARRAY_PATTERN | '(' PATTERN ')'
+    TYPE_PATTERN := ident TUPLE_PATTERN
     TUPLE_PATTERN := '(' LIST(TUPLE_ITEM) ')'
     TUPLE_ITEM := ident 'is' ( PATTERN | '_' ) | '*'
     ARRAY_PATTERN := '[' LIST(ARRAY_ITEM) ']'
     ARRAY_ITEM := PATTERN | '_' | '*'
+    NUM_PATTERN := MUL_PATTERN { ( '+' | '-' ) MUL_PATTERN }
+    MUL_PATTERN := UNARY_PATTERN { ( '*' | '/' | 'div' | 'mod' ) UNARY_PATTERN }
+    UNARY_PATTERN := { '-' } ( number | NAME | '(' NUM_PATTERN ')' )
+    NAME := ident { '.' ident }
 
-Patterns have their own small expression grammar with `or`, `not` and the arithmetic operators, but no comparisons, calls, or indexing. The precedence of `not` and `or` is the same as in expressions. There is no `and`. Names are always values (enum values, or constants), types only appear in the type pattern (`ident { '.' ident } TUPLE_PATTERN`). The parser parses `PATTERN_EXPR` first, in which a name is a `PATTERN_FACTOR` ending at `(`. When the whole `PATTERN_EXPR` is a (qualified) name and the next token is `(`, the type pattern follows. Type patterns therefore cannot be negated, or combined with `or`.
+Patterns have their own small expression grammar with `or`, `not` and the arithmetic operators, but no comparisons, calls, or indexing. The precedence of `not` and `or` is the same as in expressions and they can be used with any patterns, including the type patterns (`not Circle(*) or Square(*)`). There is no `and`. Arithmetic operators can only be used with numbers and names, so `(5 or 6) * 2`, or `[1] + 2` are syntax errors.
 
-`(` at the start of `PATTERN_FACTOR` is either the tuple pattern, or the parenthesized pattern. Both are parsed as a list (same as the tuple literal and the parenthesized expression, see `PAREN_OR_TUPLE`): when all items are tuple items, it is the tuple pattern (including `()`), otherwise there must be a single item, which is the parenthesized pattern. A plain name followed by `is` is always the name of a tuple item, so `(x)` is the parenthesized value `x`, while `(x is 1)` is the tuple pattern.
+A `NAME` is always a value, i.e. an enum value, or a constant, which the parser cannot tell apart. Types only appear in the type pattern and, same as everywhere else, their names cannot be qualified.
 
-`_` is a keyword, which is only valid where it can be an item (names such as `_foo` are ordinary identifiers). `*` is the rest of the tuple, or array only at the start of an item, otherwise it is the multiplication (`[a, *]` vs `[a * b]`). The parser checks that `*` is the last item. That names are constants (or enum values), that the type in the type pattern is an object type and that tuple and type patterns list all fields unless they end with `*` are semantic checks.
+The pattern rules are not LL(1), as both a name and `(` can start multiple pattern items, but no backtracking is necessary:
+
+- a name followed by `(` is the type pattern, otherwise it is the first operand of `NUM_PATTERN`
+- `(` followed by `*`, or by `ident 'is'` is the tuple pattern, which takes two tokens of lookahead. Otherwise it is a pattern in parentheses, which, if it is a number, a name, or arithmetic on these, can also be the first operand of `NUM_PATTERN` (`(MAX - 1) * 2`). So `(x)` is the value `x` in parentheses, while `(x is 1)` is the tuple pattern
+
+The tuple pattern must not be empty, i.e. `()` is a syntax error, but a type pattern can be (`Empty()`), as there can be object types without any fields.
+
+`_` is a keyword, which is only valid as an entire array, or tuple item (names such as `_foo` are ordinary identifiers). `*` is the rest of the tuple, or array only at the start of an item, otherwise it is the multiplication (`[a, *]` vs `[a * b]`). The parser checks that `*` is the last item. That names are constants (or enum values), that those used in arithmetic are numbers, that the type in the type pattern is an object type and that tuple and type patterns list all fields unless they end with `*` are semantic checks.
 
 ## Types
 
@@ -1036,9 +1051,9 @@ Event types are like function types without return value, and start with the `ev
 
 ## Expressions
 
-    EXPR := OR_EXPR [ 'is' PATTERN ] [ 'as' TYPE [ 'orelse' EXPR ]]
+    EXPR := OR_EXPR [ 'is' PATTERN ] [ 'as' TYPE [ 'orelse' OR_EXPR ] ]
 
-An expression recurses into standard expressions based on operator precedence. The `as` operator has the lowest precedence, follwed by the `is` operatorand both are not associative, so can only appear at the top of an expression (or inside parentheses). 
+An expression recurses into standard expressions based on operator precedence. The `as` operator has the lowest precedence, followed by the `is` operator and both are not associative, so can only appear at the top of an expression (or inside parentheses). The fallback of `as` is an `OR_EXPR`, the same as the fallback of a call (see `POSTFIX_EXPR`), so chained casts need parentheses: `x as A orelse (x as B orelse c)`.
 
     OR_EXPR := AND_EXPR { 'or' AND_EXPR }
     AND_EXPR := NOT_EXPR { 'and' NOT_EXPR }
@@ -1083,7 +1098,7 @@ Parentheses serve multiple purposes: grouping of expressions (`(a + b)`), tuple 
 In `POSTFIX_EXPR` position, the parentheses are the function call (`CALL_EXPR`) and both positional and named items can be used. In `PRIMARY` position, the form is decided after the items have been parsed, so that the grammar stays LL(1) even though we only know which form is used after the first expression:
 
 - when all items are named values, it is a tuple literal
-- when there is exactly one positional item, it is a parenthesized expression, also with a trailing comma, i.e. `(a,)` is the same as `(a)`
+- when there is exactly one positional item, it is a parenthesized expression. A trailing comma is not allowed, i.e. `(a,)` is a syntax error
 - anything else, such as `(a, b)`, or `(a = 1, b)`, is a syntax error, as tuple values must always be named
 - empty parentheses `()` are a syntax error, as a tuple must have at least one field
 
@@ -1112,7 +1127,7 @@ Anonymous function starts with the `fun` keyword, optionally followed by the sig
 
 When the signature is omitted, it is taken from the expected type and the arguments are bound under their names from the type. When the signature is given, all arguments must always be listed, but their types and the return type may be omitted and are then taken from the expected type. Lambda arguments never have default values. The pattern after `is` is only valid for event handlers where it is used for the conditional dispatch. Whether the expected type is known, and therefore which parts of the signature may be omitted, as well as whether patterns are allowed, is decided semantically.
 
-Outside of brackets, the function body is followed by `newline` (or `dedent`), so an anonymous function must always be the last part of the statement it appears in. Inside brackets, which must be in the multi-line form, the body ends at the next line of items, or at the line with the closing bracket, after which the list continues as usual. As only line breaks end blocks, neither a comma, nor the closing bracket can follow the body on the same line.
+Outside of brackets, the function body is followed by `newline` (or `dedent`), so an anonymous function must always be the last part of the statement it appears in. Inside brackets, which should be in the multi-line form, the body ends at the next line of items, or at the line with the closing bracket, after which the list continues as usual. As only line breaks end blocks, neither a comma, nor the closing bracket can follow the body on the same line.
 
 
 # Appendix C - Runtime
@@ -1123,7 +1138,7 @@ There is no main function per se.
 
 - bitwise operators (on `int`)
 - hexadecimal (`0x7f`), binary (`0b101`) and octal (`0o17`) number literals and the `\imm` character code escape in text
-- single statement blocks on the same line as the keyword that introduces them (`if a then foo()`), which would also allow `else if` chains without nesting
+- single statement blocks on the same line as the keyword that introduces them (`if a then foo()`)
 - guards of `match` cases, i.e. a condition after the pattern (`is (x is 0, *) and point.y > 0 then`)
 - `return` without a value inside other expressions, i.e. before `)`, `]`, `}`, `,`, `then`, or `else`
 

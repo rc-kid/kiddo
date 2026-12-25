@@ -172,6 +172,7 @@ namespace kiddo::dolang2::ast {
                 case TokenKind::kwAnd:
                 case TokenKind::kwOr:
                 case TokenKind::kwIs:
+                case TokenKind::kwAs:
                     return true;
                 default:
                     return false;

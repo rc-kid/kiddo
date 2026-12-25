@@ -85,7 +85,7 @@ namespace kiddo::dolang2::ast {
 
             Sets the block start flag itself, so that the next line indented more is the indent of the block. This must happen before the first top() call as that is where the newline is translated.
 
-            Blocks are not allowed inside single line lists (layoutAllowed_ is false there).
+            Blocks inside single line lists are discouraged, but this is not checked.
          */
         unique_ptr<Block> BLOCK();
 
@@ -155,9 +155,9 @@ namespace kiddo::dolang2::ast {
          */
         unique_ptr<LetDecl> LET_DECL();
 
-        /** IF_STMT := 'if' EXPR 'then' BLOCK [ 'else' BLOCK ]
+        /** IF_STMT := 'if' EXPR 'then' BLOCK [ 'else' ( IF_STMT | BLOCK ) ]
 
-            `else if` chains are the single statement form of BLOCK. A line starting with `else` produces no newline, so the else follows the dedent of the block directly.
+            The `else if` chain must be on the same line, `if` on the next line is a statement of the else block. A line starting with `else` produces no newline, so the else follows the dedent of the block directly.
          */
         unique_ptr<If> IF_STMT();
 
@@ -192,9 +192,11 @@ namespace kiddo::dolang2::ast {
 
         // expressions
 
-        /** EXPR := OR_EXPR [ 'is' PATTERN ]
+        /** EXPR := OR_EXPR [ 'is' PATTERN ] [ 'as' TYPE [ 'orelse' OR_EXPR ] ]
 
-            The `is` operator has the lowest precedence and is non-associative, so it can only appear at the top of an expression, or inside parentheses. It evaluates to bool. The `is not` form is `is` followed by a negated pattern, as `not` is part of the PATTERN.
+            The `is` operator has lower precedence than all others but `as` and is non-associative, so it can only appear at the top of an expression, or inside parentheses. It evaluates to bool. The `is not` form is `is` followed by a negated pattern, as `not` is part of the PATTERN.
+
+            The `as` operator has even lower precedence and is non-associative too. Its fallback is the same as that of the calls (see POSTFIX_EXPR). That the fallback is present when the cast can fail is a semantic check.
 
             The if, match, return, break and continue expressions are parsed as PRIMARY.
          */
@@ -466,6 +468,9 @@ namespace kiddo::dolang2::ast {
                     indentStack_.pop_back();
                     break;
                 case TokenKind::EndOfFile:
+                    break;
+                // either invalid token from the lexer, or wrong indentation (where only the newline is buffered). Parsing ends with an error, so there is no need to consume it
+                case TokenKind::Invalid:
                     break;
                 default:
                     consume((raw(0) == TokenKind::Newline && x != TokenKind::Newline) ? 2 : 1);

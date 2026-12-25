@@ -2411,28 +2411,25 @@ namespace kiddo::dolang2::ast {
         Node * callee_ = nullptr;
     }; 
 
+    /** The `orelse` operator, whose left side is either a call returning optional value, or a cast (`as`), and the right side is the fallback. 
+     */
     class OrElse : public Node {
     public:
     
         static constexpr Kind KIND = Kind::OrElse;
 
-        OrElse(Location loc, unique_ptr<Call> call): 
+        OrElse(Location loc, unique_ptr<Node> left): 
             Node{Kind::OrElse, loc},
-            call_{call.release()} {
+            left_{left.release()} {
         }
 
         ~OrElse() override {
-            delete call_;
+            delete left_;
             delete orElse_;
         }
 
-        Node * left() const { return call_; }
+        Node * left() const { return left_; }
         Node * right() const { return orElse_; }
-
-        void setCall(unique_ptr<Call> call) { 
-            ASSERT(call_ == nullptr);
-            call_ = call.release(); 
-        }
 
         void setOrElse(unique_ptr<Node> orElse) { 
             ASSERT(orElse_ == nullptr);
@@ -2443,13 +2440,13 @@ namespace kiddo::dolang2::ast {
     
         void printTo(Writer & w, uint32_t indent) const override {
             printBase(w, indent);
-            printChild(w, call_, indent);
+            printChild(w, left_, indent);
             printChild(w, orElse_, indent);
         }
 
     private:
     
-        Call * call_ = nullptr;
+        Node * left_ = nullptr;
         Node * orElse_ = nullptr;    
 
     }; // ast::OrElse

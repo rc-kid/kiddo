@@ -228,6 +228,8 @@ namespace kiddo::dolang2::ast {
         POP(TokenKind::kwThen);
         result->setThenCase(TRY(BLOCK()));
         if (condPop(TokenKind::kwElse)) {
+            // must be set before we look for the `else if`, otherwise an if statement on the next line would be its continuation
+            markBlockStart();
             if (top().kind == TokenKind::kwIf) {
                 result->setElseCase(TRY(IF_STMT()));
             } else {
@@ -311,10 +313,19 @@ namespace kiddo::dolang2::ast {
         if (top() == TokenKind::kwIs) {
             auto isExpr = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
             isExpr->setRight(TRY(PATTERN()));
-            return isExpr;
-        } else {
-            return result;
+            result = std::move(isExpr);
         }
+        if (top() == TokenKind::kwAs) {
+            auto asExpr = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
+            asExpr->setRight(TRY(TYPE()));
+            result = std::move(asExpr);
+            if (top() == TokenKind::kwOrElse) {
+                auto orelse = std::make_unique<ast::OrElse>(pop().loc, std::move(result));
+                orelse->setOrElse(TRY(OR_EXPR()));
+                result = std::move(orelse);
+            }
+        }
+        return result;
     }
 
     unique_ptr<Node> Parser::OR_EXPR() {
