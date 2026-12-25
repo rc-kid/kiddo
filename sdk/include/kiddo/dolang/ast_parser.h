@@ -234,11 +234,11 @@ namespace kiddo::dolang2::ast {
          */
         unique_ptr<Node> UNARY_EXPR();
 
-        /** POSTFIX_EXPR := PRIMARY { '.' ident | '[' EXPR ']' | CALL_EXPR [ 'orelse' EXPR ] }
+        /** POSTFIX_EXPR := PRIMARY { '.' ident | '[' EXPR ']' | CALL_EXPR [ 'orelse' OR_EXPR ] }
             CALL_EXPR := '(' LIST(CALL_ARG) ')'
             CALL_ARG := [ ident '=' ] EXPR
 
-            orelse can only follow a call. Its right hand side takes everything, so the postfix expression always ends with it. That the call returns an optional value is a semantic check.
+            orelse can only follow a call. Its right hand side takes everything except the `is` operator, so the postfix expression always ends with it. That the call returns an optional value is a semantic check.
          */
         unique_ptr<Node> POSTFIX_EXPR();
 
@@ -281,8 +281,14 @@ namespace kiddo::dolang2::ast {
          */
         unique_ptr<Node> IF_EXPR();
 
-        // TODO match expr and others perhaps
+        /** MATCH_EXPR := 'match' EXPR 'when' MATCH_EXPR_CASES
+            MATCH_EXPR_CASES := CASE_EXPR { CASE_EXPR } [ 'else' EXPR ]
+                             |= 'else' EXPR
+            CASE_EXPR := 'is' PATTERN 'then' OR_EXPR
 
+            Same as in IF_EXPR, cases are expressions only and line breaks inside are continuations. The case values are OR_EXPR, so they cannot contain the `is` operator (unless in parentheses) and `is` always starts the next case. That the cases are exhaustive, or that there is the else case is a semantic check.
+         */
+        unique_ptr<Node> MATCH_EXPR();
 
         // type declarations
 

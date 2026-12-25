@@ -360,7 +360,7 @@ Every call of a function returning `optional` must be immediately followed by th
 
     let x = safeDivide(a, b) orelse 0
 
-The fallback value must be of the same type as the optional value and it is only evaluated when the function returned `none`. The `orelse` is part of the call: it attaches to the call right before it and takes *everything* after it. When the result is used in a larger expression, the call with its `orelse` must be put in parentheses:
+The fallback value must be of the same type as the optional value and it is only evaluated when the function returned `none`. The `orelse` is part of the call: it attaches to the call right before it and takes *everything* after it, except the `is` operator, i.e. `foo() orelse 0 is 1` is `(foo() orelse 0) is 1`. When the result is used in a larger expression, the call with its `orelse` must be put in parentheses:
 
     let z = safeDivide(a, b) orelse c + d        # safeDivide(a, b) orelse (c + d)
     let y = a + safeDivide(a, b) orelse 1 + 2    # a + (safeDivide(a, b) orelse (1 + 2))
@@ -1061,12 +1061,12 @@ Note that relation operators can be chained. And the semantics require that each
 
 Arithmetic operators, all left associative, and the prefix operators, which apply to the entire postfix expression that follows them.
 
-    POSTFIX_EXPR := PRIMARY { '.' ident | '[' EXPR ']' | CALL_EXPR [ 'orelse' EXPR ] }
+    POSTFIX_EXPR := PRIMARY { '.' ident | '[' EXPR ']' | CALL_EXPR [ 'orelse' OR_EXPR ] }
     CALL_EXPR := '(' LIST(CALL_ARG) ')'
 
 Field access (or enum value selection), indexing and function call all share the same precedence and are applied left to right. Function call arguments are positional (`foo(a, 56)`), named (`inc(x = 56)`), or both (`foo(1, 2, bar = 67)`), see `CALL_ARG` below. That the positional arguments come first and that each argument is given at most once is a semantic check.
 
-The function call can be followed by `orelse`, so that only a call (including the map lookup, which is a call as well) can have the fallback. The right hand side of `orelse` takes everything, i.e. `foo() orelse 4 + 2` is `foo() orelse (4 + 2)`, `a + foo() orelse 1 + 2` is `a + (foo() orelse (1 + 2))` and `foo() orelse return 2 + 3` returns `2 + 3`. Chained `orelse` is right associative, i.e. `foo() orelse bar() orelse 0` is `foo() orelse (bar() orelse 0)`. As the right hand side takes everything, the postfix expression always ends with the `orelse`. That the call returns an optional value (and that every such call has the `orelse`) is a semantic check.
+The function call can be followed by `orelse`, so that only a call (including the map lookup, which is a call as well) can have the fallback. The right hand side of `orelse` is an `OR_EXPR`, so it takes everything except `is` (which either tests the result, or starts the next case of a `match` expression), i.e. `foo() orelse 4 + 2` is `foo() orelse (4 + 2)`, `a + foo() orelse 1 + 2` is `a + (foo() orelse (1 + 2))` and `foo() orelse return 2 + 3` returns `2 + 3`. Chained `orelse` is right associative, i.e. `foo() orelse bar() orelse 0` is `foo() orelse (bar() orelse 0)`. As the right hand side takes all other operators, the postfix expression always ends with the `orelse`. That the call returns an optional value (and that every such call has the `orelse`) is a semantic check.
 
     PRIMARY := LITERAL | ident | 'self' | 'none'
             |= PAREN_OR_TUPLE | IF_EXPR | MATCH_EXPR | RETURN_STMT | 'break' | 'continue'

@@ -471,7 +471,8 @@ namespace kiddo::dolang2::ast {
                     POP(TokenKind::opParClose);
                     if (top() == TokenKind::kwOrElse) {
                         auto orelse = std::make_unique<ast::OrElse>(pop().loc, std::move(call));
-                        orelse->setOrElse(TRY(EXPR()));
+                        // not EXPR, so that `is` tests the result of the whole call, and starts the next case in match expressions
+                        orelse->setOrElse(TRY(OR_EXPR()));
                         // there can only be one orElse, so return immediately after parsing it
                         return orelse;
                     }
@@ -504,10 +505,8 @@ namespace kiddo::dolang2::ast {
                     return MAP_LITERAL();
                 case TokenKind::kwIf:
                     return IF_EXPR();
-                /*
                 case TokenKind::kwMatch:
                     return MATCH_EXPR();
-                */
                 case TokenKind::kwReturn:
                     return RETURN_STMT();
                 case TokenKind::kwBreak:
@@ -614,6 +613,25 @@ namespace kiddo::dolang2::ast {
         result->setThenCase(TRY(EXPR()));
         POP(TokenKind::kwElse);
         result->setElseCase(TRY(EXPR()));
+        return result;
+    }
+
+    unique_ptr<Node> Parser::MATCH_EXPR() {
+        auto result = std::make_unique<ast::Match>(POP(TokenKind::kwMatch).loc);
+        result->setValue(TRY(EXPR()));
+        POP(TokenKind::kwWhen);
+        if (top() != TokenKind::kwElse) {
+            do {
+                auto matchCase = std::make_unique<ast::MatchCase>(POP(TokenKind::kwIs).loc);
+                matchCase->setPattern(TRY(PATTERN()));
+                POP(TokenKind::kwThen);
+                // not EXPR, so that the next `is` starts the next case
+                matchCase->setBody(TRY(OR_EXPR()));
+                result->addChild(std::move(matchCase));
+            } while (top() == TokenKind::kwIs);
+        }
+        if (condPop(TokenKind::kwElse))
+            result->setElseCase(TRY(EXPR()));
         return result;
     }
 

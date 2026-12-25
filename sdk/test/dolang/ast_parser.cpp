@@ -796,6 +796,25 @@ TEST(dolang2, parser_orElseChain) {
     ));
 }
 
+TEST(dolang2, parser_orElseIs) {
+    // is is not part of the fallback, unless in parentheses
+    EXPECT(parsesAs("f() orelse a is 1\nf() orelse (a is 1)",
+        "Block@(1:1)\n"
+        "    BinaryOp@(1:14) is\n"
+        "        OrElse@(1:5)\n"
+        "            Call@(1:2)\n"
+        "                Identifier@(1:1) f\n"
+        "            Identifier@(1:12) a\n"
+        "        Number@(1:17) 1\n"
+        "    OrElse@(2:5)\n"
+        "        Call@(2:2)\n"
+        "            Identifier@(2:1) f\n"
+        "        BinaryOp@(2:15) is\n"
+        "            Identifier@(2:13) a\n"
+        "            Number@(2:18) 1"
+    ));
+}
+
 TEST(dolang2, parser_orElseControlFlow) {
     EXPECT(parsesAs("f() orelse return\nf() orelse return 1\nf() orelse break\nf() orelse continue",
         "Block@(1:1)\n"
@@ -875,6 +894,180 @@ TEST(dolang2, parser_errorIfExprMissingElse) {
     EXPECT(failsWith("if a then 1", ast::Location{1, 12}, "Expected else, got EOF"));
 }
 
+// match expression
+
+TEST(dolang2, parser_matchExpr) {
+    // the children are the value, the cases and the else case
+    EXPECT(parsesAs("match x when is 1 then a is 2 or 3 then b + 1 else c",
+        "Block@(1:1)\n"
+        "    Match@(1:1)\n"
+        "        Identifier@(1:7) x\n"
+        "        MatchCase@(1:14)\n"
+        "            Number@(1:17) 1\n"
+        "            Identifier@(1:24) a\n"
+        "        MatchCase@(1:26)\n"
+        "            BinaryOp@(1:31) or\n"
+        "                Number@(1:29) 2\n"
+        "                Number@(1:34) 3\n"
+        "            BinaryOp@(1:43) +\n"
+        "                Identifier@(1:41) b\n"
+        "                Number@(1:45) 1\n"
+        "        Identifier@(1:52) c"
+    ));
+}
+
+TEST(dolang2, parser_matchExprMultiLine) {
+    // line breaks are continuations
+    EXPECT(parsesAs("a = match x when\n    is 1 then b\n    is 2 then\n        c\n    else d\ne",
+        "Block@(1:1)\n"
+        "    BinaryOp@(1:3) =\n"
+        "        Identifier@(1:1) a\n"
+        "        Match@(1:5)\n"
+        "            Identifier@(1:11) x\n"
+        "            MatchCase@(2:5)\n"
+        "                Number@(2:8) 1\n"
+        "                Identifier@(2:15) b\n"
+        "            MatchCase@(3:5)\n"
+        "                Number@(3:8) 2\n"
+        "                Identifier@(4:9) c\n"
+        "            Identifier@(5:10) d\n"
+        "    Identifier@(6:1) e"
+    ));
+}
+
+TEST(dolang2, parser_matchExprWithoutElse) {
+    EXPECT(parsesAs("match x when is 1 then a",
+        "Block@(1:1)\n"
+        "    Match@(1:1)\n"
+        "        Identifier@(1:7) x\n"
+        "        MatchCase@(1:14)\n"
+        "            Number@(1:17) 1\n"
+        "            Identifier@(1:24) a\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_matchExprOnlyElse) {
+    EXPECT(parsesAs("match x when else a",
+        "Block@(1:1)\n"
+        "    Match@(1:1)\n"
+        "        Identifier@(1:7) x\n"
+        "        Identifier@(1:19) a"
+    ));
+}
+
+TEST(dolang2, parser_matchExprIsInValue) {
+    // is operator must be in parentheses in the case values, but not in the else value
+    EXPECT(parsesAs("match x when is 1 then (a is 2) else b is 3",
+        "Block@(1:1)\n"
+        "    Match@(1:1)\n"
+        "        Identifier@(1:7) x\n"
+        "        MatchCase@(1:14)\n"
+        "            Number@(1:17) 1\n"
+        "            BinaryOp@(1:27) is\n"
+        "                Identifier@(1:25) a\n"
+        "                Number@(1:30) 2\n"
+        "        BinaryOp@(1:40) is\n"
+        "            Identifier@(1:38) b\n"
+        "            Number@(1:43) 3"
+    ));
+}
+
+TEST(dolang2, parser_matchExprNested) {
+    // without the parentheses the inner match would take the remaining cases
+    EXPECT(parsesAs("match x when is 1 then (match y when is 2 then a) is 3 then b",
+        "Block@(1:1)\n"
+        "    Match@(1:1)\n"
+        "        Identifier@(1:7) x\n"
+        "        MatchCase@(1:14)\n"
+        "            Number@(1:17) 1\n"
+        "            Match@(1:25)\n"
+        "                Identifier@(1:31) y\n"
+        "                MatchCase@(1:38)\n"
+        "                    Number@(1:41) 2\n"
+        "                    Identifier@(1:48) a\n"
+        "                null\n"
+        "        MatchCase@(1:51)\n"
+        "            Number@(1:54) 3\n"
+        "            Identifier@(1:61) b\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_matchExprOrElse) {
+    // the is after the fallback starts the next case
+    EXPECT(parsesAs("match x when is 1 then f() orelse a is 2 then b",
+        "Block@(1:1)\n"
+        "    Match@(1:1)\n"
+        "        Identifier@(1:7) x\n"
+        "        MatchCase@(1:14)\n"
+        "            Number@(1:17) 1\n"
+        "            OrElse@(1:28)\n"
+        "                Call@(1:25)\n"
+        "                    Identifier@(1:24) f\n"
+        "                Identifier@(1:35) a\n"
+        "        MatchCase@(1:37)\n"
+        "            Number@(1:40) 2\n"
+        "            Identifier@(1:47) b\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_matchExprInExpressions) {
+    EXPECT(parsesAs("f(match x when is 1 then a else b, c)",
+        "Block@(1:1)\n"
+        "    Call@(1:2)\n"
+        "        Identifier@(1:1) f\n"
+        "        CallArg@(1:3)\n"
+        "            Match@(1:3)\n"
+        "                Identifier@(1:9) x\n"
+        "                MatchCase@(1:16)\n"
+        "                    Number@(1:19) 1\n"
+        "                    Identifier@(1:26) a\n"
+        "                Identifier@(1:33) b\n"
+        "        CallArg@(1:36)\n"
+        "            Identifier@(1:36) c"
+    ));
+}
+
+TEST(dolang2, parser_matchExprInStatement) {
+    // match at the start of a statement is always the statement, elsewhere it is the expression
+    EXPECT(parsesAs("fun foo()\n    let a = match x when\n        is 1 then b\n        else c\n    match a when\n        is 2 then\n            d",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            LetDecl@(2:9) a\n"
+        "                null\n"
+        "                Match@(2:13)\n"
+        "                    Identifier@(2:19) x\n"
+        "                    MatchCase@(3:9)\n"
+        "                        Number@(3:12) 1\n"
+        "                        Identifier@(3:19) b\n"
+        "                    Identifier@(4:14) c\n"
+        "            Match@(5:5)\n"
+        "                Identifier@(5:11) a\n"
+        "                MatchCase@(6:9)\n"
+        "                    Number@(6:12) 2\n"
+        "                    Block@(7:13)\n"
+        "                        Identifier@(7:13) d\n"
+        "                null"
+    ));
+}
+
+TEST(dolang2, parser_errorMatchExpr) {
+    EXPECT(failsWith("match x when", ast::Location{1, 13}, "Expected is, got EOF"));
+    EXPECT(failsWith("match x is 1 then a", ast::Location{1, 14}, "Expected when, got then"));
+    EXPECT(failsWith("match x when 1 then a", ast::Location{1, 14}, "Expected is, got Number"));
+    EXPECT(failsWith("match x when is 1 a", ast::Location{1, 19}, "Expected then, got Identifier"));
+    EXPECT(failsWith("match x when is 1 then", ast::Location{1, 23}, "Expected primary expression, got EOF"));
+    EXPECT(failsWith("match x when else a is 1 then b", ast::Location{1, 26}, "Expected end of line, got then"));
+}
+
+TEST(dolang2, parser_errorMatchExprStmt) {
+    // expression cases cannot be used in match statement
+    EXPECT(failsWith("fun foo()\n    match x when is 1 then a", ast::Location{2, 18}, "Expected Indent, got is"));
+}
 
 // functions
 
