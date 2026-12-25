@@ -99,24 +99,33 @@ namespace kiddo::dolang2::ast {
         } else {
             result = std::make_unique<ast::Function>(l, std::move(name));
         }
-        auto argParser = [this]() -> unique_ptr<Arg> { 
+        TRY(SIGNATURE(result.get()));
+        result->setBody(TRY(BLOCK()));
+        return result;
+    }
+
+    FunDecl * Parser::SIGNATURE(FunDecl * fun) {
+        TRY(ARGS(fun));
+        if (condPop(TokenKind::opArrow)) {
+            if (condPop(TokenKind::kwOptional))
+                fun->setReturnOptional(true);
+            fun->setReturnTypeAst(TRY(TYPE()));
+        }
+        return fun;
+    }
+
+    List<Arg> * Parser::ARGS(List<Arg> * list) {
+        POP(TokenKind::opParOpen);
+        TRY(LIST<Arg>(list, TokenKind::opParClose, [this]() -> unique_ptr<Arg> { 
             auto result = std::make_unique<Arg>(POP(TokenKind::Identifier)); 
-            if (condPop(TokenKind::opColon))
-                result->setTypeAst(TRY(TYPE()));
+            POP(TokenKind::opColon);
+            result->setTypeAst(TRY(TYPE()));
             if (condPop(TokenKind::opAssign))
                 result->setDefaultValue(TRY(EXPR()));
             return result;
-        };
-        POP(TokenKind::opParOpen);
-        TRY(LIST<Arg>(result.get(), TokenKind::opParClose, argParser));
+        }));
         POP(TokenKind::opParClose);
-        if (condPop(TokenKind::opArrow)) {
-            if (condPop(TokenKind::kwOptional))
-                result->setReturnOptional(true);
-            result->setReturnTypeAst(TRY(TYPE()));
-        }
-        result->setBody(TRY(BLOCK()));
-        return result;
+        return list;
     }
 
     unique_ptr<Node> Parser::TYPE_DECL() {
@@ -622,6 +631,10 @@ namespace kiddo::dolang2::ast {
                 return TUPLE_TYPE();
             case TokenKind::opCurlyOpen:
                 return MAP_TYPE();
+            case TokenKind::kwFun:
+                return FUN_TYPE();
+            case TokenKind::kwEvent:
+                return EVENT_TYPE();
             default:
                 return unexpectedTokenError(top(), STR("Expected type, got " << top().kind));
         }
@@ -667,6 +680,18 @@ namespace kiddo::dolang2::ast {
         POP(TokenKind::opArrow);
         result->setValueType(TRY(TYPE()));
         POP(TokenKind::opCurlyClose);
+        return result;
+    }
+
+    unique_ptr<FunDecl> Parser::FUN_TYPE() {
+        auto result = std::make_unique<FunDecl>(POP(TokenKind::kwFun).loc);
+        TRY(SIGNATURE(result.get()));
+        return result;
+    }
+
+    unique_ptr<EventType> Parser::EVENT_TYPE() {
+        auto result = std::make_unique<EventType>(POP(TokenKind::kwEvent).loc);
+        TRY(ARGS(result.get()));
         return result;
     }
 

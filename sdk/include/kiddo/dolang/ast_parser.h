@@ -110,11 +110,22 @@ namespace kiddo::dolang2::ast {
         unique_ptr<ConstDecl> CONST_DECL();
 
 
-        /** FUN_DECL := 'fun' ident [ '.' ident ] '(' LIST(FUN_ARG) ')' [ RET_TYPE ] BLOCK
-            FUN_ARG := ident [ ':' TYPE ] [ '=' EXPR ]
-            RET_TYPE := '->' [ optional ] TYPE
+        /** FUN_DECL := 'fun' ident [ '.' ident ] SIGNATURE BLOCK
          */
         unique_ptr<Node> FUN_DECL();
+
+        /** SIGNATURE := ARGS [ '->' [ 'optional' ] TYPE ]
+
+            Parses the arguments and the return type into the given function. Shared by function declarations and function types. As with LIST, returns the function itself, or nullptr if the parsing failed.
+         */
+        FunDecl * SIGNATURE(FunDecl * fun);
+
+        /** ARGS := '(' LIST(ARG) ')'
+            ARG := ident ':' TYPE [ '=' EXPR ]
+
+            Parses the arguments into the given list. Returns the list itself, or nullptr if the parsing failed.
+         */
+        List<Arg> * ARGS(List<Arg> * list);
 
         /** TYPE_DECL := 'type' ident [ 'extends' ident ] '=' '(' LIST(FIELD_DECL) ')'
             FIELD_DECL := ident [ ':' TYPE ] [ '=' EXPR ]
@@ -297,6 +308,16 @@ namespace kiddo::dolang2::ast {
         /** MAP_TYPE := '{' POD_TYPE '->' TYPE '}'
          */
         unique_ptr<MapType> MAP_TYPE();
+
+        /** FUN_TYPE := 'fun' SIGNATURE
+
+            Function type is a function declaration without name and body.
+         */
+        unique_ptr<FunDecl> FUN_TYPE();
+
+        /** EVENT_TYPE := 'event' ARGS
+         */
+        unique_ptr<EventType> EVENT_TYPE();
 
         // patterns
 

@@ -997,6 +997,7 @@ namespace kiddo::dolang2::ast {
         TupleFieldType,
         TupleType,
         MapType,
+        EventType,
 
     }; 
 
@@ -1434,7 +1435,7 @@ namespace kiddo::dolang2::ast {
 
     /** Function argument, which contains the argument name, type and defualt value. 
      
-        Type and default value are optional. In such case the type must be inferred by the typechecker.
+        The type is mandatory, the default value is optional. Lambda arguments, whose types can be omitted, are LambdaArg.
      */
     class Arg : public Node {
     public:
@@ -1493,7 +1494,7 @@ namespace kiddo::dolang2::ast {
       
         Consists of the arguments and the return type. Provides iterators over the arguments. Base template for the actual function nodes (Function, Method and Lambda) defined below. 
         
-        This is also the AST used for function type declarations.
+        This is also the AST used for function types (`fun(x : num) -> num`), in which case there is no body.
      */
     class FunDecl : public List<Arg> {
     public:
@@ -2639,5 +2640,17 @@ namespace kiddo::dolang2::ast {
         Node * valueType_ = nullptr;
 
     }; // ast::MapType
+
+    /** Event type, which is a list of the event arguments. Unlike functions, events do not return anything. 
+     
+        There is no node for function types, which use FunDecl without a body. 
+     */
+    class EventType : public List<Arg> {
+    public:
+        static constexpr Kind KIND = Kind::EventType;
+
+        EventType(Location loc): List<Arg>{KIND, loc} { }
+
+    }; // ast::EventType
 
 }

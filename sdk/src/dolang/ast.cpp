@@ -136,6 +136,7 @@ namespace kiddo::dolang2::ast {
             case Kind::TupleFieldType: w << "TupleFieldType"; break;
             case Kind::TupleType: w << "TupleType"; break;
             case Kind::MapType: w << "MapType"; break;
+            case Kind::EventType: w << "EventType"; break;
             default:
                 UNREACHABLE;
         }

@@ -987,7 +987,7 @@ TEST(dolang2, parser_errorFunctionSignature) {
 
 TEST(dolang2, parser_errorFunctionArgPattern) {
     // patterns are only allowed in lambdas
-    EXPECT(failsWith("fun foo(a is 1)\n    a", ast::Location{1, 11}, "Expected ), got is"));
+    EXPECT(failsWith("fun foo(a : num is 1)\n    a", ast::Location{1, 17}, "Expected ), got is"));
 }
 
 // lambdas
@@ -1333,6 +1333,244 @@ TEST(dolang2, parser_errorTupleTypeSeparators) {
 TEST(dolang2, parser_errorTupleTypeEmpty) {
     EXPECT(failsWith("global t : ()", ast::Location{1, 13}, "Tuple must have at least one field"));
     EXPECT(failsWith("global t : (\n)", ast::Location{2, 1}, "Tuple must have at least one field"));
+}
+
+// function types
+
+TEST(dolang2, parser_funType) {
+    // function declaration without a body, the last two children are the return type and the body
+    EXPECT(parsesAs("global f : fun(a : num, b : text) -> bool",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) f\n"
+        "        FunDecl@(1:12)\n"
+        "            Arg@(1:16) a\n"
+        "                Identifier@(1:20) num\n"
+        "                null\n"
+        "            Arg@(1:25) b\n"
+        "                Identifier@(1:29) text\n"
+        "                null\n"
+        "            Identifier@(1:38) bool\n"
+        "            null\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_funTypeNoReturn) {
+    EXPECT(parsesAs("global f : fun()",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) f\n"
+        "        FunDecl@(1:12)\n"
+        "            null\n"
+        "            null\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_funTypeOptionalReturn) {
+    EXPECT(parsesAs("global f : fun() -> optional num",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) f\n"
+        "        FunDecl@(1:12) optional\n"
+        "            Identifier@(1:30) num\n"
+        "            null\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_funTypeWithValue) {
+    // the first = is the default value of the argument, the second one the value of the variable
+    EXPECT(parsesAs("global f : fun(x : num = 1) -> num = inc",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) f\n"
+        "        FunDecl@(1:12)\n"
+        "            Arg@(1:16) x\n"
+        "                Identifier@(1:20) num\n"
+        "                Number@(1:26) 1\n"
+        "            Identifier@(1:32) num\n"
+        "            null\n"
+        "        Identifier@(1:38) inc"
+    ));
+}
+
+TEST(dolang2, parser_funTypeMultiLine) {
+    // commas are optional at the end of line
+    char const * expected =
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) f\n"
+        "        FunDecl@(1:12)\n"
+        "            Arg@(2:5) a\n"
+        "                Identifier@(2:9) num\n"
+        "                null\n"
+        "            Arg@(3:5) b\n"
+        "                Identifier@(3:9) num\n"
+        "                null\n"
+        "            Identifier@(4:6) num\n"
+        "            null\n"
+        "        null\n"
+        "    UseDecl@(5:1) bar";
+    EXPECT(parsesAs("global f : fun(\n    a : num,\n    b : num\n) -> num\nuse bar", expected));
+    EXPECT(parsesAs("global f : fun(\n    a : num\n    b : num\n) -> num\nuse bar", expected));
+}
+
+TEST(dolang2, parser_funTypeNested) {
+    // functions can be both arguments and return values
+    EXPECT(parsesAs("global f : fun(cb : fun(a : num)) -> fun() -> num",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) f\n"
+        "        FunDecl@(1:12)\n"
+        "            Arg@(1:16) cb\n"
+        "                FunDecl@(1:21)\n"
+        "                    Arg@(1:25) a\n"
+        "                        Identifier@(1:29) num\n"
+        "                        null\n"
+        "                    null\n"
+        "                    null\n"
+        "                null\n"
+        "            FunDecl@(1:38)\n"
+        "                Identifier@(1:47) num\n"
+        "                null\n"
+        "            null\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_funTypeInTypes) {
+    EXPECT(parsesAs("global f : [fun()]\nglobal g : {text -> fun()}\nglobal h : (a : fun())",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) f\n"
+        "        ArrayType@(1:12)\n"
+        "            FunDecl@(1:13)\n"
+        "                null\n"
+        "                null\n"
+        "        null\n"
+        "    GlobalDecl@(2:8) g\n"
+        "        MapType@(2:12)\n"
+        "            Identifier@(2:13) text\n"
+        "            FunDecl@(2:21)\n"
+        "                null\n"
+        "                null\n"
+        "        null\n"
+        "    GlobalDecl@(3:8) h\n"
+        "        TupleType@(3:12)\n"
+        "            TupleFieldType@(3:13) a\n"
+        "                FunDecl@(3:17)\n"
+        "                    null\n"
+        "                    null\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_funTypeInSignature) {
+    // the body belongs to the declaration, not to the returned function type
+    EXPECT(parsesAs("fun foo(cb : fun(a : num) -> num) -> fun()\n    cb",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        Arg@(1:9) cb\n"
+        "            FunDecl@(1:14)\n"
+        "                Arg@(1:18) a\n"
+        "                    Identifier@(1:22) num\n"
+        "                    null\n"
+        "                Identifier@(1:30) num\n"
+        "                null\n"
+        "            null\n"
+        "        FunDecl@(1:38)\n"
+        "            null\n"
+        "            null\n"
+        "        Block@(2:5)\n"
+        "            Identifier@(2:5) cb"
+    ));
+}
+
+TEST(dolang2, parser_funTypeWithLambda) {
+    EXPECT(parsesAs("fun foo()\n    let f : fun(a : num) = fun\n        a",
+        "Block@(1:1)\n"
+        "    Function@(1:1) foo\n"
+        "        null\n"
+        "        Block@(2:5)\n"
+        "            LetDecl@(2:9) f\n"
+        "                FunDecl@(2:13)\n"
+        "                    Arg@(2:17) a\n"
+        "                        Identifier@(2:21) num\n"
+        "                        null\n"
+        "                    null\n"
+        "                    null\n"
+        "                Lambda@(2:28) implicit\n"
+        "                    null\n"
+        "                    Block@(3:9)\n"
+        "                        Identifier@(3:9) a"
+    ));
+}
+
+TEST(dolang2, parser_errorFunType) {
+    EXPECT(failsWith("global f : fun", ast::Location{1, 15}, "Expected (, got EOF"));
+    EXPECT(failsWith("global f : fun(num)", ast::Location{1, 16}, "Expected Identifier, got num"));
+    EXPECT(failsWith("global f : fun(a : num", ast::Location{1, 23}, "Expected ), got EOF"));
+    EXPECT(failsWith("global f : fun() ->", ast::Location{1, 20}, "Expected type, got EOF"));
+    EXPECT(failsWith("global f : fun foo()", ast::Location{1, 16}, "Expected (, got Identifier"));
+}
+
+TEST(dolang2, parser_errorArgWithoutType) {
+    // argument types are mandatory in function declarations, function types and event types, but not in lambdas (see lambdaArgs)
+    EXPECT(failsWith("fun foo(a)\n    b", ast::Location{1, 10}, "Expected :, got )"));
+    EXPECT(failsWith("fun foo(a = 1)\n    b", ast::Location{1, 11}, "Expected :, got ="));
+    EXPECT(failsWith("global f : fun(Point) -> num", ast::Location{1, 21}, "Expected :, got )"));
+    EXPECT(failsWith("global e : event(a : num, b)", ast::Location{1, 28}, "Expected :, got )"));
+}
+
+// event types
+
+TEST(dolang2, parser_eventType) {
+    EXPECT(parsesAs("global e : event(a : num, b : num = 1)",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) e\n"
+        "        EventType@(1:12)\n"
+        "            Arg@(1:18) a\n"
+        "                Identifier@(1:22) num\n"
+        "                null\n"
+        "            Arg@(1:27) b\n"
+        "                Identifier@(1:31) num\n"
+        "                Number@(1:37) 1\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_eventTypeNoArgs) {
+    EXPECT(parsesAs("global e : event()",
+        "Block@(1:1)\n"
+        "    GlobalDecl@(1:8) e\n"
+        "        EventType@(1:12)\n"
+        "        null"
+    ));
+}
+
+TEST(dolang2, parser_eventTypeInTypeDecl) {
+    EXPECT(parsesAs("type Button = (\n    name : text\n    onPress : event(pressed : bool)\n    onDraw : fun() -> num = draw\n)",
+        "Block@(1:1)\n"
+        "    TypeDecl@(1:6) Button\n"
+        "        null\n"
+        "        null\n"
+        "        TypeField@(2:5) name\n"
+        "            Identifier@(2:12) text\n"
+        "            null\n"
+        "        TypeField@(3:5) onPress\n"
+        "            EventType@(3:15)\n"
+        "                Arg@(3:21) pressed\n"
+        "                    Identifier@(3:31) bool\n"
+        "                    null\n"
+        "            null\n"
+        "        TypeField@(4:5) onDraw\n"
+        "            FunDecl@(4:14)\n"
+        "                Identifier@(4:23) num\n"
+        "                null\n"
+        "            Identifier@(4:29) draw"
+    ));
+}
+
+TEST(dolang2, parser_errorEventType) {
+    // events cannot return values
+    EXPECT(failsWith("global e : event", ast::Location{1, 17}, "Expected (, got EOF"));
+    EXPECT(failsWith("global e : event() -> num", ast::Location{1, 20}, "Expected end of line, got ->"));
+    EXPECT(failsWith("global e : event(num)", ast::Location{1, 18}, "Expected Identifier, got num"));
 }
 
 // enums
