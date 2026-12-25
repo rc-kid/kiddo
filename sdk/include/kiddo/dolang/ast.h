@@ -997,7 +997,6 @@ namespace kiddo::dolang2::ast {
         TupleFieldType,
         TupleType,
         MapType,
-        EnumType,
 
     }; 
 
@@ -1816,7 +1815,7 @@ namespace kiddo::dolang2::ast {
     public:
         static constexpr Kind KIND = Kind::EnumDecl;
 
-        EnumDecl(Location loc, Symbol name): List{Kind::EnumType, loc}, name_{name} { }
+        EnumDecl(Location loc, Symbol name): List{KIND, loc}, name_{name} { }
 
         Symbol name() const { return name_; }
 
