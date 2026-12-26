@@ -65,7 +65,7 @@ namespace kiddo::dolang2::ast {
 
     unique_ptr<Node> Parser::USE_DECL() {
         Location l = POP(TokenKind::kwUse).loc;
-        return std::make_unique<UseDecl>(l, POP(TokenKind::Identifier).asSymbol());
+        return std::make_unique<UseDecl>(l, POP(TokenKind::Identifier));
     }
 
     unique_ptr<GlobalDecl> Parser::GLOBAL_DECL() {
@@ -162,7 +162,7 @@ namespace kiddo::dolang2::ast {
     unique_ptr<Node> Parser::ENUM_DECL() {
         POP(TokenKind::kwEnum);
         auto name = POP(TokenKind::Identifier);
-        auto result = std::make_unique<ast::EnumDecl>(name.loc, name.asSymbol());
+        auto result = std::make_unique<ast::EnumDecl>(name);
         POP(TokenKind::opAssign);
         TRY(LIST<ast::Identifier>(
             result.get(), 
@@ -299,7 +299,7 @@ namespace kiddo::dolang2::ast {
             case TokenKind::opSubAssign:
             case TokenKind::opMulAssign:
             case TokenKind::opDivAssign: {
-                auto assign = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
+                auto assign = std::make_unique<ast::Assign>(pop(), std::move(result));
                 assign->setRight(TRY(EXPR()));
                 return assign;
             }
@@ -311,13 +311,13 @@ namespace kiddo::dolang2::ast {
     unique_ptr<Node> Parser::EXPR() {
         auto result = TRY(OR_EXPR());
         if (top() == TokenKind::kwIs) {
-            auto isExpr = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
-            isExpr->setRight(TRY(PATTERN()));
+            auto isExpr = std::make_unique<ast::Is>(pop().loc, std::move(result));
+            isExpr->setPattern(TRY(PATTERN()));
             result = std::move(isExpr);
         }
         if (top() == TokenKind::kwAs) {
-            auto asExpr = std::make_unique<ast::BinaryOp>(pop(), std::move(result));
-            asExpr->setRight(TRY(TYPE()));
+            auto asExpr = std::make_unique<ast::As>(pop().loc, std::move(result));
+            asExpr->setTypeAst(TRY(TYPE()));
             result = std::move(asExpr);
             if (top() == TokenKind::kwOrElse) {
                 auto orelse = std::make_unique<ast::OrElse>(pop().loc, std::move(result));

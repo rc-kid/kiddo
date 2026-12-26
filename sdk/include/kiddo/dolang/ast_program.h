@@ -5,6 +5,7 @@
 #include <kiddo/kiddo.h>
 #include <kiddo/string.h>
 #include <kiddo/dolang/ast_token.h>
+#include <kiddo/dolang/ast_type.h>
 
 namespace kiddo::dolang2::ast {
 
@@ -30,7 +31,13 @@ namespace kiddo::dolang2::ast {
             error_{std::move(other.error_)},
             errorLoc_{other.errorLoc_},
             symbols_{std::move(other.symbols_)},
-            literals_{std::move(other.literals_)} {
+            literals_{std::move(other.literals_)},
+            void_{other.void_},
+            int_{other.int_},
+            num_{other.num_},
+            bool_{other.bool_},
+            text_{other.text_},
+            named_{std::move(other.named_)} {
             other.root_ = nullptr;
         }
 
@@ -63,6 +70,27 @@ namespace kiddo::dolang2::ast {
             errorLoc_ = loc;
             error_ = std::move(msg);
         }
+
+        /** \name Types
+        */
+       //@{
+
+       Type const * voidType() const { return void_; }
+       Type const * intType() const { return int_; }
+       Type const * numType() const { return num_; }
+       Type const * boolType() const { return bool_; }
+       Type const * textType() const { return text_; }
+       
+       Type const * getOrCreateNamedType(Symbol name) {
+           auto i = named_.find(name);
+           if (i == named_.end()) {
+               Type::Named * x = new Type::Named{name};
+               i = named_.insert(std::make_pair(name, x)).first;
+           }
+           return i->second;
+       }
+
+       //@}
 
     private:
 
@@ -97,6 +125,14 @@ namespace kiddo::dolang2::ast {
 
         std::unordered_set<String> symbols_;
         std::unordered_set<String> literals_;
+
+        Type const * void_;
+        Type const * int_;
+        Type const * num_;
+        Type const * bool_;
+        Type const * text_;
+
+        std::unordered_map<Symbol, Type::Named *> named_;
     }; 
 
 

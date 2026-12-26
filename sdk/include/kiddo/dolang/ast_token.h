@@ -155,11 +155,6 @@ namespace kiddo::dolang2::ast {
                 case TokenKind::opSub:
                 case TokenKind::opMul:
                 case TokenKind::opDiv:
-                case TokenKind::opAssign:
-                case TokenKind::opAddAssign:
-                case TokenKind::opSubAssign:
-                case TokenKind::opMulAssign:
-                case TokenKind::opDivAssign:
                 case TokenKind::kwDiv:
                 case TokenKind::kwMod:
                 case TokenKind::opEquals:
@@ -171,8 +166,6 @@ namespace kiddo::dolang2::ast {
                 case TokenKind::opSquareOpen:
                 case TokenKind::kwAnd:
                 case TokenKind::kwOr:
-                case TokenKind::kwIs:
-                case TokenKind::kwAs:
                     return true;
                 default:
                     return false;

@@ -6,11 +6,17 @@ namespace kiddo::dolang2::ast {
     Program::Program():
         root_{new ast::Block{Location{1, 1}}}
     { 
-
+        void_ = getOrCreateNamedType(Symbol{});
+        int_ = getOrCreateNamedType(symbol("int"));
+        num_ = getOrCreateNamedType(symbol("num"));
+        bool_ = getOrCreateNamedType(symbol("bool"));
+        text_ = getOrCreateNamedType(symbol("text"));
     }
 
     Program::~Program() {
         delete root_;
+        for (auto & i : named_)
+            delete i.second;
     }
 
 }

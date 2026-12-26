@@ -122,10 +122,13 @@ namespace kiddo::dolang2::ast {
             case Kind::Match: w << "Match"; break;
             case Kind::While: w << "While"; break;
             case Kind::For: w << "For"; break;
+            case Kind::Assign: w << "Assign"; break;
             case Kind::Test: w << "Test"; break;
             case Kind::Write: w << "Write"; break;
             case Kind::BinaryOp: w << "BinaryOp"; break;
             case Kind::UnaryOp: w << "UnaryOp"; break;
+            case Kind::Is: w << "Is"; break;
+            case Kind::As: w << "As"; break;
             case Kind::Member: w << "Member"; break;
             case Kind::CallArg: w << "CallArg"; break;
             case Kind::Call: w << "Call"; break;

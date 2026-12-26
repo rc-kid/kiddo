@@ -342,7 +342,7 @@ TEST(dolang2, parser_exprIndexOverUnary) {
 TEST(dolang2, parser_assignment) {
     EXPECT(parsesAs("x = 1 + 2",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) =\n"
+        "    Assign@(1:3) =\n"
         "        Identifier@(1:1) x\n"
         "        BinaryOp@(1:7) +\n"
         "            Number@(1:5) 1\n"
@@ -353,16 +353,16 @@ TEST(dolang2, parser_assignment) {
 TEST(dolang2, parser_compoundAssignment) {
     EXPECT(parsesAs("x += 1\ny -= 2\nz *= 3\nw /= 4",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) +=\n"
+        "    Assign@(1:3) +=\n"
         "        Identifier@(1:1) x\n"
         "        Number@(1:6) 1\n"
-        "    BinaryOp@(2:3) -=\n"
+        "    Assign@(2:3) -=\n"
         "        Identifier@(2:1) y\n"
         "        Number@(2:6) 2\n"
-        "    BinaryOp@(3:3) *=\n"
+        "    Assign@(3:3) *=\n"
         "        Identifier@(3:1) z\n"
         "        Number@(3:6) 3\n"
-        "    BinaryOp@(4:3) /=\n"
+        "    Assign@(4:3) /=\n"
         "        Identifier@(4:1) w\n"
         "        Number@(4:6) 4"
     ));
@@ -800,7 +800,7 @@ TEST(dolang2, parser_orElseIs) {
     // is is not part of the fallback, unless in parentheses
     EXPECT(parsesAs("f() orelse a is 1\nf() orelse (a is 1)",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:14) is\n"
+        "    Is@(1:14)\n"
         "        OrElse@(1:5)\n"
         "            Call@(1:2)\n"
         "                Identifier@(1:1) f\n"
@@ -809,7 +809,7 @@ TEST(dolang2, parser_orElseIs) {
         "    OrElse@(2:5)\n"
         "        Call@(2:2)\n"
         "            Identifier@(2:1) f\n"
-        "        BinaryOp@(2:15) is\n"
+        "        Is@(2:15)\n"
         "            Identifier@(2:13) a\n"
         "            Number@(2:18) 1"
     ));
@@ -849,7 +849,7 @@ TEST(dolang2, parser_errorOrElseWithoutCall) {
 TEST(dolang2, parser_ifExpr) {
     EXPECT(parsesAs("x = if a < 1 then b else c + 2",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) =\n"
+        "    Assign@(1:3) =\n"
         "        Identifier@(1:1) x\n"
         "        If@(1:5)\n"
         "            BinaryOp@(1:10) <\n"
@@ -920,7 +920,7 @@ TEST(dolang2, parser_matchExprMultiLine) {
     // line breaks are continuations
     EXPECT(parsesAs("a = match x when\n    is 1 then b\n    is 2 then\n        c\n    else d\ne",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) =\n"
+        "    Assign@(1:3) =\n"
         "        Identifier@(1:1) a\n"
         "        Match@(1:5)\n"
         "            Identifier@(1:11) x\n"
@@ -964,10 +964,10 @@ TEST(dolang2, parser_matchExprIsInValue) {
         "        Identifier@(1:7) x\n"
         "        MatchCase@(1:14)\n"
         "            Number@(1:17) 1\n"
-        "            BinaryOp@(1:27) is\n"
+        "            Is@(1:27)\n"
         "                Identifier@(1:25) a\n"
         "                Number@(1:30) 2\n"
-        "        BinaryOp@(1:40) is\n"
+        "        Is@(1:40)\n"
         "            Identifier@(1:38) b\n"
         "            Number@(1:43) 3"
     ));
@@ -1140,7 +1140,7 @@ TEST(dolang2, parser_functionBodyStatements) {
         "            LetDecl@(2:9) a\n"
         "                null\n"
         "                Number@(2:13) 1\n"
-        "            BinaryOp@(3:7) =\n"
+        "            Assign@(3:7) =\n"
         "                Identifier@(3:5) a\n"
         "                Number@(3:9) 2\n"
         "            Return@(5:5)\n"
@@ -1188,7 +1188,7 @@ TEST(dolang2, parser_errorFunctionArgPattern) {
 TEST(dolang2, parser_lambdaImplicitSignature) {
     EXPECT(parsesAs("x = fun\n    return 1",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) =\n"
+        "    Assign@(1:3) =\n"
         "        Identifier@(1:1) x\n"
         "        Lambda@(1:5) implicit\n"
         "            null\n"
@@ -1202,7 +1202,7 @@ TEST(dolang2, parser_lambdaEmptySignature) {
     // not the same as the implicit signature
     EXPECT(parsesAs("x = fun()\n    a",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) =\n"
+        "    Assign@(1:3) =\n"
         "        Identifier@(1:1) x\n"
         "        Lambda@(1:5)\n"
         "            null\n"
@@ -1215,7 +1215,7 @@ TEST(dolang2, parser_lambdaArgs) {
     // types are optional, the second child of the argument is the pattern
     EXPECT(parsesAs("x += fun(a, b : num) -> optional num\n    a",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) +=\n"
+        "    Assign@(1:3) +=\n"
         "        Identifier@(1:1) x\n"
         "        Lambda@(1:6) optional\n"
         "            LambdaArg@(1:10) a\n"
@@ -1234,7 +1234,7 @@ TEST(dolang2, parser_lambdaArgPatterns) {
     // the pattern follows the optional type
     EXPECT(parsesAs("b.onPress = fun(x is 1 or 2, y : num is (a is 1, *), z)\n    a",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:11) =\n"
+        "    Assign@(1:11) =\n"
         "        Member@(1:3) onPress\n"
         "            Identifier@(1:1) b\n"
         "        Lambda@(1:13)\n"
@@ -2084,7 +2084,7 @@ TEST(dolang2, parser_errorMatch) {
 TEST(dolang2, parser_is) {
     EXPECT(parsesAs("x is 1",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) x\n"
         "        Number@(1:6) 1"
     ));
@@ -2094,7 +2094,7 @@ TEST(dolang2, parser_isPrecedence) {
     // is has lower precedence than all other operators
     EXPECT(parsesAs("a or b + 1 is 2",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:12) is\n"
+        "    Is@(1:12)\n"
         "        BinaryOp@(1:3) or\n"
         "            Identifier@(1:1) a\n"
         "            BinaryOp@(1:8) +\n"
@@ -2108,7 +2108,7 @@ TEST(dolang2, parser_isInParentheses) {
     EXPECT(parsesAs("(x is 1) and y",
         "Block@(1:1)\n"
         "    BinaryOp@(1:10) and\n"
-        "        BinaryOp@(1:4) is\n"
+        "        Is@(1:4)\n"
         "            Identifier@(1:2) x\n"
         "            Number@(1:7) 1\n"
         "        Identifier@(1:14) y"
@@ -2123,11 +2123,11 @@ TEST(dolang2, parser_isInStatements) {
         "        Block@(2:5)\n"
         "            LetDecl@(2:9) a\n"
         "                null\n"
-        "                BinaryOp@(2:15) is\n"
+        "                Is@(2:15)\n"
         "                    Identifier@(2:13) x\n"
         "                    Number@(2:18) 1\n"
         "            If@(3:5)\n"
-        "                BinaryOp@(3:10) is\n"
+        "                Is@(3:10)\n"
         "                    Identifier@(3:8) x\n"
         "                    UnaryOp@(3:13) not\n"
         "                        Number@(3:17) 2\n"
@@ -2148,10 +2148,10 @@ TEST(dolang2, parser_as) {
     // the right side is a type, not an expression
     EXPECT(parsesAs("x as Circle\nx as [num]",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) as\n"
+        "    As@(1:3)\n"
         "        Identifier@(1:1) x\n"
         "        Identifier@(1:6) Circle\n"
-        "    BinaryOp@(2:3) as\n"
+        "    As@(2:3)\n"
         "        Identifier@(2:1) x\n"
         "        ArrayType@(2:6)\n"
         "            Identifier@(2:7) num"
@@ -2162,15 +2162,15 @@ TEST(dolang2, parser_asPrecedence) {
     // as has the lowest precedence, even lower than is
     EXPECT(parsesAs("a or b + 1 as int\na is 1 as T",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:12) as\n"
+        "    As@(1:12)\n"
         "        BinaryOp@(1:3) or\n"
         "            Identifier@(1:1) a\n"
         "            BinaryOp@(1:8) +\n"
         "                Identifier@(1:6) b\n"
         "                Number@(1:10) 1\n"
         "        Identifier@(1:15) int\n"
-        "    BinaryOp@(2:8) as\n"
-        "        BinaryOp@(2:3) is\n"
+        "    As@(2:8)\n"
+        "        Is@(2:3)\n"
         "            Identifier@(2:1) a\n"
         "            Number@(2:6) 1\n"
         "        Identifier@(2:11) T"
@@ -2182,14 +2182,14 @@ TEST(dolang2, parser_asOrElse) {
     EXPECT(parsesAs("x as Circle orelse a or b\nx as Circle orelse return",
         "Block@(1:1)\n"
         "    OrElse@(1:13)\n"
-        "        BinaryOp@(1:3) as\n"
+        "        As@(1:3)\n"
         "            Identifier@(1:1) x\n"
         "            Identifier@(1:6) Circle\n"
         "        BinaryOp@(1:22) or\n"
         "            Identifier@(1:20) a\n"
         "            Identifier@(1:25) b\n"
         "    OrElse@(2:13)\n"
-        "        BinaryOp@(2:3) as\n"
+        "        As@(2:3)\n"
         "            Identifier@(2:1) x\n"
         "            Identifier@(2:6) Circle\n"
         "        Return@(2:20)\n"
@@ -2203,7 +2203,7 @@ TEST(dolang2, parser_asInParentheses) {
         "    BinaryOp@(1:26) +\n"
         "        Member@(1:24) r\n"
         "            OrElse@(1:14)\n"
-        "                BinaryOp@(1:4) as\n"
+        "                As@(1:4)\n"
         "                    Identifier@(1:2) s\n"
         "                    Identifier@(1:7) Circle\n"
         "                Identifier@(1:21) c\n"
@@ -2215,11 +2215,11 @@ TEST(dolang2, parser_asChained) {
     EXPECT(parsesAs("x as A orelse (x as B orelse c)",
         "Block@(1:1)\n"
         "    OrElse@(1:8)\n"
-        "        BinaryOp@(1:3) as\n"
+        "        As@(1:3)\n"
         "            Identifier@(1:1) x\n"
         "            Identifier@(1:6) A\n"
         "        OrElse@(1:23)\n"
-        "            BinaryOp@(1:18) as\n"
+        "            As@(1:18)\n"
         "                Identifier@(1:16) x\n"
         "                Identifier@(1:21) B\n"
         "            Identifier@(1:30) c"
@@ -2231,7 +2231,7 @@ TEST(dolang2, parser_asAfterCallOrElse) {
     EXPECT(parsesAs("f() orelse a as T orelse b",
         "Block@(1:1)\n"
         "    OrElse@(1:19)\n"
-        "        BinaryOp@(1:14) as\n"
+        "        As@(1:14)\n"
         "            OrElse@(1:5)\n"
         "                Call@(1:2)\n"
         "                    Identifier@(1:1) f\n"
@@ -2250,15 +2250,15 @@ TEST(dolang2, parser_asInStatements) {
         "            LetDecl@(2:9) c\n"
         "                null\n"
         "                OrElse@(2:25)\n"
-        "                    BinaryOp@(2:15) as\n"
+        "                    As@(2:15)\n"
         "                        Identifier@(2:13) s\n"
         "                        Identifier@(2:18) Circle\n"
         "                    Return@(2:32)\n"
         "                        null\n"
         "            If@(3:5)\n"
-        "                BinaryOp@(3:31) is\n"
+        "                Is@(3:31)\n"
         "                    OrElse@(3:21)\n"
-        "                        BinaryOp@(3:11) as\n"
+        "                        As@(3:11)\n"
         "                            Identifier@(3:9) s\n"
         "                            Identifier@(3:14) Circle\n"
         "                        Identifier@(3:28) c\n"
@@ -2284,16 +2284,16 @@ TEST(dolang2, parser_errorAs) {
 TEST(dolang2, parser_patternLiterals) {
     EXPECT(parsesAs("x is 1\nx is \"a\"\nx is true\nx is false",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) x\n"
         "        Number@(1:6) 1\n"
-        "    BinaryOp@(2:3) is\n"
+        "    Is@(2:3)\n"
         "        Identifier@(2:1) x\n"
         "        Text@(2:6) a\n"
-        "    BinaryOp@(3:3) is\n"
+        "    Is@(3:3)\n"
         "        Identifier@(3:1) x\n"
         "        Identifier@(3:6) true\n"
-        "    BinaryOp@(4:3) is\n"
+        "    Is@(4:3)\n"
         "        Identifier@(4:1) x\n"
         "        Identifier@(4:6) false"
     ));
@@ -2303,14 +2303,14 @@ TEST(dolang2, parser_patternNames) {
     // constants and enum values, qualified or not
     EXPECT(parsesAs("x is Left\nx is Dir.Left\nx is _foo",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) x\n"
         "        Identifier@(1:6) Left\n"
-        "    BinaryOp@(2:3) is\n"
+        "    Is@(2:3)\n"
         "        Identifier@(2:1) x\n"
         "        Member@(2:10) Left\n"
         "            Identifier@(2:6) Dir\n"
-        "    BinaryOp@(3:3) is\n"
+        "    Is@(3:3)\n"
         "        Identifier@(3:1) x\n"
         "        Identifier@(3:6) _foo"
     ));
@@ -2320,7 +2320,7 @@ TEST(dolang2, parser_patternOrNot) {
     // not binds tighter than or
     EXPECT(parsesAs("x is not 5 or 6",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) x\n"
         "        BinaryOp@(1:12) or\n"
         "            UnaryOp@(1:6) not\n"
@@ -2332,7 +2332,7 @@ TEST(dolang2, parser_patternOrNot) {
 TEST(dolang2, parser_patternGroup) {
     EXPECT(parsesAs("x is not (5 or 6)",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) x\n"
         "        UnaryOp@(1:6) not\n"
         "            BinaryOp@(1:13) or\n"
@@ -2344,7 +2344,7 @@ TEST(dolang2, parser_patternGroup) {
 TEST(dolang2, parser_patternArithmetics) {
     EXPECT(parsesAs("x is -1 + 2 * MAX",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) x\n"
         "        BinaryOp@(1:9) +\n"
         "            UnaryOp@(1:6) -\n"
@@ -2359,14 +2359,14 @@ TEST(dolang2, parser_patternArithmeticsGroup) {
     // numeric group can be both the first and any other operand
     EXPECT(parsesAs("x is (MAX - 1) * 2\nx is 2 * (MAX - 1)",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) x\n"
         "        BinaryOp@(1:16) *\n"
         "            BinaryOp@(1:11) -\n"
         "                Identifier@(1:7) MAX\n"
         "                Number@(1:13) 1\n"
         "            Number@(1:18) 2\n"
-        "    BinaryOp@(2:3) is\n"
+        "    Is@(2:3)\n"
         "        Identifier@(2:1) x\n"
         "        BinaryOp@(2:8) *\n"
         "            Number@(2:6) 2\n"
@@ -2379,7 +2379,7 @@ TEST(dolang2, parser_patternArithmeticsGroup) {
 TEST(dolang2, parser_patternDivMod) {
     EXPECT(parsesAs("x is 7 div 2 mod 3 / 4 - 1",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) x\n"
         "        BinaryOp@(1:24) -\n"
         "            BinaryOp@(1:20) /\n"
@@ -2397,7 +2397,7 @@ TEST(dolang2, parser_patternTuple) {
     // the first child is the type name, which plain tuples do not have
     char const * expected =
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) p\n"
         "        TuplePattern@(1:6)\n"
         "            null\n"
@@ -2413,13 +2413,13 @@ TEST(dolang2, parser_patternTupleSingle) {
     // a name followed by is makes it a tuple, otherwise it is a group
     EXPECT(parsesAs("p is (x is 1)\np is (x)",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) p\n"
         "        TuplePattern@(1:6)\n"
         "            null\n"
         "            TupleItem@(1:7) x\n"
         "                Number@(1:12) 1\n"
-        "    BinaryOp@(2:3) is\n"
+        "    Is@(2:3)\n"
         "        Identifier@(2:1) p\n"
         "        Identifier@(2:7) x"
     ));
@@ -2429,7 +2429,7 @@ TEST(dolang2, parser_patternTupleRest) {
     // the rest is not a child, but a flag of the tuple
     EXPECT(parsesAs("p is (x is 1 or 2, *)\np is (*)",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) p\n"
         "        TuplePattern@(1:6) *\n"
         "            null\n"
@@ -2437,7 +2437,7 @@ TEST(dolang2, parser_patternTupleRest) {
         "                BinaryOp@(1:14) or\n"
         "                    Number@(1:12) 1\n"
         "                    Number@(1:17) 2\n"
-        "    BinaryOp@(2:3) is\n"
+        "    Is@(2:3)\n"
         "        Identifier@(2:1) p\n"
         "        TuplePattern@(2:6) *\n"
         "            null"
@@ -2448,7 +2448,7 @@ TEST(dolang2, parser_patternTupleMultiLine) {
     // commas are optional at the end of line. The * after the first item must not be parsed as multiplication
     char const * expected =
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) p\n"
         "        TuplePattern@(1:6) *\n"
         "            null\n"
@@ -2462,7 +2462,7 @@ TEST(dolang2, parser_patternTupleMultiLine) {
 TEST(dolang2, parser_patternTupleNested) {
     EXPECT(parsesAs("p is (\n    a is (\n        b is 1\n        *\n    )\n    c is 2\n)",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) p\n"
         "        TuplePattern@(1:6)\n"
         "            null\n"
@@ -2480,7 +2480,7 @@ TEST(dolang2, parser_patternGroupMultiLine) {
     // lines in a group are continuations, so here the * is multiplication
     EXPECT(parsesAs("x is (\n    a\n    * 2\n)",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) x\n"
         "        BinaryOp@(3:5) *\n"
         "            Identifier@(2:5) a\n"
@@ -2492,11 +2492,11 @@ TEST(dolang2, parser_patternType) {
     // the location is that of the type name
     EXPECT(parsesAs("s is Circle(*)\ns is Point(x is 1, y is _)\ns is Empty()",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) s\n"
         "        TuplePattern@(1:6) *\n"
         "            Identifier@(1:6) Circle\n"
-        "    BinaryOp@(2:3) is\n"
+        "    Is@(2:3)\n"
         "        Identifier@(2:1) s\n"
         "        TuplePattern@(2:6)\n"
         "            Identifier@(2:6) Point\n"
@@ -2504,7 +2504,7 @@ TEST(dolang2, parser_patternType) {
         "                Number@(2:17) 1\n"
         "            TupleItem@(2:20) y\n"
         "                Identifier@(2:25) _\n"
-        "    BinaryOp@(3:3) is\n"
+        "    Is@(3:3)\n"
         "        Identifier@(3:1) s\n"
         "        TuplePattern@(3:6)\n"
         "            Identifier@(3:6) Empty"
@@ -2514,7 +2514,7 @@ TEST(dolang2, parser_patternType) {
 TEST(dolang2, parser_patternTypeOrNot) {
     EXPECT(parsesAs("s is not Circle(*) or Square(*)",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) s\n"
         "        BinaryOp@(1:20) or\n"
         "            UnaryOp@(1:6) not\n"
@@ -2528,10 +2528,10 @@ TEST(dolang2, parser_patternTypeOrNot) {
 TEST(dolang2, parser_patternArray) {
     EXPECT(parsesAs("a is []\na is [1, _, 2 or 3]\na is [1, *]\na is [*]",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) a\n"
         "        ArrayPattern@(1:6)\n"
-        "    BinaryOp@(2:3) is\n"
+        "    Is@(2:3)\n"
         "        Identifier@(2:1) a\n"
         "        ArrayPattern@(2:6)\n"
         "            Number@(2:7) 1\n"
@@ -2539,11 +2539,11 @@ TEST(dolang2, parser_patternArray) {
         "            BinaryOp@(2:15) or\n"
         "                Number@(2:13) 2\n"
         "                Number@(2:18) 3\n"
-        "    BinaryOp@(3:3) is\n"
+        "    Is@(3:3)\n"
         "        Identifier@(3:1) a\n"
         "        ArrayPattern@(3:6) *\n"
         "            Number@(3:7) 1\n"
-        "    BinaryOp@(4:3) is\n"
+        "    Is@(4:3)\n"
         "        Identifier@(4:1) a\n"
         "        ArrayPattern@(4:6) *"
     ));
@@ -2553,7 +2553,7 @@ TEST(dolang2, parser_patternArrayMultiLine) {
     // commas are optional at the end of line
     char const * expected =
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) a\n"
         "        ArrayPattern@(1:6) *\n"
         "            Number@(2:5) 1";
@@ -2564,7 +2564,7 @@ TEST(dolang2, parser_patternArrayMultiLine) {
 TEST(dolang2, parser_patternArrayNested) {
     EXPECT(parsesAs("a is [Circle(*), (x is [1]), *]",
         "Block@(1:1)\n"
-        "    BinaryOp@(1:3) is\n"
+        "    Is@(1:3)\n"
         "        Identifier@(1:1) a\n"
         "        ArrayPattern@(1:6) *\n"
         "            TuplePattern@(1:7) *\n"
