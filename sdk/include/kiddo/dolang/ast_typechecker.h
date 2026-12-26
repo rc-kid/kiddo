@@ -24,6 +24,7 @@ namespace kiddo::dolang2::ast {
          */
         Type const * checkNode(Node * node);
         Type const * checkBlock(Block * node);
+        Type const * checkFunction(Function * node);
 
         /** Type definition typechecks
          */

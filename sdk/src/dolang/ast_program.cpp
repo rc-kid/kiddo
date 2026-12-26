@@ -17,6 +17,8 @@ namespace kiddo::dolang2::ast {
         delete root_;
         for (auto & i : named_)
             delete i.second;
+        for (auto * f : functions_)
+            delete f;
     }
 
 }

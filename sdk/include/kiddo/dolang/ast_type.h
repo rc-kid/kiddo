@@ -74,10 +74,47 @@ namespace kiddo::dolang2::ast {
 
     };
 
+    /** Canonical function type. 
+     
+        Keeps no names or default values and verifies assignments between function calls.  
+     */
     class Type::Function : public Type {
     public:
         static constexpr TypeKind KIND = TypeKind::Function;
 
+        Type const * ret() const { return ret_; }
+
+        uint32_t numArgs() const { return static_cast<uint32_t>(args_.size()); }
+
+    private:
+
+        friend class Program;
+
+        Function(Type const * ret, std::vector<Type const *> args):
+            Type{KIND},
+            ret_{ret},
+            args_{std::move(args)} {
+        }
+
+        Function(Function &&) = default;
+
+        Type const * ret_;
+        std::vector<Type const *> args_;
+
+        struct Hash {
+            size_t operator()(Type::Function const * t) const {
+                size_t h = std::hash<Type const *>{}(t->ret_);
+                for (auto const & arg : t->args_)
+                    h = h * 31 + std::hash<Type const *>{}(arg);
+                return h;
+            }
+        };
+
+        struct Eq {
+            bool operator()(Type::Function const * a, Type::Function const * b) const {
+                return a->ret_ == b->ret_ && a->args_ == b->args_;
+            }            
+        };
     }; 
 
 } // namespace kiddo::dolang

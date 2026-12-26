@@ -88,7 +88,18 @@ namespace kiddo::dolang2::ast {
                i = named_.insert(std::make_pair(name, x)).first;
            }
            return i->second;
-       }
+        }
+
+        Type::Function const * functionType(Type const * ret, std::vector<Type const *> args) {
+            Type::Function candidate{ret, std::move(args)};
+            auto i = functions_.find(&candidate);
+            if (i != functions_.end())
+                return *i;
+            Type::Function * result = new Type::Function{std::move(candidate)};
+            functions_.insert(result);
+            return result;
+        }
+
 
        //@}
 
@@ -133,6 +144,7 @@ namespace kiddo::dolang2::ast {
         Type const * text_;
 
         std::unordered_map<Symbol, Type::Named *> named_;
+        std::unordered_set<Type::Function *, Type::Function::Hash, Type::Function::Eq> functions_;
     }; 
 
 

@@ -15,6 +15,7 @@ namespace kiddo::dolang2::ast {
         switch (node->kind()) {
 #define CASE(TYPE) case TYPE::KIND: t = check ## TYPE(static_cast<ast::TYPE *>(node)); break;
             CASE(Block)
+            CASE(Function)
 
 #undef CASE
             default:
@@ -31,6 +32,20 @@ namespace kiddo::dolang2::ast {
         return pgm_.voidType();
     }
 
+    Type const * Typechecker::checkFunction(Function * node) {
+        // resolve the signature - first the return type, then the arguments
+        Type const * returnType = pgm_.voidType();
+        if (node->returnTypeAst() != nullptr)
+            returnType = TRY(checkType(node->returnTypeAst()));
+        // args
+        std::vector<Type const *> args;
+        for (Arg * arg : * node)
+            args.push_back(TRY(checkType(arg->typeAst())));
+        Type::Function const * fType = pgm_.functionType(returnType, std::move(args));
+        // TODO enterthe function, typecheck the body
+        // TODO 
+        return fType;
+    }
 
     // types 
 
