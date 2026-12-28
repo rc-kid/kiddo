@@ -1528,6 +1528,16 @@ namespace kiddo::dolang2::ast {
             body_ = body.release();
         }
 
+        /** Returns function argument by name, or nullptr if not found.
+         */
+        Arg * getArg(Symbol name) const {
+            for (Arg * arg : *this) {
+                if (arg->name()->symbol() == name)
+                    return arg;
+            }
+            return nullptr;
+        }
+
     protected:
         FunDecl(Kind kind, Location l): List<Arg>{kind, l} {}
 

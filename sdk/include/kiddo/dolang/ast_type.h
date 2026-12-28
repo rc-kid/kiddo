@@ -29,6 +29,23 @@ namespace kiddo::dolang2::ast {
 
         TypeKind kind() const { return kind_; }
 
+        template<typename T>
+        bool is() const { return kind_ == T::KIND; }
+
+        template<typename T>
+        T const * as() const {
+            ASSERT(is<T>());
+            return static_cast<T const *>(this);
+        }
+
+        template<typename T>
+        T * as() {
+            ASSERT(is<T>());
+            return static_cast<T *>(this);
+        }
+
+        virtual void printTo(Writer & w) const = 0;
+
     protected:
         Type(TypeKind kind): kind_{kind} { }
 
@@ -43,6 +60,9 @@ namespace kiddo::dolang2::ast {
 
         Symbol name() const { return name_; }
 
+        void printTo(Writer & w) const override {
+            w << name_;
+        }
 
     private:
 
@@ -60,18 +80,28 @@ namespace kiddo::dolang2::ast {
     public:
         static constexpr TypeKind KIND = TypeKind::Array;
 
+        void printTo(Writer & w) const override {
+            UNIMPLEMENTED;
+        }
+
     }; 
 
     class Type::Map : public Type {
     public:
         static constexpr TypeKind KIND = TypeKind::Map;
 
+        void printTo(Writer & w) const override {
+            UNIMPLEMENTED;
+        }
     }; 
 
     class Type::Tuple : public Type {
     public:
         static constexpr TypeKind KIND = TypeKind::Tuple;
 
+        void printTo(Writer & w) const override {
+            UNIMPLEMENTED;
+        }
     };
 
     /** Canonical function type. 
@@ -85,6 +115,16 @@ namespace kiddo::dolang2::ast {
         Type const * ret() const { return ret_; }
 
         uint32_t numArgs() const { return static_cast<uint32_t>(args_.size()); }
+
+        void printTo(Writer & w) const override {
+            w << "fun(";
+            for (uint32_t i = 0; i < args_.size(); ++i) {
+                if (i > 0)
+                    w << ", ";
+                w << (*args_[i]);
+            }
+            w << ") -> " << (*ret_);
+        }
 
     private:
 
@@ -118,3 +158,7 @@ namespace kiddo::dolang2::ast {
     }; 
 
 } // namespace kiddo::dolang
+
+inline void write(Writer & w, kiddo::dolang2::ast::Type const & t) {
+    t.printTo(w);
+}

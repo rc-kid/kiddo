@@ -22,7 +22,7 @@ As there is no character type, single characters can be represented as text valu
 
 The following are reserved keywords and cannot be used as identifiers:
 
-    and, as, bool, break, clone, const, constructor, continue, div, do, else, enum, event, extends, false, for, fun, global, if, in, int, is, let, match, mod, none, not, num, optional, or, orelse, return, self, step, test, text, then, true, type, _, use, when, while, write, xor
+    and, as, bool, break, clone, const, constructor, continue, div, do, else, enum, event, extends, false, for, fun, global, if, in, int, is, let, match, mod, none, not, num, optional, or, orelse, return, self, step, test, text, then, true, type, _, use, void, when, while, write, xor
 
 > TODO and others. Note that `xor` is reserved for the future bitwise operators.
 

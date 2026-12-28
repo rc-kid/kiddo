@@ -6,7 +6,7 @@ namespace kiddo::dolang2::ast {
     Program::Program():
         root_{new ast::Block{Location{1, 1}}}
     { 
-        void_ = getOrCreateNamedType(Symbol{});
+        void_ = getOrCreateNamedType(symbol("void"));
         int_ = getOrCreateNamedType(symbol("int"));
         num_ = getOrCreateNamedType(symbol("num"));
         bool_ = getOrCreateNamedType(symbol("bool"));

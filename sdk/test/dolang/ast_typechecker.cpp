@@ -7,20 +7,54 @@
 using namespace kiddo;
 using namespace kiddo::dolang2;
 
+namespace {
+
+    ast::Program typecheck(String const & source, bool expectError = false) {
+        ast::Program pgm = ast::Parser::parse(source);
+        ASSERT(! pgm.hasError());
+        ast::Typechecker::typecheck(pgm);
+        if (expectError && ! pgm.hasError())
+            LOG(LL_ERROR, "Expected error, but got none");
+        if (! expectError && pgm.hasError())
+            LOG(LL_ERROR, "Unexpected error: " << pgm.errorMessage() << " at " << pgm.errorLocation());
+        return pgm;
+    }
+
+
+}
+
 TEST(dolang2, typechecker_emptyProgram) {
-    ast::Program pgm = ast::Parser::parse("");
-    EXPECT(! pgm.hasError());
-    ast::Typechecker::typecheck(pgm);
+    ast::Program pgm = typecheck("");
     EXPECT(! pgm.hasError());
     EXPECT(pgm.voidType() != nullptr);
     EXPECT(pgm.root()->type() == pgm.voidType());
 }
 
 TEST(dolang2, typechecker_voidFunction_noArgs) {
-    ast::Program pgm = ast::Parser::parse("fun f()\n  return\n");
-    EXPECT(! pgm.hasError());
-    ast::Typechecker::typecheck(pgm);
+    ast::Program pgm = typecheck("fun f()\n  return\n");
     EXPECT(! pgm.hasError());
     EXPECT(pgm.voidType() != nullptr);
     EXPECT(pgm.root()->type() == pgm.voidType());
 }
+
+TEST(dolang2, typechecker_voidFunction_noArgs_returnValue) {
+    ast::Program pgm = typecheck("fun f()\n  return 42\n", true);
+    EXPECT(pgm.hasError());
+    EXPECT(pgm.root()->type() == nullptr);
+}
+
+TEST(dolang2, typechecker_voidFunction_withArgs) {
+    {
+        ast::Program pgm = typecheck("fun f(x: num, y: num) -> num\n  return 6\n");
+        EXPECT(! pgm.hasError());
+        EXPECT(pgm.voidType() != nullptr);
+        EXPECT(pgm.root()->type() == pgm.voidType());
+    }
+    {
+        ast::Program pgm = typecheck("fun f(x: num, y: num) -> num\n  return x\n");
+        EXPECT(! pgm.hasError());
+        EXPECT(pgm.voidType() != nullptr);
+        EXPECT(pgm.root()->type() == pgm.voidType());
+    }
+}
+

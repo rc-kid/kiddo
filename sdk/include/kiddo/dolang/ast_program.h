@@ -73,15 +73,22 @@ namespace kiddo::dolang2::ast {
 
         /** \name Types
         */
-       //@{
+        //@{
 
-       Type const * voidType() const { return void_; }
-       Type const * intType() const { return int_; }
-       Type const * numType() const { return num_; }
-       Type const * boolType() const { return bool_; }
-       Type const * textType() const { return text_; }
-       
-       Type const * getOrCreateNamedType(Symbol name) {
+        Type const * voidType() const { return void_; }
+        Type const * intType() const { return int_; }
+        Type const * numType() const { return num_; }
+        Type const * boolType() const { return bool_; }
+        Type const * textType() const { return text_; }
+    
+        /** Return type corresponding to the given name, or nullptr if not found.
+         */
+        Type const * getNamedType(Symbol name) const {
+            auto i = named_.find(name);
+            return i == named_.end() ? nullptr : i->second;
+        }
+    
+        Type const * getOrCreateNamedType(Symbol name) {
            auto i = named_.find(name);
            if (i == named_.end()) {
                Type::Named * x = new Type::Named{name};

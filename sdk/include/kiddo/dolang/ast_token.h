@@ -89,6 +89,7 @@ namespace kiddo::dolang2::ast {
         kwType, 
         kwUnderscore, // any value in patterns
         kwUse, 
+        kwVoid, 
         kwWhen, 
         kwWhile, 
         kwWrite, 

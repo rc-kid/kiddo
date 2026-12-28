@@ -369,6 +369,7 @@ namespace kiddo::dolang2::ast {
             {"type", TokenKind::kwType},
             {"_", TokenKind::kwUnderscore},
             {"use", TokenKind::kwUse},
+            {"void", TokenKind::kwVoid},
             {"when", TokenKind::kwWhen},
             {"while", TokenKind::kwWhile},
             {"write", TokenKind::kwWrite},
@@ -455,6 +456,7 @@ namespace kiddo::dolang2::ast {
             case TokenKind::kwType: w << "type"; break;
             case TokenKind::kwUnderscore: w << "_"; break;
             case TokenKind::kwUse: w << "use"; break;
+            case TokenKind::kwVoid: w << "void"; break;
             case TokenKind::kwWhen: w << "when"; break;
             case TokenKind::kwWhile: w << "while"; break;
             case TokenKind::kwWrite: w << "write"; break;
