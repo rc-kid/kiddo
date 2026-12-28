@@ -27,6 +27,8 @@ namespace kiddo::dolang::ast {
         class Tuple;
         class Function;
 
+        virtual ~Type() = default;
+
         TypeKind kind() const { return kind_; }
 
         template<typename T>

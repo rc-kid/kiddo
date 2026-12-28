@@ -32,8 +32,8 @@ namespace kiddo::dolang::vm {
         uint32_t numArgSlots() const { return numArgSlots_; }
 
         Function(uint32_t numArgSlots):
-            numArgSlots_{numArgSlots},
-            numRegisters_{numArgSlots} {
+            numRegisters_{numArgSlots},
+            numArgSlots_{numArgSlots} {
         }
 
         /** Creates a function whose arguments occupy the given number of slots.
