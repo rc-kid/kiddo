@@ -53,6 +53,7 @@ namespace kiddo::dolang2::ast {
         Type const * checkArg(Arg * node);
         Type const * checkFunction(Function * node);
         Type const * checkReturn(Return * node);
+        Type const * checkBinaryOp(BinaryOp * node);
         /** Type definition typechecks
          */
 

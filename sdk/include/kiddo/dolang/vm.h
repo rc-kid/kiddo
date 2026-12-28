@@ -4,7 +4,7 @@
 
 #include <kiddo/dolang/vm_program.h>
 
-namespace kiddo::dolang {
+namespace kiddo::dolang2::vm {
 
     /** View of a value of type T stored in the VM's uint32_t slots (registers, globals, constants).
 
@@ -319,7 +319,7 @@ namespace kiddo::dolang {
         uint32_t * rr_ = nullptr;
 
 
-    }; // dolang::VM
+    }; // vm::VM
 
 
     template<typename T, typename... Ts>
@@ -354,5 +354,5 @@ namespace kiddo::dolang {
         }
     }
 
-} // namespace kiddo::dolang
+} // namespace kiddo::dolang2::vm
 

@@ -53,6 +53,7 @@ namespace kiddo::dolang2::ast {
 
         /** Returns the root block of the program, which contains all the top-level definitions. 
          */
+        Block const * root() const { return root_; }
         Block * root() { return root_; }
 
 

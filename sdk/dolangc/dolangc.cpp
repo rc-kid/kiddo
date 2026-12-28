@@ -1,10 +1,9 @@
 #include <iostream>
 
 #include <kiddo/kiddo.h>
-#include <kiddo/dolang/parser.h>
-#include <kiddo/dolang/pretty_printer.h>
-#include <kiddo/dolang/typechecker.h>
-#include <kiddo/dolang/vm_compiler.h>
+#include <kiddo/dolang/ast_parser.h>
+#include <kiddo/dolang/ast_typechecker.h>
+#include <kiddo/dolang/compiler.h>
 
 namespace kiddo::hal::device {
     void initializeNoWindow();
@@ -45,38 +44,23 @@ int main(int argc, char * argv[]) {
     }
     MemoryStream s{std::move(file), static_cast<uint32_t>(size)};
 
-    dolang::Context ctx;
-
-    dolang::Parser parser{s, ctx};
-    
-    auto ast = parser.parse();
-    if (ast == nullptr) {
-        StringBuilder sb;
-        sb.writer() << "Parse error " << ctx.errorLocation() << ": " << getError();
-        std::cerr << sb.str().c_str() << std::endl;
+    dolang2::ast::Program ast = dolang2::ast::Parser::parse(s);
+    if (ast.hasError()) {
+        std::cerr << STR("Parse error " << ast.errorLocation() << ": " << ast.errorMessage()).c_str() << std::endl;
         return 1;
     }
-    if (dolang::Typechecker::check(ast.get(), ctx) == nullptr) {
-        StringBuilder sb;
-        if (ctx.hasError())
-            sb.writer() << "Type error " << ctx.errorLocation() << ": " << getError();
-        else
-            sb.writer() << "Type error: " << getError();
-        std::cerr << sb.str().c_str() << std::endl;
+    dolang2::ast::Typechecker::typecheck(ast);
+    if (ast.hasError()) {
+        std::cerr << STR("Type error " << ast.errorLocation() << ": " << ast.errorMessage()).c_str() << std::endl;
         return 1;
     }
 
     StringBuilder sb;
-    dolang::ast::PrettyPrinter::print(sb.writer(), ast.get());
+    Writer w = sb.writer();
+    static_cast<dolang2::ast::Node const *>(ast.root())->printTo(w);
     std::cout << sb.str().c_str() << std::endl;
 
-    auto program = dolang::Compiler::compile(ast->as<dolang::ast::Program>(), ctx);
-    if (program == nullptr) {
-        StringBuilder sb;
-        sb.writer() << "Compiler error: " << (getError() != nullptr ? getError() : "unknown error");
-        std::cerr << sb.str().c_str() << std::endl;
-        return 1;
-    }
+    auto program = dolang2::Compiler::compile(ast);
     std::cout << "Compiled " << program->numFunctions() << " functions" << std::endl;
 
     return 0;

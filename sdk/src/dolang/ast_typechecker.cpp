@@ -53,7 +53,7 @@ namespace kiddo::dolang2::ast {
             // CASE(Assign)
             // CASE(Test)
             // CASE(Write)
-            // CASE(BinaryOp)
+            CASE(BinaryOp)
             // CASE(UnaryOp)
             // CASE(Is)
             // CASE(As)
@@ -135,6 +135,24 @@ namespace kiddo::dolang2::ast {
         if (! isAssignable(expected, valueType))
             return error(node->loc(), STR("Must return value of type " << (*expected) << ", but got " << (*valueType)));
         return valueType;
+    }
+
+    Type const * Typechecker::checkBinaryOp(BinaryOp * node) {
+        Type const * lhs = TRY(checkNode(node->left()));
+        Type const * rhs = TRY(checkNode(node->right()));
+        switch (node->op()) {
+            case TokenKind::opAdd:
+            case TokenKind::opSub:
+            case TokenKind::opMul:
+            case TokenKind::opDiv:
+                if (lhs == pgm_.numType() && rhs == pgm_.numType())
+                    return pgm_.numType();
+                UNIMPLEMENTED;
+                break;
+            default:
+                UNIMPLEMENTED;
+        }
+        UNREACHABLE;
     }
 
     // types 

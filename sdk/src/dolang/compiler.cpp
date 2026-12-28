@@ -1,34 +1,33 @@
-#include <kiddo/dolang/vm_compiler.h>
+#include <kiddo/dolang/compiler.h>
 
-namespace kiddo::dolang {
+namespace kiddo::dolang2 {
+
+    using vm::Instruction;
 
     uint32_t Compiler::compile(ast::Node const * node) {   
-        switch (node->kind) {
+        switch (node->kind()) {
 #define CASE(TYPE) case ast::TYPE::KIND: return compile ## TYPE(static_cast<ast::TYPE const *>(node)); break;
-            CASE(Program)
-            CASE(NamedFunction)
+            CASE(Function)
             CASE(Block)
             CASE(Return)
             CASE(BinaryOp)
             CASE(Number)
 #undef CASE
             default:
-                LOG(LL_ERROR, "Unhandled node kind " << node->kind);
+                LOG(LL_ERROR, "Unhandled node kind " << node->kind());
                 UNIMPLEMENTED;
                 return INVALID_SLOT;
         }
    }
 
-    uint32_t Compiler::compileProgram(ast::Program const * n) {
-        for (ast::Node * child : *n)
-            compile(child);
-        return INVALID_SLOT;
+    void Compiler::compileProgram() {
+        compile(pgm_.root());
     }
 
-    uint32_t Compiler::compileNamedFunction(ast::NamedFunction const * n) {
-        f_ = new FunctionContext(static_cast<FunctionType const *>(n->type), f_);
+    uint32_t Compiler::compileFunction(ast::Function const * n) {
+        f_ = new FunctionContext(n->type()->as<ast::Type::Function>(), f_);
 
-        compile(n->body.get());
+        compile(n->body());
 
         p_ << std::move(f_->f);
         auto old = f_;
@@ -44,36 +43,36 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileReturn(ast::Return const * n) {
-        if (n->type == ctx_.voidType()) {
+        if (n->type() == pgm_.voidType()) {
             *f_ << Instruction::RET();
         } else {
-            uint32_t slot =compile(n->value.get());
+            uint32_t slot = compile(n->value());
             *f_ << Instruction::RETV(slot);
         }
         return INVALID_SLOT;
     }
 
     uint32_t Compiler::compileBinaryOp(ast::BinaryOp const * n) {
-        uint32_t left = compile(n->left.get());
-        uint32_t right = compile(n->right.get());
+        uint32_t left = compile(n->left());
+        uint32_t right = compile(n->right());
         // emit casts if necessary
-        left = implicitCast(left, n->left->type, n->type);
-        right = implicitCast(right, n->right->type, n->type);
+        left = implicitCast(left, n->left()->type(), n->type());
+        right = implicitCast(right, n->right()->type(), n->type());
 
         uint32_t result = f_->getFreeSlot();
-        if (n->type == ctx_.numType()) {
+        if (n->type() == pgm_.numType()) {
             // TODO this is a hack for now, we need to figure out how to handle the types properly
             switch (n->op()) {
-                case TokenKind::opAdd:
+                case ast::TokenKind::opAdd:
                     *f_ << Instruction::ADDF(result, left, right);
                     break;
-                case TokenKind::opSub:
+                case ast::TokenKind::opSub:
                     *f_ << Instruction::SUBF(result, left, right);
                     break;
-                case TokenKind::opMul:
+                case ast::TokenKind::opMul:
                     *f_ << Instruction::MULF(result, left, right);
                     break;
-                case TokenKind::opDiv:
+                case ast::TokenKind::opDiv:
                     *f_ << Instruction::DIVF(result, left, right);
                     break;
                 default:
@@ -88,17 +87,17 @@ namespace kiddo::dolang {
     uint32_t Compiler::compileNumber(ast::Number const * n) {
         uint32_t slot = f_->getFreeSlot();
         if (n->isInt16()) {
-            *f_ << Instruction::LOADF(slot, static_cast<int16_t>(n->num));
+            *f_ << Instruction::LOADF(slot, static_cast<int16_t>(n->num()));
         } else {
             UNIMPLEMENTED;
         }
         return slot;
     }
 
-    uint32_t Compiler::implicitCast(uint32_t slot, Type const * from, Type const * to) {
+    uint32_t Compiler::implicitCast(uint32_t slot, ast::Type const * from, ast::Type const * to) {
         if (from == to)
             return slot;
         UNIMPLEMENTED;
     }
 
-} // namespace kiddo::dolang
+} // namespace kiddo::dolang2
