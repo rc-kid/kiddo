@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstring>
+
 #include <kiddo/dolang/ast_token.h>
 #include <kiddo/dolang/ast_lexer.h>
 #include <kiddo/dolang/ast_program.h>

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <unordered_map>
+#include <vector>
+
 #include <kiddo/dolang/ast.h>
 #include <kiddo/dolang/ast_program.h>
 #include <kiddo/dolang/ast_type.h>

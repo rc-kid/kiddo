@@ -127,7 +127,7 @@ namespace kiddo::dolang2::ast {
         // if there is no value returned, the function must return void
         if (node->value() == nullptr) {
             if (expected != pgm_.voidType())
-                return error(node->loc(), STR("Must return value of type " << expected));
+                return error(node->loc(), STR("Must return value of type " << (*expected)));
             return pgm_.voidType();
         }
         // otherwise the type of the value must be convertible to the function's return type

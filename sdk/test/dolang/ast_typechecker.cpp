@@ -58,3 +58,19 @@ TEST(dolang2, typechecker_voidFunction_withArgs) {
     }
 }
 
+TEST(dolang2, typechecker_numFunction_missingReturnValue) {
+    ast::Program pgm = typecheck("fun f() -> num\n  return\n", true);
+    EXPECT(pgm.hasError());
+    EXPECT(pgm.errorMessage() == "Must return value of type num");
+    EXPECT(pgm.errorLocation() == ast::Location{2, 3});
+}
+
+TEST(dolang2, program_moveKeepsTypes) {
+    ast::Program pgm = typecheck("fun f(x: num) -> num\n  return x\n");
+    CHECK(! pgm.hasError());
+    ast::Type const * fType = pgm.root()->child(0)->type();
+    ast::Program moved{std::move(pgm)};
+    // the types are owned by the new program, so the ast still refers to the interned ones
+    EXPECT(moved.root()->child(0)->type() == fType);
+    EXPECT(moved.functionType(moved.numType(), {moved.numType()}) == fType);
+}

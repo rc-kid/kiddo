@@ -157,7 +157,7 @@ namespace kiddo::dolang2::ast {
         };
     }; 
 
-} // namespace kiddo::dolang
+} // namespace kiddo::dolang2::ast
 
 inline void write(Writer & w, kiddo::dolang2::ast::Type const & t) {
     t.printTo(w);

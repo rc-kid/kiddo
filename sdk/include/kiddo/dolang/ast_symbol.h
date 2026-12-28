@@ -45,7 +45,7 @@ namespace kiddo::dolang2::ast {
         friend class Token;
         friend class Program;;
 
-    }; // kiddo::dolang::Interner
+    }; // kiddo::dolang2::ast::Interner
 
     /** Interned identifier (names of variables, functions, types, fields, etc. and keywords).
      */
@@ -58,7 +58,7 @@ namespace kiddo::dolang2::ast {
         friend class Program;
 
         explicit Symbol(uint32_t id): Interner{id} { }
-    }; // kiddo::dolang::Symbol
+    }; // kiddo::dolang2::ast::Symbol
 
     static_assert(sizeof(Symbol) == 4, "Symbol should be 4 bytes");
 
@@ -73,11 +73,11 @@ namespace kiddo::dolang2::ast {
         friend class Program;
 
         explicit TextLiteral(uint32_t id): Interner{id} { }
-    }; // kiddo::dolang::TextLiteral
+    }; // kiddo::dolang2::ast::TextLiteral
 
     static_assert(sizeof(TextLiteral) == 4, "TextLiteral should be 4 bytes");
 
-} // namespace kiddo::dolang
+} // namespace kiddo::dolang2::ast
 
 template<typename POOL>
 inline void write(Writer & w, kiddo::dolang2::ast::Interner<POOL> s) {

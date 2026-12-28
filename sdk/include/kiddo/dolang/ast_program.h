@@ -1,6 +1,8 @@
 #pragma once
 
+#include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include <kiddo/kiddo.h>
 #include <kiddo/string.h>
@@ -37,7 +39,8 @@ namespace kiddo::dolang2::ast {
             num_{other.num_},
             bool_{other.bool_},
             text_{other.text_},
-            named_{std::move(other.named_)} {
+            named_{std::move(other.named_)},
+            functions_{std::move(other.functions_)} {
             other.root_ = nullptr;
         }
 
@@ -156,4 +159,4 @@ namespace kiddo::dolang2::ast {
     }; 
 
 
-} // namespace kiddo::dolang::ast
+} // namespace kiddo::dolang2::ast

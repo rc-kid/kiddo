@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cmath>
+#include <unordered_map>
+
 #include <kiddo/stream.h>
 #include <kiddo/dolang/ast_token.h>
 #include <kiddo/dolang/ast_program.h>
@@ -376,7 +379,7 @@ namespace kiddo::dolang2::ast {
             {"xor", TokenKind::kwXor}
         };
 
-    }; // kiddo::dolang::Lexer
+    }; // kiddo::dolang2::ast::Lexer
 
     inline void write(Writer & w, TokenKind kind) {
         switch (kind) {

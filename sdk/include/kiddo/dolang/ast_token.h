@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstring>
+
 #include <kiddo/kiddo.h>
 #include <kiddo/string.h>
 
@@ -94,7 +96,7 @@ namespace kiddo::dolang2::ast {
         kwWhile, 
         kwWrite, 
         kwXor, // reserved
-    }; // kiddo::dolang::TokenKind
+    }; // kiddo::dolang2::ast::TokenKind
 
     /** Prints the token kind, operators and keywords as they appear in the source code. 
      */
