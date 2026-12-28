@@ -12,7 +12,7 @@
     std::move(result); })
 
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     void Parser::PROGRAM() {
         if (! eof()) {

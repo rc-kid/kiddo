@@ -2,7 +2,7 @@
 
 #include <kiddo/kiddo.h>
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     class Location {
     public:
@@ -16,7 +16,7 @@ namespace kiddo::dolang2::ast {
             return line != other.line || col != other.col; 
         }
         
-    } __attribute__((packed)); // kiddo::dolang2::ast::Location
+    } __attribute__((packed)); // kiddo::dolang::ast::Location
 
     static_assert(sizeof(Location) == 4, "Location should be 4 bytes");
 
@@ -24,4 +24,4 @@ namespace kiddo::dolang2::ast {
         w << "(" << loc.line << ":" << loc.col << ")";
     }
 
-} // namespace kiddo::dolang2::ast
+} // namespace kiddo::dolang::ast

@@ -8,7 +8,7 @@
 #include <kiddo/memory.h>
 #include <kiddo/dolang/ast_token.h>
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     class Type;
     class Typechecker;

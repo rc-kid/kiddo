@@ -4,7 +4,7 @@
 #include <kiddo/dolang/vm.h>
 
 using namespace kiddo;
-using namespace kiddo::dolang2::vm;
+using namespace kiddo::dolang::vm;
 
 namespace {
     template<typename T>
@@ -76,7 +76,7 @@ namespace {
 
 }
 
-TEST(dolang2, vm_function_largestRegister) {
+TEST(dolang, vm_function_largestRegister) {
     Function f{0, {
         Instruction::NOP(),
         Instruction::LOADI(0, 1),
@@ -87,7 +87,7 @@ TEST(dolang2, vm_function_largestRegister) {
     EXPECT(f.numRegisters(), 6);
 }
 
-TEST(dolang2, vm_addi) {
+TEST(dolang, vm_addi) {
     Program p;
     p << Function{0, {
         Instruction::LOADI(1, 1),
@@ -98,7 +98,7 @@ TEST(dolang2, vm_addi) {
     EXPECT(run<int32_t>(p), 3);
 }
 
-TEST(dolang2, vm_subi) {
+TEST(dolang, vm_subi) {
     Program p;
     p << Function{0, {
         Instruction::LOADI(1, 1),
@@ -109,7 +109,7 @@ TEST(dolang2, vm_subi) {
     EXPECT(run<int32_t>(p), -1);
 }
 
-TEST(dolang2, vm_call) {
+TEST(dolang, vm_call) {
     Program p{};
     p << Function{0, {
         Instruction::LOADI(1, 1),
@@ -125,7 +125,7 @@ TEST(dolang2, vm_call) {
     EXPECT(run<int32_t>(p), 7);
 }
 
-TEST(dolang2, vm_nativeCall) {
+TEST(dolang, vm_nativeCall) {
 
     Program p;
     p << Function{0, {
@@ -138,7 +138,7 @@ TEST(dolang2, vm_nativeCall) {
     p << NativeFunction{nativeAdd};
     EXPECT(run<int32_t>(p), 36);
 }
-TEST(dolang2, vm_encoding_negativeImmediates) {
+TEST(dolang, vm_encoding_negativeImmediates) {
     EXPECT(Instruction::LOADI(3, -1).imm_i16(), -1);
     EXPECT(Instruction::LOADI(3, -32768).imm_i16(), -32768);
     EXPECT(Instruction::LOADI(3, 32767).imm_i16(), 32767);
@@ -155,7 +155,7 @@ TEST(dolang2, vm_encoding_negativeImmediates) {
     EXPECT(Instruction::BREQ(127, 1, 2).imm_i8(), 127);
 }
 
-TEST(dolang2, vm_loadi_negative) {
+TEST(dolang, vm_loadi_negative) {
     Program p;
     p << Function{0, {
         Instruction::LOADI(0, -42),
@@ -164,7 +164,7 @@ TEST(dolang2, vm_loadi_negative) {
     EXPECT(run<int32_t>(p), -42);
 }
 
-TEST(dolang2, vm_function_largestRegister_branch) {
+TEST(dolang, vm_function_largestRegister_branch) {
     Function f{0, {
         Instruction::LOADI(0, 1),
         Instruction::BRLTI(-1, 3, 10),
@@ -173,7 +173,7 @@ TEST(dolang2, vm_function_largestRegister_branch) {
     EXPECT(f.numRegisters(), 11);
 }
 
-TEST(dolang2, vm_backwardBranch_i16) {
+TEST(dolang, vm_backwardBranch_i16) {
     // r0 = 0, r1 = 3, r2 = 1; do { r0 += r2; r1 -= r2; } while (r1)
     Program p;
     p << Function{0, {
@@ -188,7 +188,7 @@ TEST(dolang2, vm_backwardBranch_i16) {
     EXPECT(run<int32_t>(p), 3);
 }
 
-TEST(dolang2, vm_backwardBranch_i8) {
+TEST(dolang, vm_backwardBranch_i8) {
     // sum of 5..1 using compare & branch
     Program p;
     p << Function{0, {
@@ -204,7 +204,7 @@ TEST(dolang2, vm_backwardBranch_i8) {
     EXPECT(run<int32_t>(p), 15);
 }
 
-TEST(dolang2, vm_globals_above255) {
+TEST(dolang, vm_globals_above255) {
     Program p;
     p.addGlobalSlots(300);
     p << Function{0, {
@@ -220,7 +220,7 @@ TEST(dolang2, vm_globals_above255) {
     EXPECT(run<int32_t>(p), 11);
 }
 
-TEST(dolang2, vm_run_args) {
+TEST(dolang, vm_run_args) {
     Program p;
     p << Function(2, {
         Instruction::SUBI(2, 0, 1),
@@ -231,7 +231,7 @@ TEST(dolang2, vm_run_args) {
     EXPECT(vm.run<int32_t>(0, int32_t{3}, int32_t{10}), -7);
 }
 
-TEST(dolang2, vm_run_nonZeroFunction) {
+TEST(dolang, vm_run_nonZeroFunction) {
     Program p;
     p << Function{0, {
         Instruction::LOADI(0, 1),
@@ -246,7 +246,7 @@ TEST(dolang2, vm_run_nonZeroFunction) {
     EXPECT(vm.run<int32_t>(0), 1);
 }
 
-TEST(dolang2, vm_run_void_globalsPersist) {
+TEST(dolang, vm_run_void_globalsPersist) {
     // void inc() { ++g; }  int get() { return g; }
     Program p;
     p.addGlobalSlots(1);
@@ -269,7 +269,7 @@ TEST(dolang2, vm_run_void_globalsPersist) {
     EXPECT(vm.run<int32_t>(1), 3);
 }
 
-TEST(dolang2, vm_run_nested) {
+TEST(dolang, vm_run_nested) {
     // function called from run() calls another dolang function
     Program p;
     p << Function(2, {
@@ -286,7 +286,7 @@ TEST(dolang2, vm_run_nested) {
     EXPECT(vm.run<int32_t>(0, int32_t{1}, int32_t{2}), 3);
 }
 
-TEST(dolang2, vm_run_reentrant) {
+TEST(dolang, vm_run_reentrant) {
     // main: r3 = 100, r0 = nativeCallback(5), return r0 + r3
     // nativeCallback(x) calls back into the VM with f1(x, 2) = x * 2
     Program p;
@@ -310,20 +310,20 @@ TEST(dolang2, vm_run_reentrant) {
     callbackVM = nullptr;
 }
 
-TEST(dolang2, vm_function_numRegisters_ext) {
+TEST(dolang, vm_function_numRegisters_ext) {
     EXPECT((Function{0, {Instruction::LOAD_EXT(0, 300), Instruction::RET() }}.numRegisters()), 301);
     EXPECT((Function{0, {Instruction::STORE_EXT(0, 300), Instruction::RET() }}.numRegisters()), 301);
     // immediates of other Reg_U16 instructions are not registers
     EXPECT((Function{0, {Instruction::LOAD_GLOBAL(0, 300), Instruction::RET() }}.numRegisters()), 1);
 }
 
-TEST(dolang2, vm_function_numRegisters_callTarget) {
+TEST(dolang, vm_function_numRegisters_callTarget) {
     // the call target width is not known from the call itself, it is counted as single slot
     EXPECT((Function{0, {Instruction::CALL(4, 0, 1), Instruction::RET() }}.numRegisters()), 5);
     EXPECT((Function{0, {Instruction::CALL_NATIVE(4, 0, 1), Instruction::RET() }}.numRegisters()), 5);
 }
 
-TEST(dolang2, vm_function_numArgSlots) {
+TEST(dolang, vm_function_numArgSlots) {
     EXPECT((Function{0, { Instruction::RET() }}.numArgSlots()), 0);
 }
 
@@ -357,7 +357,7 @@ namespace {
 
 }
 
-TEST(dolang2, vm_registerFiles_recursion) {
+TEST(dolang, vm_registerFiles_recursion) {
     // 200 slots per frame, so recursion of 50 crosses about 10 register files, each crossing copies the arguments
     Program p;
     p << recursiveSum(200);
@@ -367,7 +367,7 @@ TEST(dolang2, vm_registerFiles_recursion) {
     EXPECT(vm.run<int32_t>(0, int32_t{10}, int32_t{7}), 10 * 11 / 2 + 7);
 }
 
-TEST(dolang2, vm_registerFiles_boundaryLoop) {
+TEST(dolang, vm_registerFiles_boundaryLoop) {
     // the callee's frame is padded so that it only fits at the very beginning of a register file, so every call crosses the boundary
     // main: r0 = 0, r1 = 100; do { r0 = add(r0, 1) ; r1 -= 1 } while (r1)
     Program p;
@@ -394,7 +394,7 @@ TEST(dolang2, vm_registerFiles_boundaryLoop) {
     EXPECT(vm.run<int32_t>(0), 100);
 }
 
-TEST(dolang2, vm_registerFiles_reentrant) {
+TEST(dolang, vm_registerFiles_reentrant) {
     // main's frame ends just before the end of the register file, so that the arguments laid out by the native callback fit, but the called function's frame does not and must be moved to a new register file together with its arguments
     Program p;
     uint32_t pad = VM::NUM_REGISTERS - 3;
@@ -427,7 +427,7 @@ namespace {
 
 }
 
-TEST(dolang2, vm_registerFiles_reentrantArgsDoNotFit) {
+TEST(dolang, vm_registerFiles_reentrantArgsDoNotFit) {
     // main's frame leaves only 2 free slots at the end of the register file, so the 3 arguments of the callback cannot be placed after it and the called function starts in a new register file straight away
     Program p;
     uint32_t pad = VM::NUM_REGISTERS - 3;
@@ -454,7 +454,7 @@ TEST(dolang2, vm_registerFiles_reentrantArgsDoNotFit) {
     callbackVM = nullptr;
 }
 
-TEST(dolang2, vm_registerFiles_reentrantNoSlotsLeft) {
+TEST(dolang, vm_registerFiles_reentrantNoSlotsLeft) {
     // main's frame fills the whole register file
     Program p;
     uint32_t pad = VM::NUM_REGISTERS - 1;
@@ -477,7 +477,7 @@ TEST(dolang2, vm_registerFiles_reentrantNoSlotsLeft) {
     callbackVM = nullptr;
 }
 
-TEST(dolang2, vm_registerFiles_voidCall) {
+TEST(dolang, vm_registerFiles_voidCall) {
     // void callee(x) stores x in a global from a new register file, caller registers below the arguments are intact afterwards
     Program p;
     p.addGlobalSlots(1);
@@ -511,7 +511,7 @@ namespace {
 
 }
 
-TEST(dolang2, vm_registerFiles_reentrantNestedCrossing) {
+TEST(dolang, vm_registerFiles_reentrantNestedCrossing) {
     // main fills the whole register file, so run() from the native callback pushes a second register file for f1, which then calls f2 whose frame does not fit and is moved to a third register file
     Program p;
     p << Function{0, {
@@ -546,7 +546,7 @@ TEST(dolang2, vm_registerFiles_reentrantNestedCrossing) {
     callbackVM = nullptr;
 }
 
-TEST(dolang2, vm_registerFiles_nativeCallbackFromSecondFile) {
+TEST(dolang, vm_registerFiles_nativeCallbackFromSecondFile) {
     // main calls f1 whose frame fills a whole register file, so it runs in a second one, f1 calls a native function that calls back into the VM with f2, for which there is no space left after f1, so it gets a third register file
     Program p;
     p << Function{0, {
@@ -582,7 +582,7 @@ TEST(dolang2, vm_registerFiles_nativeCallbackFromSecondFile) {
 // floats & conversions
 // ------------------------------------------------------------------------------------------------
 
-TEST(dolang2, vm_loadf) {
+TEST(dolang, vm_loadf) {
     Program p;
     p << Function{0, {
         Instruction::LOADF(0, -5),
@@ -591,7 +591,7 @@ TEST(dolang2, vm_loadf) {
     EXPECT(run<float>(p) == -5.0f);
 }
 
-TEST(dolang2, vm_floatArithmetic) {
+TEST(dolang, vm_floatArithmetic) {
     EXPECT(binary<float>(Instruction::ADDF(2, 0, 1), 7.5f, 2.0f) == 9.5f);
     EXPECT(binary<float>(Instruction::SUBF(2, 0, 1), 7.5f, 2.0f) == 5.5f);
     EXPECT(binary<float>(Instruction::MULF(2, 0, 1), 7.5f, 2.0f) == 15.0f);
@@ -602,7 +602,7 @@ TEST(dolang2, vm_floatArithmetic) {
     EXPECT(binary<float>(Instruction::DIVF(2, 0, 1), -2.0f, 3.0f) == -2.0f / 3.0f);
 }
 
-TEST(dolang2, vm_ftoi) {
+TEST(dolang, vm_ftoi) {
     EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 3.0f), 3);
     EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), -3.0f), -3);
     EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 0.0f), 0);
@@ -613,7 +613,7 @@ TEST(dolang2, vm_ftoi) {
     EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), -2147483648.0f), INT32_MIN);
 }
 
-TEST(dolang2, vm_ftoi_outOfRangeClamps) {
+TEST(dolang, vm_ftoi_outOfRangeClamps) {
     EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 2147483648.0f), INT32_MAX);
     EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 1e10f), INT32_MAX);
     EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), 3.4e38f), INT32_MAX);
@@ -623,7 +623,7 @@ TEST(dolang2, vm_ftoi_outOfRangeClamps) {
     EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), -INFINITY), INT32_MIN);
 }
 
-TEST(dolang2, vm_itof) {
+TEST(dolang, vm_itof) {
     EXPECT(unary<float>(Instruction::ITOF(1, 0), int32_t{7}) == 7.0f);
     EXPECT(unary<float>(Instruction::ITOF(1, 0), int32_t{-7}) == -7.0f);
     EXPECT(unary<float>(Instruction::ITOF(1, 0), int32_t{16777216}) == 16777216.0f);
@@ -633,7 +633,7 @@ TEST(dolang2, vm_itof) {
     EXPECT(unary<float>(Instruction::ITOF(1, 0), INT32_MIN) == -2147483648.0f);
 }
 
-TEST(dolang2, vm_floor) {
+TEST(dolang, vm_floor) {
     EXPECT(unary<float>(Instruction::FLOOR(1, 0), 2.7f) == 2.0f);
     EXPECT(unary<float>(Instruction::FLOOR(1, 0), 2.0f) == 2.0f);
     EXPECT(unary<float>(Instruction::FLOOR(1, 0), -2.3f) == -3.0f);
@@ -643,7 +643,7 @@ TEST(dolang2, vm_floor) {
     EXPECT(unary<float>(Instruction::FLOOR(1, 0), 1e10f) == 1e10f);
 }
 
-TEST(dolang2, vm_ceil) {
+TEST(dolang, vm_ceil) {
     EXPECT(unary<float>(Instruction::CEIL(1, 0), 2.3f) == 3.0f);
     EXPECT(unary<float>(Instruction::CEIL(1, 0), 2.0f) == 2.0f);
     EXPECT(unary<float>(Instruction::CEIL(1, 0), -2.7f) == -2.0f);
@@ -651,7 +651,7 @@ TEST(dolang2, vm_ceil) {
     EXPECT(unary<float>(Instruction::CEIL(1, 0), 1e10f) == 1e10f);
 }
 
-TEST(dolang2, vm_round) {
+TEST(dolang, vm_round) {
     EXPECT(unary<float>(Instruction::ROUND(1, 0), 2.4f) == 2.0f);
     EXPECT(unary<float>(Instruction::ROUND(1, 0), 2.6f) == 3.0f);
     EXPECT(unary<float>(Instruction::ROUND(1, 0), -2.4f) == -2.0f);
@@ -666,7 +666,7 @@ TEST(dolang2, vm_round) {
     EXPECT(unary<float>(Instruction::ROUND(1, 0), 1e10f) == 1e10f);
 }
 
-TEST(dolang2, vm_roundThenFtoi) {
+TEST(dolang, vm_roundThenFtoi) {
     // the way the compiler converts non-whole numbers to integers
     Program p;
     p << Function(1, {
@@ -683,7 +683,7 @@ TEST(dolang2, vm_roundThenFtoi) {
 // div & mod
 // ------------------------------------------------------------------------------------------------
 
-TEST(dolang2, vm_divi) {
+TEST(dolang, vm_divi) {
     EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{7}, int32_t{2}), 3);
     EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{-7}, int32_t{2}), -4);
     EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), int32_t{7}, int32_t{-2}), -4);
@@ -699,7 +699,7 @@ TEST(dolang2, vm_divi) {
     EXPECT(binary<int32_t>(Instruction::DIVI(2, 0, 1), INT32_MAX, int32_t{-2}), -1073741824);
 }
 
-TEST(dolang2, vm_modi) {
+TEST(dolang, vm_modi) {
     EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{7}, int32_t{2}), 1);
     EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{-7}, int32_t{2}), 1);
     EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), int32_t{7}, int32_t{-2}), -1);
@@ -713,7 +713,7 @@ TEST(dolang2, vm_modi) {
     EXPECT(binary<int32_t>(Instruction::MODI(2, 0, 1), INT32_MIN, int32_t{3}), 1);
 }
 
-TEST(dolang2, vm_divModIdentity) {
+TEST(dolang, vm_divModIdentity) {
     // a == (a div b) * b + (a mod b) and the remainder has the sign of the divisor and is smaller than it
     for (int32_t a = -20; a <= 20; ++a) {
         for (int32_t b = -7; b <= 7; ++b) {
@@ -732,7 +732,7 @@ TEST(dolang2, vm_divModIdentity) {
     }
 }
 
-TEST(dolang2, vm_idivf) {
+TEST(dolang, vm_idivf) {
     EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), 7.0f, 2.0f) == 3.0f);
     EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), -7.0f, 2.0f) == -4.0f);
     EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), 7.0f, -2.0f) == -4.0f);
@@ -748,7 +748,7 @@ TEST(dolang2, vm_idivf) {
     EXPECT(binary<float>(Instruction::IDIVF(2, 0, 1), 1e10f, 3.0f) == std::floor(1e10f / 3.0f));
 }
 
-TEST(dolang2, vm_modf) {
+TEST(dolang, vm_modf) {
     EXPECT(binary<float>(Instruction::MODF(2, 0, 1), 7.0f, 2.0f) == 1.0f);
     EXPECT(binary<float>(Instruction::MODF(2, 0, 1), -7.0f, 2.0f) == 1.0f);
     EXPECT(binary<float>(Instruction::MODF(2, 0, 1), 7.0f, -2.0f) == -1.0f);
@@ -769,7 +769,7 @@ TEST(dolang2, vm_modf) {
 // float comparisons & branches
 // ------------------------------------------------------------------------------------------------
 
-TEST(dolang2, vm_floatComparisons) {
+TEST(dolang, vm_floatComparisons) {
     EXPECT(binary<int32_t>(Instruction::LTF(2, 0, 1), 1.0f, 2.0f), 1);
     EXPECT(binary<int32_t>(Instruction::LTF(2, 0, 1), 2.0f, 1.0f), 0);
     EXPECT(binary<int32_t>(Instruction::LTF(2, 0, 1), 2.0f, 2.0f), 0);
@@ -791,7 +791,7 @@ TEST(dolang2, vm_floatComparisons) {
     EXPECT(binary<int32_t>(Instruction::GTEF(2, 0, 1), NAN, 1.0f), 0);
 }
 
-TEST(dolang2, vm_floatComparisonsAreBools) {
+TEST(dolang, vm_floatComparisonsAreBools) {
     // results of float and integer comparisons can be combined
     Program p;
     p << Function{0, {
@@ -807,7 +807,7 @@ TEST(dolang2, vm_floatComparisonsAreBools) {
     EXPECT(run<int32_t>(p), 1);
 }
 
-TEST(dolang2, vm_floatBranches) {
+TEST(dolang, vm_floatBranches) {
     EXPECT(branches(Instruction::BREQF(2, 0, 1), 1.5f, 1.5f));
     EXPECT(! branches(Instruction::BREQF(2, 0, 1), 1.5f, 2.5f));
     EXPECT(branches(Instruction::BRNEF(2, 0, 1), 1.5f, 2.5f));
@@ -822,7 +822,7 @@ TEST(dolang2, vm_floatBranches) {
     EXPECT(! branches(Instruction::BRGTEF(2, 0, 1), -2.0f, -1.0f));
 }
 
-TEST(dolang2, vm_floatBranchesZeroAndNaN) {
+TEST(dolang, vm_floatBranchesZeroAndNaN) {
     // -0 and 0 are equal as floats, but not as bits
     EXPECT(branches(Instruction::BREQF(2, 0, 1), -0.0f, 0.0f));
     EXPECT(! branches(Instruction::BRNEF(2, 0, 1), -0.0f, 0.0f));
@@ -834,7 +834,7 @@ TEST(dolang2, vm_floatBranchesZeroAndNaN) {
     EXPECT(! branches(Instruction::BRGTEF(2, 0, 1), NAN, 1.0f));
 }
 
-TEST(dolang2, vm_floatNegativeZero) {
+TEST(dolang, vm_floatNegativeZero) {
     // FLOOR, CEIL & ROUND keep the sign of zero, which is fine as -0 == 0 and is printed as 0
     EXPECT(isNegativeZero(unary<float>(Instruction::CEIL(1, 0), -0.5f)));
     EXPECT(unary<int32_t>(Instruction::FTOI(1, 0), unary<float>(Instruction::CEIL(1, 0), -0.5f)), 0);

@@ -8,7 +8,7 @@
 #include <kiddo/dolang/ast_type.h>
 #include <kiddo/dolang/vm_program.h>
 
-namespace kiddo::dolang2 {
+namespace kiddo::dolang {
 
     /** Takes typechecked AST and compiles it down to a bytecode.
 
@@ -97,6 +97,6 @@ namespace kiddo::dolang2 {
 
         FunctionContext * f_ = nullptr;
 
-    }; // dolang2::Compiler
+    }; // dolang::Compiler
 
-} // namespace kiddo::dolang2
+} // namespace kiddo::dolang

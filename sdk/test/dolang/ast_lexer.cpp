@@ -6,7 +6,7 @@
 #include <kiddo/dolang/ast_program.h>
 
 using namespace kiddo;
-using namespace kiddo::dolang2::ast;
+using namespace kiddo::dolang::ast;
 
 namespace {
 
@@ -166,7 +166,7 @@ namespace {
 
 } // anonymous namespace
 
-TEST(dolang2, lexer_isIdentifierStart) {
+TEST(dolang, lexer_isIdentifierStart) {
     EXPECT(Lexer::isIdentifierStart('a'));
     EXPECT(Lexer::isIdentifierStart('Z'));
     EXPECT(Lexer::isIdentifierStart('_'));
@@ -178,13 +178,13 @@ TEST(dolang2, lexer_isIdentifierStart) {
 // single tokens
 // ------------------------------------------------------------------------------------------------
 
-TEST(dolang2, lexer_empty) {
+TEST(dolang, lexer_empty) {
     TestProgram pgm_;
     EXPECT(lex("").empty());
     EXPECT(lex("   ").empty());
 }
 
-TEST(dolang2, lexer_operators) {
+TEST(dolang, lexer_operators) {
     TestProgram pgm_;
     EXPECT(single("+", TokenKind::opAdd));
     EXPECT(single("-", TokenKind::opSub));
@@ -208,7 +208,7 @@ TEST(dolang2, lexer_operators) {
     EXPECT(single("!", TokenKind::opNot));
 }
 
-TEST(dolang2, lexer_brackets) {
+TEST(dolang, lexer_brackets) {
     TestProgram pgm_;
     EXPECT(single("(", TokenKind::opParOpen));
     EXPECT(single(")", TokenKind::opParClose));
@@ -218,7 +218,7 @@ TEST(dolang2, lexer_brackets) {
     EXPECT(single("}", TokenKind::opCurlyClose));
 }
 
-TEST(dolang2, lexer_identifiers) {
+TEST(dolang, lexer_identifiers) {
     TestProgram pgm_;
     EXPECT(isIdentifier(first("foo"), "foo"));
     EXPECT(isIdentifier(first("_bar"), "_bar"));
@@ -229,7 +229,7 @@ TEST(dolang2, lexer_identifiers) {
     EXPECT(first("foo").asSymbol() != first("bar").asSymbol());
 }
 
-TEST(dolang2, lexer_keywords) {
+TEST(dolang, lexer_keywords) {
     TestProgram pgm_;
     EXPECT(single("if", TokenKind::kwIf));
     EXPECT(single("then", TokenKind::kwThen));
@@ -251,7 +251,7 @@ TEST(dolang2, lexer_keywords) {
     EXPECT(first("while").asSymbol() == TestProgram::current().symbol("while"));
 }
 
-TEST(dolang2, lexer_keywordLookalikes) {
+TEST(dolang, lexer_keywordLookalikes) {
     TestProgram pgm_;
     // keywords are case sensitive and must match the whole identifier
     EXPECT(isIdentifier(first("orElse"), "orElse"));
@@ -263,7 +263,7 @@ TEST(dolang2, lexer_keywordLookalikes) {
     EXPECT(isIdentifier(first("__"), "__"));
 }
 
-TEST(dolang2, lexer_integers) {
+TEST(dolang, lexer_integers) {
     TestProgram pgm_;
     EXPECT(isNumber(first("0"), 0.0f));
     EXPECT(isNumber(first("7"), 7.0f));
@@ -276,13 +276,13 @@ TEST(dolang2, lexer_integers) {
     EXPECT(isNumber(first("123456789012345678901234567890"), 123456789012345678901234567890.0f));
 }
 
-TEST(dolang2, lexer_numberTooLarge) {
+TEST(dolang, lexer_numberTooLarge) {
     TestProgram pgm_;
     EXPECT(isNumber(first("340282350000000000000000000000000000000"), 3.4028235e38f));
     EXPECT(fails("1000000000000000000000000000000000000000"));
 }
 
-TEST(dolang2, lexer_decimals) {
+TEST(dolang, lexer_decimals) {
     TestProgram pgm_;
     EXPECT(isNumber(first("1.5"), 1.5f));
     EXPECT(isNumber(first("0.25"), 0.25f));
@@ -298,7 +298,7 @@ TEST(dolang2, lexer_decimals) {
     EXPECT(isNumber(first("0.000000000000000000000000000001"), 1e-30f));
 }
 
-TEST(dolang2, lexer_printedFloatsReadBack) {
+TEST(dolang, lexer_printedFloatsReadBack) {
     // the platform writer prints floats so that the lexer reads them back as the same value
     TestProgram pgm_;
     auto readsBack = [](float x) {
@@ -323,20 +323,20 @@ TEST(dolang2, lexer_printedFloatsReadBack) {
     EXPECT(readsBack(3.4028235e38f));
 }
 
-TEST(dolang2, lexer_decimalNeedsDigitsAfterDot) {
+TEST(dolang, lexer_decimalNeedsDigitsAfterDot) {
     TestProgram pgm_;
     EXPECT(fails("1."));
     EXPECT(fails("1.x"));
 }
 
-TEST(dolang2, lexer_text) {
+TEST(dolang, lexer_text) {
     TestProgram pgm_;
     EXPECT(isText(first("\"hello\""), "hello"));
     EXPECT(isText(first("\"\""), ""));
     EXPECT(isText(first("\"with spaces and # not a comment\""), "with spaces and # not a comment"));
 }
 
-TEST(dolang2, lexer_textEscapes) {
+TEST(dolang, lexer_textEscapes) {
     TestProgram pgm_;
     EXPECT(isText(first("\"a\\nb\""), "a\nb"));
     EXPECT(isText(first("\"a\\rb\""), "a\rb"));
@@ -345,7 +345,7 @@ TEST(dolang2, lexer_textEscapes) {
     EXPECT(isText(first("\"back\\\\slash\""), "back\\slash"));
 }
 
-TEST(dolang2, lexer_textErrors) {
+TEST(dolang, lexer_textErrors) {
     TestProgram pgm_;
     // unterminated
     EXPECT(fails("\"abc"));
@@ -356,13 +356,13 @@ TEST(dolang2, lexer_textErrors) {
     EXPECT(fails("\"\\q\""));
 }
 
-TEST(dolang2, lexer_comments) {
+TEST(dolang, lexer_comments) {
     TestProgram pgm_;
     EXPECT(isComment(first("# hello"), "# hello"));
     EXPECT(isComment(first("#"), "#"));
 }
 
-TEST(dolang2, lexer_invalidCharacters) {
+TEST(dolang, lexer_invalidCharacters) {
     TestProgram pgm_;
     EXPECT(fails("@"));
     EXPECT(fails("$"));
@@ -374,13 +374,13 @@ TEST(dolang2, lexer_invalidCharacters) {
 // whitespace, newlines & locations
 // ------------------------------------------------------------------------------------------------
 
-TEST(dolang2, lexer_whitespaceIsIgnored) {
+TEST(dolang, lexer_whitespaceIsIgnored) {
     TestProgram pgm_;
     EXPECT(kinds("a   +\tb") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::opAdd, TokenKind::Identifier});
     EXPECT(kinds("a+b") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::opAdd, TokenKind::Identifier});
 }
 
-TEST(dolang2, lexer_locationsOnLine) {
+TEST(dolang, lexer_locationsOnLine) {
     TestProgram pgm_;
     auto t = lex("foo += 12 \"x\"");
     CHECK(t.size() == 4);
@@ -390,7 +390,7 @@ TEST(dolang2, lexer_locationsOnLine) {
     EXPECT(isAt(t[3], 1, 11));
 }
 
-TEST(dolang2, lexer_newline) {
+TEST(dolang, lexer_newline) {
     TestProgram pgm_;
     auto t = lex("a\nb");
     CHECK(t.size() == 3);
@@ -400,7 +400,7 @@ TEST(dolang2, lexer_newline) {
     EXPECT(isAt(t[2], 2, 1));
 }
 
-TEST(dolang2, lexer_newlineIndent) {
+TEST(dolang, lexer_newlineIndent) {
     TestProgram pgm_;
     auto t = lex("a\n    b");
     CHECK(t.size() == 3);
@@ -410,7 +410,7 @@ TEST(dolang2, lexer_newlineIndent) {
     EXPECT(isAt(t[2], 2, 5));
 }
 
-TEST(dolang2, lexer_emptyLinesAreIgnored) {
+TEST(dolang, lexer_emptyLinesAreIgnored) {
     TestProgram pgm_;
     auto t = lex("a\n\n\nb");
     CHECK(t.size() == 3);
@@ -418,7 +418,7 @@ TEST(dolang2, lexer_emptyLinesAreIgnored) {
     EXPECT(isAt(t[2], 4, 1));
 }
 
-TEST(dolang2, lexer_linesWithOnlySpacesAreIgnored) {
+TEST(dolang, lexer_linesWithOnlySpacesAreIgnored) {
     TestProgram pgm_;
     auto t = lex("a\n      \n  b");
     CHECK(t.size() == 3);
@@ -426,7 +426,7 @@ TEST(dolang2, lexer_linesWithOnlySpacesAreIgnored) {
     EXPECT(isAt(t[2], 3, 3));
 }
 
-TEST(dolang2, lexer_crlf) {
+TEST(dolang, lexer_crlf) {
     TestProgram pgm_;
     auto t = lex("a\r\nb\r\n\r\nc");
     CHECK(t.size() == 5);
@@ -436,7 +436,7 @@ TEST(dolang2, lexer_crlf) {
     EXPECT(isAt(t[4], 4, 1));
 }
 
-TEST(dolang2, lexer_crOnly) {
+TEST(dolang, lexer_crOnly) {
     TestProgram pgm_;
     auto t = lex("a\rb\r\rc");
     CHECK(t.size() == 5);
@@ -444,7 +444,7 @@ TEST(dolang2, lexer_crOnly) {
     EXPECT(isAt(t[4], 4, 1));
 }
 
-TEST(dolang2, lexer_mixedLineEndings) {
+TEST(dolang, lexer_mixedLineEndings) {
     TestProgram pgm_;
     auto t = lex("a\n\r\n\rb");
     CHECK(t.size() == 3);
@@ -452,7 +452,7 @@ TEST(dolang2, lexer_mixedLineEndings) {
     EXPECT(isAt(t[2], 4, 1));
 }
 
-TEST(dolang2, lexer_trailingNewlines) {
+TEST(dolang, lexer_trailingNewlines) {
     TestProgram pgm_;
     // newlines at the end of input do not produce newline tokens
     EXPECT(kinds("a\n") == std::vector<TokenKind>{TokenKind::Identifier});
@@ -465,7 +465,7 @@ TEST(dolang2, lexer_trailingNewlines) {
 // initial newline
 // ------------------------------------------------------------------------------------------------
 
-TEST(dolang2, lexer_initialNewline) {
+TEST(dolang, lexer_initialNewline) {
     TestProgram pgm_;
     // the first token is always a newline with the indentation of the first line, located at its first token
     EXPECT(isNewline(initial("a"), 0));
@@ -478,7 +478,7 @@ TEST(dolang2, lexer_initialNewline) {
     EXPECT(isAt(t[0], 1, 3));
 }
 
-TEST(dolang2, lexer_initialNewlineOfEmptyInput) {
+TEST(dolang, lexer_initialNewlineOfEmptyInput) {
     TestProgram pgm_;
     EXPECT(initial("") == TokenKind::Newline);
     EXPECT(initial("   ") == TokenKind::Newline);
@@ -488,7 +488,7 @@ TEST(dolang2, lexer_initialNewlineOfEmptyInput) {
     EXPECT(lexAll("\n\n").size() == 1);
 }
 
-TEST(dolang2, lexer_leadingEmptyLines) {
+TEST(dolang, lexer_leadingEmptyLines) {
     TestProgram pgm_;
     // empty lines before the first one do not count, the initial newline gives the indentation of the first non-empty line
     EXPECT(isNewline(initial("\n\n  a"), 2));
@@ -500,7 +500,7 @@ TEST(dolang2, lexer_leadingEmptyLines) {
     EXPECT(isAt(t[0], 3, 3));
 }
 
-TEST(dolang2, lexer_leadingCommentDefinesIndent) {
+TEST(dolang, lexer_leadingCommentDefinesIndent) {
     TestProgram pgm_;
     // if the first non-empty line is a comment, its indentation is the top level indentation
     EXPECT(isNewline(initial("    # c\n    a"), 4));
@@ -512,7 +512,7 @@ TEST(dolang2, lexer_leadingCommentDefinesIndent) {
     EXPECT(isIdentifier(t[2], "a"));
 }
 
-TEST(dolang2, lexer_tabIndentIsError) {
+TEST(dolang, lexer_tabIndentIsError) {
     TestProgram pgm_;
     EXPECT(fails("\ta"));
     EXPECT(fails("  \ta"));
@@ -521,7 +521,7 @@ TEST(dolang2, lexer_tabIndentIsError) {
     EXPECT(kinds("a\n  \tb") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::Invalid, TokenKind::Identifier});
 }
 
-TEST(dolang2, lexer_commentAfterCode) {
+TEST(dolang, lexer_commentAfterCode) {
     TestProgram pgm_;
     auto t = lex("a # note\nb");
     CHECK(t.size() == 4);
@@ -532,7 +532,7 @@ TEST(dolang2, lexer_commentAfterCode) {
     EXPECT(isAt(t[3], 2, 1));
 }
 
-TEST(dolang2, lexer_commentLinesDoNotAffectLayout) {
+TEST(dolang, lexer_commentLinesDoNotAffectLayout) {
     TestProgram pgm_;
     // the comment line has its own indentation, but only the line after it produces the newline token
     auto t = lex("a\n        # note\n  b");
@@ -543,7 +543,7 @@ TEST(dolang2, lexer_commentLinesDoNotAffectLayout) {
     EXPECT(isAt(t[3], 3, 3));
 }
 
-TEST(dolang2, lexer_lineCountingAcrossEverything) {
+TEST(dolang, lexer_lineCountingAcrossEverything) {
     TestProgram pgm_;
     // text, comments, empty lines and CRLF all keep the line count right
     auto t = lex("\"x\" # c\r\n\n# only comment\nlet a = 1\r\n    b");
@@ -568,14 +568,14 @@ TEST(dolang2, lexer_lineCountingAcrossEverything) {
 // token sequences
 // ------------------------------------------------------------------------------------------------
 
-TEST(dolang2, lexer_letStatement) {
+TEST(dolang, lexer_letStatement) {
     TestProgram pgm_;
     EXPECT(kinds("let x = 1 + 2") == std::vector<TokenKind>{
         TokenKind::kwLet, TokenKind::Identifier, TokenKind::opAssign, TokenKind::Number, TokenKind::opAdd, TokenKind::Number
     });
 }
 
-TEST(dolang2, lexer_longestOperatorWins) {
+TEST(dolang, lexer_longestOperatorWins) {
     TestProgram pgm_;
     EXPECT(kinds("a->b") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::opArrow, TokenKind::Identifier});
     EXPECT(kinds("a-b") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::opSub, TokenKind::Identifier});
@@ -586,7 +586,7 @@ TEST(dolang2, lexer_longestOperatorWins) {
     EXPECT(kinds("a===b") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::opEquals, TokenKind::opAssign, TokenKind::Identifier});
 }
 
-TEST(dolang2, lexer_division) {
+TEST(dolang, lexer_division) {
     TestProgram pgm_;
     auto t = lex("x += 2/3");
     CHECK(t.size() == 5);
@@ -596,7 +596,7 @@ TEST(dolang2, lexer_division) {
     EXPECT(isNumber(t[4], 3.0f));
 }
 
-TEST(dolang2, lexer_divMod) {
+TEST(dolang, lexer_divMod) {
     TestProgram pgm_;
     EXPECT(kinds("a div b mod 2") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::kwDiv, TokenKind::Identifier, TokenKind::kwMod, TokenKind::Number});
     // only whole words
@@ -605,12 +605,12 @@ TEST(dolang2, lexer_divMod) {
     EXPECT(isIdentifier(first("integer"), "integer"));
 }
 
-TEST(dolang2, lexer_memberAccess) {
+TEST(dolang, lexer_memberAccess) {
     TestProgram pgm_;
     EXPECT(kinds("a.b.c") == std::vector<TokenKind>{TokenKind::Identifier, TokenKind::opDot, TokenKind::Identifier, TokenKind::opDot, TokenKind::Identifier});
 }
 
-TEST(dolang2, lexer_functionSignature) {
+TEST(dolang, lexer_functionSignature) {
     TestProgram pgm_;
     EXPECT(kinds("fun(a : num, b : text) -> bool") == std::vector<TokenKind>{
         TokenKind::kwFun, TokenKind::opParOpen, TokenKind::Identifier, TokenKind::opColon, TokenKind::kwNum, TokenKind::opComma,
@@ -618,7 +618,7 @@ TEST(dolang2, lexer_functionSignature) {
     });
 }
 
-TEST(dolang2, lexer_mapLookup) {
+TEST(dolang, lexer_mapLookup) {
     TestProgram pgm_;
     auto t = lex("m(1) orelse \"none\"");
     CHECK(t.size() == 6);
@@ -630,7 +630,7 @@ TEST(dolang2, lexer_mapLookup) {
     EXPECT(isText(t[5], "none"));
 }
 
-TEST(dolang2, lexer_ifElseBlock) {
+TEST(dolang, lexer_ifElseBlock) {
     TestProgram pgm_;
     auto t = lex(
         "if a <= 10 then\n"
@@ -655,7 +655,7 @@ TEST(dolang2, lexer_ifElseBlock) {
     EXPECT(isAt(t[12], 4, 11));
 }
 
-TEST(dolang2, lexer_mapLiteral) {
+TEST(dolang, lexer_mapLiteral) {
     TestProgram pgm_;
     EXPECT(kinds(
         "let m = {\n"
@@ -670,7 +670,7 @@ TEST(dolang2, lexer_mapLiteral) {
     });
 }
 
-TEST(dolang2, lexer_errorLocations) {
+TEST(dolang, lexer_errorLocations) {
     TestProgram pgm_;
     // invalid character points to the character
     EXPECT(failsAt("a = @", Location{1, 5}));
@@ -693,7 +693,7 @@ TEST(dolang2, lexer_errorLocations) {
     EXPECT(failsAt("x = \"abc", Location{1, 5}));
 }
 
-TEST(dolang2, lexer_invalidMessage) {
+TEST(dolang, lexer_invalidMessage) {
     TestProgram pgm_;
     Token t = first("@");
     EXPECT(t == TokenKind::Invalid);

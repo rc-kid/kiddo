@@ -1,6 +1,6 @@
 #include <kiddo/dolang/ast.h>
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     void write(Writer & w, TokenKind kind) {
         switch (kind) {

@@ -8,7 +8,7 @@
 #include <kiddo/dolang/ast_symbol.h>
 #include <kiddo/dolang/ast_location.h>
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     enum class TokenKind {
         EndOfFile,
@@ -96,7 +96,7 @@ namespace kiddo::dolang2::ast {
         kwWhile, 
         kwWrite, 
         kwXor, // reserved
-    }; // kiddo::dolang2::ast::TokenKind
+    }; // kiddo::dolang::ast::TokenKind
 
     /** Prints the token kind, operators and keywords as they appear in the source code. 
      */

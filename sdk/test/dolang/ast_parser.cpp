@@ -4,7 +4,7 @@
 #include <kiddo/dolang/ast_parser.h>
 
 using namespace kiddo;
-using namespace kiddo::dolang2;
+using namespace kiddo::dolang;
 
 namespace {
 
@@ -58,20 +58,20 @@ namespace {
 
 } // anonymous namespace
 
-TEST(dolang2, parser_empty) {
+TEST(dolang, parser_empty) {
     EXPECT(parsesAs("", 
         "Block@(1:1)"
     ));
 }
 
-TEST(dolang2, parser_use) {
+TEST(dolang, parser_use) {
     EXPECT(parsesAs("use foo", 
         "Block@(1:1)\n"
         "    UseDecl@(1:1) foo"
     ));
 }
 
-TEST(dolang2, parser_multipleDeclarations) {
+TEST(dolang, parser_multipleDeclarations) {
     EXPECT(parsesAs("use foo\nuse bar\nglobal x : num", 
         "Block@(1:1)\n"
         "    UseDecl@(1:1) foo\n"
@@ -82,7 +82,7 @@ TEST(dolang2, parser_multipleDeclarations) {
     ));
 }
 
-TEST(dolang2, parser_globalPodType) {
+TEST(dolang, parser_globalPodType) {
     EXPECT(parsesAs("global x : int", 
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) x\n"
@@ -91,7 +91,7 @@ TEST(dolang2, parser_globalPodType) {
     ));
 }
 
-TEST(dolang2, parser_constUserType) {
+TEST(dolang, parser_constUserType) {
     EXPECT(parsesAs("const p : Point", 
         "Block@(1:1)\n"
         "    ConstDecl@(1:7) p\n"
@@ -100,7 +100,7 @@ TEST(dolang2, parser_constUserType) {
     ));
 }
 
-TEST(dolang2, parser_arrayType) {
+TEST(dolang, parser_arrayType) {
     EXPECT(parsesAs("global xs : [[text]]", 
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) xs\n"
@@ -111,7 +111,7 @@ TEST(dolang2, parser_arrayType) {
     ));
 }
 
-TEST(dolang2, parser_mapType) {
+TEST(dolang, parser_mapType) {
     EXPECT(parsesAs("global m : {text -> [num]}", 
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) m\n"
@@ -123,39 +123,39 @@ TEST(dolang2, parser_mapType) {
     ));
 }
 
-TEST(dolang2, parser_errorMissingName) {
+TEST(dolang, parser_errorMissingName) {
     EXPECT(failsWith("use 42", ast::Location{1, 5}, "Expected Identifier, got Number"));
 }
 
-TEST(dolang2, parser_errorMissingType) {
+TEST(dolang, parser_errorMissingType) {
     EXPECT(failsWith("global x :", ast::Location{1, 11}, "Expected type, got EOF"));
 }
 
-TEST(dolang2, parser_errorMapKeyNotPod) {
+TEST(dolang, parser_errorMapKeyNotPod) {
     EXPECT(failsWith("global m : {[int] -> num}", ast::Location{1, 13}, "Expected POD type, got ["));
 }
 
-TEST(dolang2, parser_errorUnclosedArray) {
+TEST(dolang, parser_errorUnclosedArray) {
     EXPECT(failsWith("global xs : [num", ast::Location{1, 17}, "Expected ], got EOF"));
 }
 
 // expressions
 
-TEST(dolang2, parser_exprNumber) {
+TEST(dolang, parser_exprNumber) {
     EXPECT(parsesAs("42",
         "Block@(1:1)\n"
         "    Number@(1:1) 42"
     ));
 }
 
-TEST(dolang2, parser_exprIdentifier) {
+TEST(dolang, parser_exprIdentifier) {
     EXPECT(parsesAs("x",
         "Block@(1:1)\n"
         "    Identifier@(1:1) x"
     ));
 }
 
-TEST(dolang2, parser_exprKeywordPrimaries) {
+TEST(dolang, parser_exprKeywordPrimaries) {
     EXPECT(parsesAs("true\nfalse\nnone\nself",
         "Block@(1:1)\n"
         "    Identifier@(1:1) true\n"
@@ -165,14 +165,14 @@ TEST(dolang2, parser_exprKeywordPrimaries) {
     ));
 }
 
-TEST(dolang2, parser_exprText) {
+TEST(dolang, parser_exprText) {
     EXPECT(parsesAs("\"hello\"",
         "Block@(1:1)\n"
         "    Text@(1:1) hello"
     ));
 }
 
-TEST(dolang2, parser_exprAdd) {
+TEST(dolang, parser_exprAdd) {
     EXPECT(parsesAs("1 + 2",
         "Block@(1:1)\n"
         "    BinaryOp@(1:3) +\n"
@@ -181,7 +181,7 @@ TEST(dolang2, parser_exprAdd) {
     ));
 }
 
-TEST(dolang2, parser_exprMulOverAdd) {
+TEST(dolang, parser_exprMulOverAdd) {
     EXPECT(parsesAs("1 + 2 * 3",
         "Block@(1:1)\n"
         "    BinaryOp@(1:3) +\n"
@@ -192,7 +192,7 @@ TEST(dolang2, parser_exprMulOverAdd) {
     ));
 }
 
-TEST(dolang2, parser_exprLeftAssociative) {
+TEST(dolang, parser_exprLeftAssociative) {
     EXPECT(parsesAs("a - b - c",
         "Block@(1:1)\n"
         "    BinaryOp@(1:7) -\n"
@@ -203,7 +203,7 @@ TEST(dolang2, parser_exprLeftAssociative) {
     ));
 }
 
-TEST(dolang2, parser_exprDivMod) {
+TEST(dolang, parser_exprDivMod) {
     EXPECT(parsesAs("a div b mod c / d",
         "Block@(1:1)\n"
         "    BinaryOp@(1:15) /\n"
@@ -216,7 +216,7 @@ TEST(dolang2, parser_exprDivMod) {
     ));
 }
 
-TEST(dolang2, parser_exprUnaryMinus) {
+TEST(dolang, parser_exprUnaryMinus) {
     EXPECT(parsesAs("-a * b",
         "Block@(1:1)\n"
         "    BinaryOp@(1:4) *\n"
@@ -226,7 +226,7 @@ TEST(dolang2, parser_exprUnaryMinus) {
     ));
 }
 
-TEST(dolang2, parser_exprUnaryNested) {
+TEST(dolang, parser_exprUnaryNested) {
     EXPECT(parsesAs("- clone x",
         "Block@(1:1)\n"
         "    UnaryOp@(1:1) -\n"
@@ -235,7 +235,7 @@ TEST(dolang2, parser_exprUnaryNested) {
     ));
 }
 
-TEST(dolang2, parser_exprComparison) {
+TEST(dolang, parser_exprComparison) {
     EXPECT(parsesAs("a + 1 < b",
         "Block@(1:1)\n"
         "    BinaryOp@(1:7) <\n"
@@ -246,7 +246,7 @@ TEST(dolang2, parser_exprComparison) {
     ));
 }
 
-TEST(dolang2, parser_exprEqualityOverComparison) {
+TEST(dolang, parser_exprEqualityOverComparison) {
     EXPECT(parsesAs("a < b == c",
         "Block@(1:1)\n"
         "    BinaryOp@(1:7) ==\n"
@@ -257,7 +257,7 @@ TEST(dolang2, parser_exprEqualityOverComparison) {
     ));
 }
 
-TEST(dolang2, parser_exprEqualityChain) {
+TEST(dolang, parser_exprEqualityChain) {
     EXPECT(parsesAs("a != b != c",
         "Block@(1:1)\n"
         "    BinaryOp@(1:8) !=\n"
@@ -268,7 +268,7 @@ TEST(dolang2, parser_exprEqualityChain) {
     ));
 }
 
-TEST(dolang2, parser_exprNotOverEquality) {
+TEST(dolang, parser_exprNotOverEquality) {
     EXPECT(parsesAs("not a == b",
         "Block@(1:1)\n"
         "    UnaryOp@(1:1) not\n"
@@ -278,7 +278,7 @@ TEST(dolang2, parser_exprNotOverEquality) {
     ));
 }
 
-TEST(dolang2, parser_exprLogical) {
+TEST(dolang, parser_exprLogical) {
     EXPECT(parsesAs("not a and b or c",
         "Block@(1:1)\n"
         "    BinaryOp@(1:13) or\n"
@@ -290,7 +290,7 @@ TEST(dolang2, parser_exprLogical) {
     ));
 }
 
-TEST(dolang2, parser_exprAndOverOr) {
+TEST(dolang, parser_exprAndOverOr) {
     EXPECT(parsesAs("a or b and c",
         "Block@(1:1)\n"
         "    BinaryOp@(1:3) or\n"
@@ -301,7 +301,7 @@ TEST(dolang2, parser_exprAndOverOr) {
     ));
 }
 
-TEST(dolang2, parser_exprMember) {
+TEST(dolang, parser_exprMember) {
     EXPECT(parsesAs("a.b",
         "Block@(1:1)\n"
         "    Member@(1:3) b\n"
@@ -309,7 +309,7 @@ TEST(dolang2, parser_exprMember) {
     ));
 }
 
-TEST(dolang2, parser_exprMemberChain) {
+TEST(dolang, parser_exprMemberChain) {
     EXPECT(parsesAs("a.b.c",
         "Block@(1:1)\n"
         "    Member@(1:5) c\n"
@@ -318,7 +318,7 @@ TEST(dolang2, parser_exprMemberChain) {
     ));
 }
 
-TEST(dolang2, parser_exprIndex) {
+TEST(dolang, parser_exprIndex) {
     EXPECT(parsesAs("a[i + 1]",
         "Block@(1:1)\n"
         "    BinaryOp@(1:2) [\n"
@@ -329,7 +329,7 @@ TEST(dolang2, parser_exprIndex) {
     ));
 }
 
-TEST(dolang2, parser_exprIndexOverUnary) {
+TEST(dolang, parser_exprIndexOverUnary) {
     EXPECT(parsesAs("-a[0]",
         "Block@(1:1)\n"
         "    UnaryOp@(1:1) -\n"
@@ -339,7 +339,7 @@ TEST(dolang2, parser_exprIndexOverUnary) {
     ));
 }
 
-TEST(dolang2, parser_assignment) {
+TEST(dolang, parser_assignment) {
     EXPECT(parsesAs("x = 1 + 2",
         "Block@(1:1)\n"
         "    Assign@(1:3) =\n"
@@ -350,7 +350,7 @@ TEST(dolang2, parser_assignment) {
     ));
 }
 
-TEST(dolang2, parser_compoundAssignment) {
+TEST(dolang, parser_compoundAssignment) {
     EXPECT(parsesAs("x += 1\ny -= 2\nz *= 3\nw /= 4",
         "Block@(1:1)\n"
         "    Assign@(1:3) +=\n"
@@ -368,7 +368,7 @@ TEST(dolang2, parser_compoundAssignment) {
     ));
 }
 
-TEST(dolang2, parser_globalWithValue) {
+TEST(dolang, parser_globalWithValue) {
     EXPECT(parsesAs("global x : num = 1",
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) x\n"
@@ -377,7 +377,7 @@ TEST(dolang2, parser_globalWithValue) {
     ));
 }
 
-TEST(dolang2, parser_constWithoutType) {
+TEST(dolang, parser_constWithoutType) {
     EXPECT(parsesAs("const y = a * 2",
         "Block@(1:1)\n"
         "    ConstDecl@(1:7) y\n"
@@ -388,29 +388,29 @@ TEST(dolang2, parser_constWithoutType) {
     ));
 }
 
-TEST(dolang2, parser_errorMissingOperand) {
+TEST(dolang, parser_errorMissingOperand) {
     EXPECT(failsWith("1 +", ast::Location{1, 4}, "Expected primary expression, got EOF"));
 }
 
-TEST(dolang2, parser_errorUnclosedIndex) {
+TEST(dolang, parser_errorUnclosedIndex) {
     EXPECT(failsWith("a[1", ast::Location{1, 4}, "Expected ], got EOF"));
 }
 
-TEST(dolang2, parser_errorMemberNotIdentifier) {
+TEST(dolang, parser_errorMemberNotIdentifier) {
     EXPECT(failsWith("a.1", ast::Location{1, 3}, "Expected Identifier, got Number"));
 }
 
-TEST(dolang2, parser_errorMixedEqualityChain) {
+TEST(dolang, parser_errorMixedEqualityChain) {
     // the grammar says mixing == and != in a single chain is an error
     EXPECT(failsWith("a == b != c", ast::Location{1, 8}, "Expected end of line, got !="));
 }
 
-TEST(dolang2, parser_errorTrailingTokens) {
+TEST(dolang, parser_errorTrailingTokens) {
     // two expressions on one line are not a valid statement
     EXPECT(failsWith("a b", ast::Location{1, 3}, "Expected end of line, got Identifier"));
 }
 
-TEST(dolang2, parser_errorChainedAssignment) {
+TEST(dolang, parser_errorChainedAssignment) {
     // assignments cannot be chained
     EXPECT(failsWith("a = b = c", ast::Location{1, 7}, "Expected end of line, got ="));
 }
@@ -418,7 +418,7 @@ TEST(dolang2, parser_errorChainedAssignment) {
 
 // parentheses
 
-TEST(dolang2, parser_exprParen) {
+TEST(dolang, parser_exprParen) {
     // parentheses leave no node, only change the precedence
     EXPECT(parsesAs("(1 + 2) * 3",
         "Block@(1:1)\n"
@@ -430,7 +430,7 @@ TEST(dolang2, parser_exprParen) {
     ));
 }
 
-TEST(dolang2, parser_exprParenNested) {
+TEST(dolang, parser_exprParenNested) {
     EXPECT(parsesAs("((x)).a",
         "Block@(1:1)\n"
         "    Member@(1:7) a\n"
@@ -438,7 +438,7 @@ TEST(dolang2, parser_exprParenNested) {
     ));
 }
 
-TEST(dolang2, parser_exprParenMultiLine) {
+TEST(dolang, parser_exprParenMultiLine) {
     EXPECT(parsesAs("(\n    a +\n    b\n)\nc",
         "Block@(1:1)\n"
         "    BinaryOp@(2:7) +\n"
@@ -448,11 +448,11 @@ TEST(dolang2, parser_exprParenMultiLine) {
     ));
 }
 
-TEST(dolang2, parser_errorUnclosedParen) {
+TEST(dolang, parser_errorUnclosedParen) {
     EXPECT(failsWith("(1", ast::Location{1, 3}, "Expected ')' or '=', got EOF"));
 }
 
-TEST(dolang2, parser_errorEmptyParen) {
+TEST(dolang, parser_errorEmptyParen) {
     // there are no empty tuples
     EXPECT(failsWith("()", ast::Location{1, 2}, "Tuple must have at least one field"));
     EXPECT(failsWith("x = (\n)", ast::Location{2, 1}, "Tuple must have at least one field"));
@@ -460,7 +460,7 @@ TEST(dolang2, parser_errorEmptyParen) {
 
 // tuple literals
 
-TEST(dolang2, parser_tupleSingle) {
+TEST(dolang, parser_tupleSingle) {
     EXPECT(parsesAs("(x = 1)",
         "Block@(1:1)\n"
         "    TupleLiteral@(1:2)\n"
@@ -469,7 +469,7 @@ TEST(dolang2, parser_tupleSingle) {
     ));
 }
 
-TEST(dolang2, parser_tupleMultiple) {
+TEST(dolang, parser_tupleMultiple) {
     EXPECT(parsesAs("(x = 1, y = a + 2, z = \"foo\")",
         "Block@(1:1)\n"
         "    TupleLiteral@(1:2)\n"
@@ -484,7 +484,7 @@ TEST(dolang2, parser_tupleMultiple) {
     ));
 }
 
-TEST(dolang2, parser_tupleTrailingComma) {
+TEST(dolang, parser_tupleTrailingComma) {
     EXPECT(parsesAs("(x = 1,)",
         "Block@(1:1)\n"
         "    TupleLiteral@(1:2)\n"
@@ -493,7 +493,7 @@ TEST(dolang2, parser_tupleTrailingComma) {
     ));
 }
 
-TEST(dolang2, parser_tupleMultiLine) {
+TEST(dolang, parser_tupleMultiLine) {
     // commas are optional at the end of line
     char const * expected = 
         "Block@(1:1)\n"
@@ -509,7 +509,7 @@ TEST(dolang2, parser_tupleMultiLine) {
     EXPECT(parsesAs("(\n    x = 1\n    y = 2\n    z = 3\n)\na", expected));
 }
 
-TEST(dolang2, parser_tupleNested) {
+TEST(dolang, parser_tupleNested) {
     EXPECT(parsesAs("(x = (y = 1))",
         "Block@(1:1)\n"
         "    TupleLiteral@(1:2)\n"
@@ -520,45 +520,45 @@ TEST(dolang2, parser_tupleNested) {
     ));
 }
 
-TEST(dolang2, parser_errorTupleUnclosed) {
+TEST(dolang, parser_errorTupleUnclosed) {
     EXPECT(failsWith("(x = 1", ast::Location{1, 7}, "Expected ',' or ')', got EOF"));
 }
 
-TEST(dolang2, parser_errorTupleMissingComma) {
+TEST(dolang, parser_errorTupleMissingComma) {
     // the comma can only be omitted at the end of line
     EXPECT(failsWith("(x = 1 y = 2)", ast::Location{1, 8}, "Expected ',' or ')', got Identifier"));
     EXPECT(failsWith("(x = 1, y = 2 z = 3)", ast::Location{1, 15}, "Expected ), got Identifier"));
 }
 
-TEST(dolang2, parser_errorTupleFieldWithoutName) {
+TEST(dolang, parser_errorTupleFieldWithoutName) {
     EXPECT(failsWith("(x = 1, 2)", ast::Location{1, 9}, "Expected Identifier, got Number"));
 }
 
-TEST(dolang2, parser_errorTupleFieldNotIdentifier) {
+TEST(dolang, parser_errorTupleFieldNotIdentifier) {
     EXPECT(failsWith("(1 = 2)", ast::Location{1, 2}, "Expected simple identifier"));
     EXPECT(failsWith("(a.b = 2)", ast::Location{1, 2}, "Expected simple identifier"));
 }
 
-TEST(dolang2, parser_errorTupleFieldKeyword) {
+TEST(dolang, parser_errorTupleFieldKeyword) {
     // keyword primaries are identifier nodes too, but they are not valid names
     EXPECT(failsWith("(true = 1)", ast::Location{1, 2}, "Expected simple identifier"));
 }
 
-TEST(dolang2, parser_errorTupleFieldParenthesized) {
+TEST(dolang, parser_errorTupleFieldParenthesized) {
     // the inner parentheses leave just the identifier node
     EXPECT(failsWith("((x) = 1)", ast::Location{1, 2}, "Expected simple identifier"));
 }
 
 // array literals
 
-TEST(dolang2, parser_arrayEmpty) {
+TEST(dolang, parser_arrayEmpty) {
     EXPECT(parsesAs("[]",
         "Block@(1:1)\n"
         "    ArrayLiteral@(1:1)"
     ));
 }
 
-TEST(dolang2, parser_arrayElements) {
+TEST(dolang, parser_arrayElements) {
     EXPECT(parsesAs("[1, a + 2, [b]]",
         "Block@(1:1)\n"
         "    ArrayLiteral@(1:1)\n"
@@ -571,7 +571,7 @@ TEST(dolang2, parser_arrayElements) {
     ));
 }
 
-TEST(dolang2, parser_arrayTrailingComma) {
+TEST(dolang, parser_arrayTrailingComma) {
     EXPECT(parsesAs("[1, 2,]",
         "Block@(1:1)\n"
         "    ArrayLiteral@(1:1)\n"
@@ -580,7 +580,7 @@ TEST(dolang2, parser_arrayTrailingComma) {
     ));
 }
 
-TEST(dolang2, parser_arrayMultiLine) {
+TEST(dolang, parser_arrayMultiLine) {
     char const * expected = 
         "Block@(1:1)\n"
         "    ArrayLiteral@(1:1)\n"
@@ -591,7 +591,7 @@ TEST(dolang2, parser_arrayMultiLine) {
     EXPECT(parsesAs("[\n    1\n    2\n]\na", expected));
 }
 
-TEST(dolang2, parser_arrayIndexed) {
+TEST(dolang, parser_arrayIndexed) {
     // the first bracket is a literal, the second one the index operator
     EXPECT(parsesAs("[1][0]",
         "Block@(1:1)\n"
@@ -602,28 +602,28 @@ TEST(dolang2, parser_arrayIndexed) {
     ));
 }
 
-TEST(dolang2, parser_errorArrayUnclosed) {
+TEST(dolang, parser_errorArrayUnclosed) {
     EXPECT(failsWith("[1, 2", ast::Location{1, 6}, "Expected ], got EOF"));
 }
 
-TEST(dolang2, parser_errorArrayMissingComma) {
+TEST(dolang, parser_errorArrayMissingComma) {
     EXPECT(failsWith("[1 2]", ast::Location{1, 4}, "Expected ], got Number"));
 }
 
-TEST(dolang2, parser_errorArrayOnlyComma) {
+TEST(dolang, parser_errorArrayOnlyComma) {
     EXPECT(failsWith("[,]", ast::Location{1, 2}, "Expected primary expression, got ,"));
 }
 
 // map literals
 
-TEST(dolang2, parser_mapEmpty) {
+TEST(dolang, parser_mapEmpty) {
     EXPECT(parsesAs("{}",
         "Block@(1:1)\n"
         "    MapLiteral@(1:1)"
     ));
 }
 
-TEST(dolang2, parser_mapItems) {
+TEST(dolang, parser_mapItems) {
     EXPECT(parsesAs("{\"a\" -> 1, b -> [2]}",
         "Block@(1:1)\n"
         "    MapLiteral@(1:1)\n"
@@ -637,7 +637,7 @@ TEST(dolang2, parser_mapItems) {
     ));
 }
 
-TEST(dolang2, parser_mapMultiLine) {
+TEST(dolang, parser_mapMultiLine) {
     char const * expected = 
         "Block@(1:1)\n"
         "    MapLiteral@(1:1)\n"
@@ -652,21 +652,21 @@ TEST(dolang2, parser_mapMultiLine) {
     EXPECT(parsesAs("{\n    1 -> a\n    2 -> b\n}\nc", expected));
 }
 
-TEST(dolang2, parser_errorMapMissingArrow) {
+TEST(dolang, parser_errorMapMissingArrow) {
     EXPECT(failsWith("{1, 2}", ast::Location{1, 3}, "Expected ->, got ,"));
 }
 
-TEST(dolang2, parser_errorMapMissingValue) {
+TEST(dolang, parser_errorMapMissingValue) {
     EXPECT(failsWith("{1 ->}", ast::Location{1, 6}, "Expected primary expression, got }"));
 }
 
-TEST(dolang2, parser_errorMapUnclosed) {
+TEST(dolang, parser_errorMapUnclosed) {
     EXPECT(failsWith("{1 -> 2", ast::Location{1, 8}, "Expected }, got EOF"));
 }
 
 // calls
 
-TEST(dolang2, parser_callNoArgs) {
+TEST(dolang, parser_callNoArgs) {
     EXPECT(parsesAs("f()",
         "Block@(1:1)\n"
         "    Call@(1:2)\n"
@@ -674,7 +674,7 @@ TEST(dolang2, parser_callNoArgs) {
     ));
 }
 
-TEST(dolang2, parser_callArgs) {
+TEST(dolang, parser_callArgs) {
     EXPECT(parsesAs("f(1, a + 2)",
         "Block@(1:1)\n"
         "    Call@(1:2)\n"
@@ -688,7 +688,7 @@ TEST(dolang2, parser_callArgs) {
     ));
 }
 
-TEST(dolang2, parser_callNamedArgs) {
+TEST(dolang, parser_callNamedArgs) {
     EXPECT(parsesAs("f(1, x = 2)",
         "Block@(1:1)\n"
         "    Call@(1:2)\n"
@@ -700,7 +700,7 @@ TEST(dolang2, parser_callNamedArgs) {
     ));
 }
 
-TEST(dolang2, parser_callMultiLine) {
+TEST(dolang, parser_callMultiLine) {
     EXPECT(parsesAs("f(\n    1,\n    x = 2\n)\na",
         "Block@(1:1)\n"
         "    Call@(1:2)\n"
@@ -713,7 +713,7 @@ TEST(dolang2, parser_callMultiLine) {
     ));
 }
 
-TEST(dolang2, parser_callNested) {
+TEST(dolang, parser_callNested) {
     EXPECT(parsesAs("f(g(1))",
         "Block@(1:1)\n"
         "    Call@(1:2)\n"
@@ -726,7 +726,7 @@ TEST(dolang2, parser_callNested) {
     ));
 }
 
-TEST(dolang2, parser_callPostfixChain) {
+TEST(dolang, parser_callPostfixChain) {
     EXPECT(parsesAs("a.b(1)[2].c()",
         "Block@(1:1)\n"
         "    Call@(1:12)\n"
@@ -741,7 +741,7 @@ TEST(dolang2, parser_callPostfixChain) {
     ));
 }
 
-TEST(dolang2, parser_callInExpression) {
+TEST(dolang, parser_callInExpression) {
     EXPECT(parsesAs("f(1) + g()",
         "Block@(1:1)\n"
         "    BinaryOp@(1:6) +\n"
@@ -754,23 +754,23 @@ TEST(dolang2, parser_callInExpression) {
     ));
 }
 
-TEST(dolang2, parser_errorCallUnclosed) {
+TEST(dolang, parser_errorCallUnclosed) {
     EXPECT(failsWith("f(1", ast::Location{1, 4}, "Expected ), got EOF"));
 }
 
-TEST(dolang2, parser_errorCallArgNameNotIdentifier) {
+TEST(dolang, parser_errorCallArgNameNotIdentifier) {
     EXPECT(failsWith("f(1 = 2)", ast::Location{1, 3}, "Expected simple identifier"));
     EXPECT(failsWith("f(a.b = 2)", ast::Location{1, 3}, "Expected simple identifier"));
 }
 
-TEST(dolang2, parser_errorCallArgNameKeyword) {
+TEST(dolang, parser_errorCallArgNameKeyword) {
     EXPECT(failsWith("f(true = 1)", ast::Location{1, 3}, "Expected simple identifier"));
     EXPECT(failsWith("f((x) = 1)", ast::Location{1, 3}, "Expected simple identifier"));
 }
 
 // orelse
 
-TEST(dolang2, parser_orElse) {
+TEST(dolang, parser_orElse) {
     // the right hand side takes everything
     EXPECT(parsesAs("f() orelse 1 + 2",
         "Block@(1:1)\n"
@@ -783,7 +783,7 @@ TEST(dolang2, parser_orElse) {
     ));
 }
 
-TEST(dolang2, parser_orElseChain) {
+TEST(dolang, parser_orElseChain) {
     EXPECT(parsesAs("f() orelse g() orelse 1",
         "Block@(1:1)\n"
         "    OrElse@(1:5)\n"
@@ -796,7 +796,7 @@ TEST(dolang2, parser_orElseChain) {
     ));
 }
 
-TEST(dolang2, parser_orElseIs) {
+TEST(dolang, parser_orElseIs) {
     // is is not part of the fallback, unless in parentheses
     EXPECT(parsesAs("f() orelse a is 1\nf() orelse (a is 1)",
         "Block@(1:1)\n"
@@ -815,7 +815,7 @@ TEST(dolang2, parser_orElseIs) {
     ));
 }
 
-TEST(dolang2, parser_orElseControlFlow) {
+TEST(dolang, parser_orElseControlFlow) {
     EXPECT(parsesAs("f() orelse return\nf() orelse return 1\nf() orelse break\nf() orelse continue",
         "Block@(1:1)\n"
         "    OrElse@(1:5)\n"
@@ -839,14 +839,14 @@ TEST(dolang2, parser_orElseControlFlow) {
     ));
 }
 
-TEST(dolang2, parser_errorOrElseWithoutCall) {
+TEST(dolang, parser_errorOrElseWithoutCall) {
     EXPECT(failsWith("a orelse 1", ast::Location{1, 3}, "Expected end of line, got orelse"));
     EXPECT(failsWith("a[0] orelse 1", ast::Location{1, 6}, "Expected end of line, got orelse"));
 }
 
 // if expression
 
-TEST(dolang2, parser_ifExpr) {
+TEST(dolang, parser_ifExpr) {
     EXPECT(parsesAs("x = if a < 1 then b else c + 2",
         "Block@(1:1)\n"
         "    Assign@(1:3) =\n"
@@ -862,7 +862,7 @@ TEST(dolang2, parser_ifExpr) {
     ));
 }
 
-TEST(dolang2, parser_ifExprElseIf) {
+TEST(dolang, parser_ifExprElseIf) {
     EXPECT(parsesAs("if a then 1 else if b then 2 else 3",
         "Block@(1:1)\n"
         "    If@(1:1)\n"
@@ -875,7 +875,7 @@ TEST(dolang2, parser_ifExprElseIf) {
     ));
 }
 
-TEST(dolang2, parser_ifExprMultiLine) {
+TEST(dolang, parser_ifExprMultiLine) {
     EXPECT(parsesAs("if a then\n    1\nelse\n    2\nb",
         "Block@(1:1)\n"
         "    If@(1:1)\n"
@@ -886,17 +886,17 @@ TEST(dolang2, parser_ifExprMultiLine) {
     ));
 }
 
-TEST(dolang2, parser_errorIfExprMissingThen) {
+TEST(dolang, parser_errorIfExprMissingThen) {
     EXPECT(failsWith("if a 1 else 2", ast::Location{1, 6}, "Expected then, got Number"));
 }
 
-TEST(dolang2, parser_errorIfExprMissingElse) {
+TEST(dolang, parser_errorIfExprMissingElse) {
     EXPECT(failsWith("if a then 1", ast::Location{1, 12}, "Expected else, got EOF"));
 }
 
 // match expression
 
-TEST(dolang2, parser_matchExpr) {
+TEST(dolang, parser_matchExpr) {
     // the children are the value, the cases and the else case
     EXPECT(parsesAs("match x when is 1 then a is 2 or 3 then b + 1 else c",
         "Block@(1:1)\n"
@@ -916,7 +916,7 @@ TEST(dolang2, parser_matchExpr) {
     ));
 }
 
-TEST(dolang2, parser_matchExprMultiLine) {
+TEST(dolang, parser_matchExprMultiLine) {
     // line breaks are continuations
     EXPECT(parsesAs("a = match x when\n    is 1 then b\n    is 2 then\n        c\n    else d\ne",
         "Block@(1:1)\n"
@@ -935,7 +935,7 @@ TEST(dolang2, parser_matchExprMultiLine) {
     ));
 }
 
-TEST(dolang2, parser_matchExprWithoutElse) {
+TEST(dolang, parser_matchExprWithoutElse) {
     EXPECT(parsesAs("match x when is 1 then a",
         "Block@(1:1)\n"
         "    Match@(1:1)\n"
@@ -947,7 +947,7 @@ TEST(dolang2, parser_matchExprWithoutElse) {
     ));
 }
 
-TEST(dolang2, parser_matchExprOnlyElse) {
+TEST(dolang, parser_matchExprOnlyElse) {
     EXPECT(parsesAs("match x when else a",
         "Block@(1:1)\n"
         "    Match@(1:1)\n"
@@ -956,7 +956,7 @@ TEST(dolang2, parser_matchExprOnlyElse) {
     ));
 }
 
-TEST(dolang2, parser_matchExprIsInValue) {
+TEST(dolang, parser_matchExprIsInValue) {
     // is operator must be in parentheses in the case values, but not in the else value
     EXPECT(parsesAs("match x when is 1 then (a is 2) else b is 3",
         "Block@(1:1)\n"
@@ -973,7 +973,7 @@ TEST(dolang2, parser_matchExprIsInValue) {
     ));
 }
 
-TEST(dolang2, parser_matchExprNested) {
+TEST(dolang, parser_matchExprNested) {
     // without the parentheses the inner match would take the remaining cases
     EXPECT(parsesAs("match x when is 1 then (match y when is 2 then a) is 3 then b",
         "Block@(1:1)\n"
@@ -994,7 +994,7 @@ TEST(dolang2, parser_matchExprNested) {
     ));
 }
 
-TEST(dolang2, parser_matchExprOrElse) {
+TEST(dolang, parser_matchExprOrElse) {
     // the is after the fallback starts the next case
     EXPECT(parsesAs("match x when is 1 then f() orelse a is 2 then b",
         "Block@(1:1)\n"
@@ -1013,7 +1013,7 @@ TEST(dolang2, parser_matchExprOrElse) {
     ));
 }
 
-TEST(dolang2, parser_matchExprInExpressions) {
+TEST(dolang, parser_matchExprInExpressions) {
     EXPECT(parsesAs("f(match x when is 1 then a else b, c)",
         "Block@(1:1)\n"
         "    Call@(1:2)\n"
@@ -1030,7 +1030,7 @@ TEST(dolang2, parser_matchExprInExpressions) {
     ));
 }
 
-TEST(dolang2, parser_matchExprInStatement) {
+TEST(dolang, parser_matchExprInStatement) {
     // match at the start of a statement is always the statement, elsewhere it is the expression
     EXPECT(parsesAs("fun foo()\n    let a = match x when\n        is 1 then b\n        else c\n    match a when\n        is 2 then\n            d",
         "Block@(1:1)\n"
@@ -1055,7 +1055,7 @@ TEST(dolang2, parser_matchExprInStatement) {
     ));
 }
 
-TEST(dolang2, parser_errorMatchExpr) {
+TEST(dolang, parser_errorMatchExpr) {
     EXPECT(failsWith("match x when", ast::Location{1, 13}, "Expected is, got EOF"));
     EXPECT(failsWith("match x is 1 then a", ast::Location{1, 14}, "Expected when, got then"));
     EXPECT(failsWith("match x when 1 then a", ast::Location{1, 14}, "Expected is, got Number"));
@@ -1064,14 +1064,14 @@ TEST(dolang2, parser_errorMatchExpr) {
     EXPECT(failsWith("match x when else a is 1 then b", ast::Location{1, 26}, "Expected end of line, got then"));
 }
 
-TEST(dolang2, parser_errorMatchExprStmt) {
+TEST(dolang, parser_errorMatchExprStmt) {
     // expression cases cannot be used in match statement
     EXPECT(failsWith("fun foo()\n    match x when is 1 then a", ast::Location{2, 18}, "Expected Indent, got is"));
 }
 
 // functions
 
-TEST(dolang2, parser_function) {
+TEST(dolang, parser_function) {
     // no arguments and no return type
     EXPECT(parsesAs("fun foo()\n    a",
         "Block@(1:1)\n"
@@ -1082,7 +1082,7 @@ TEST(dolang2, parser_function) {
     ));
 }
 
-TEST(dolang2, parser_functionArgs) {
+TEST(dolang, parser_functionArgs) {
     EXPECT(parsesAs("fun inc(x : num, by : num = 1) -> num\n    return x + by",
         "Block@(1:1)\n"
         "    Function@(1:1) inc\n"
@@ -1101,7 +1101,7 @@ TEST(dolang2, parser_functionArgs) {
     ));
 }
 
-TEST(dolang2, parser_functionArgsMultiLine) {
+TEST(dolang, parser_functionArgsMultiLine) {
     char const * expected =
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -1118,7 +1118,7 @@ TEST(dolang2, parser_functionArgsMultiLine) {
     EXPECT(parsesAs("fun foo(\n    a : num\n    b : text\n) -> num\n    c", expected));
 }
 
-TEST(dolang2, parser_functionOptionalReturn) {
+TEST(dolang, parser_functionOptionalReturn) {
     EXPECT(parsesAs("fun foo() -> optional [num]\n    return none",
         "Block@(1:1)\n"
         "    Function@(1:1) foo optional\n"
@@ -1130,7 +1130,7 @@ TEST(dolang2, parser_functionOptionalReturn) {
     ));
 }
 
-TEST(dolang2, parser_functionBodyStatements) {
+TEST(dolang, parser_functionBodyStatements) {
     // the declaration after the body belongs to the top level again
     EXPECT(parsesAs("fun foo()\n    let a = 1\n    a = 2\n\n    return\nuse bar",
         "Block@(1:1)\n"
@@ -1149,7 +1149,7 @@ TEST(dolang2, parser_functionBodyStatements) {
     ));
 }
 
-TEST(dolang2, parser_method) {
+TEST(dolang, parser_method) {
     // object type name comes first, then the method name
     EXPECT(parsesAs("fun Point.move(by : Point)\n    a",
         "Block@(1:1)\n"
@@ -1163,14 +1163,14 @@ TEST(dolang2, parser_method) {
     ));
 }
 
-TEST(dolang2, parser_errorFunctionMissingBody) {
+TEST(dolang, parser_errorFunctionMissingBody) {
     EXPECT(failsWith("fun foo()", ast::Location{1, 10}, "Expected Indent, got EOF"));
     EXPECT(failsWith("fun foo()\na", ast::Location{2, 1}, "Expected Indent, got Newline"));
     // the body must start on its own line
     EXPECT(failsWith("fun foo() a", ast::Location{1, 11}, "Expected Indent, got Identifier"));
 }
 
-TEST(dolang2, parser_errorFunctionSignature) {
+TEST(dolang, parser_errorFunctionSignature) {
     EXPECT(failsWith("fun ()\n    a", ast::Location{1, 5}, "Expected Identifier, got ("));
     EXPECT(failsWith("fun foo\n    a", ast::Location{2, 5}, "Expected (, got Identifier"));
     EXPECT(failsWith("fun Point.(x : num)\n    a", ast::Location{1, 11}, "Expected Identifier, got ("));
@@ -1178,14 +1178,14 @@ TEST(dolang2, parser_errorFunctionSignature) {
     EXPECT(failsWith("fun foo() ->\n    a b", ast::Location{2, 7}, "Expected Indent, got Identifier"));
 }
 
-TEST(dolang2, parser_errorFunctionArgPattern) {
+TEST(dolang, parser_errorFunctionArgPattern) {
     // patterns are only allowed in lambdas
     EXPECT(failsWith("fun foo(a : num is 1)\n    a", ast::Location{1, 17}, "Expected ), got is"));
 }
 
 // lambdas
 
-TEST(dolang2, parser_lambdaImplicitSignature) {
+TEST(dolang, parser_lambdaImplicitSignature) {
     EXPECT(parsesAs("x = fun\n    return 1",
         "Block@(1:1)\n"
         "    Assign@(1:3) =\n"
@@ -1198,7 +1198,7 @@ TEST(dolang2, parser_lambdaImplicitSignature) {
     ));
 }
 
-TEST(dolang2, parser_lambdaEmptySignature) {
+TEST(dolang, parser_lambdaEmptySignature) {
     // not the same as the implicit signature
     EXPECT(parsesAs("x = fun()\n    a",
         "Block@(1:1)\n"
@@ -1211,7 +1211,7 @@ TEST(dolang2, parser_lambdaEmptySignature) {
     ));
 }
 
-TEST(dolang2, parser_lambdaArgs) {
+TEST(dolang, parser_lambdaArgs) {
     // types are optional, the second child of the argument is the pattern
     EXPECT(parsesAs("x += fun(a, b : num) -> optional num\n    a",
         "Block@(1:1)\n"
@@ -1230,7 +1230,7 @@ TEST(dolang2, parser_lambdaArgs) {
     ));
 }
 
-TEST(dolang2, parser_lambdaArgPatterns) {
+TEST(dolang, parser_lambdaArgPatterns) {
     // the pattern follows the optional type
     EXPECT(parsesAs("b.onPress = fun(x is 1 or 2, y : num is (a is 1, *), z)\n    a",
         "Block@(1:1)\n"
@@ -1258,7 +1258,7 @@ TEST(dolang2, parser_lambdaArgPatterns) {
     ));
 }
 
-TEST(dolang2, parser_lambdaInDeclarations) {
+TEST(dolang, parser_lambdaInDeclarations) {
     EXPECT(parsesAs("global f = fun(a : num)\n    a\nuse bar",
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) f\n"
@@ -1274,7 +1274,7 @@ TEST(dolang2, parser_lambdaInDeclarations) {
     ));
 }
 
-TEST(dolang2, parser_lambdaNested) {
+TEST(dolang, parser_lambdaNested) {
     // both blocks end at the same line
     EXPECT(parsesAs("fun foo()\n    let f = fun\n        a\n    b",
         "Block@(1:1)\n"
@@ -1291,7 +1291,7 @@ TEST(dolang2, parser_lambdaNested) {
     ));
 }
 
-TEST(dolang2, parser_lambdaAsCallArg) {
+TEST(dolang, parser_lambdaAsCallArg) {
     // the end of the body also separates the arguments
     EXPECT(parsesAs("f(\n    fun(x)\n        a\n    1\n)\nb",
         "Block@(1:1)\n"
@@ -1311,13 +1311,13 @@ TEST(dolang2, parser_lambdaAsCallArg) {
     ));
 }
 
-TEST(dolang2, parser_errorLambdaMissingBody) {
+TEST(dolang, parser_errorLambdaMissingBody) {
     EXPECT(failsWith("x = fun", ast::Location{1, 8}, "Expected Indent, got EOF"));
     EXPECT(failsWith("x = fun()\na", ast::Location{2, 1}, "Expected Indent, got Newline"));
     EXPECT(failsWith("x = fun a", ast::Location{1, 9}, "Expected Indent, got Identifier"));
 }
 
-TEST(dolang2, parser_errorLambdaDefaultValue) {
+TEST(dolang, parser_errorLambdaDefaultValue) {
     // lambda arguments cannot have default values
     EXPECT(failsWith("x = fun(a = 1)\n    a", ast::Location{1, 11}, "Expected ), got ="));
     EXPECT(failsWith("x = fun(a : num = 1)\n    a", ast::Location{1, 17}, "Expected ), got ="));
@@ -1325,7 +1325,7 @@ TEST(dolang2, parser_errorLambdaDefaultValue) {
 
 // loops
 
-TEST(dolang2, parser_while) {
+TEST(dolang, parser_while) {
     EXPECT(parsesAs("fun foo()\n    while a < 1 do\n        break\n    b",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -1341,7 +1341,7 @@ TEST(dolang2, parser_while) {
     ));
 }
 
-TEST(dolang2, parser_for) {
+TEST(dolang, parser_for) {
     // the children are the variables, the container, the step and the body
     EXPECT(parsesAs("fun foo()\n    for i in xs do\n        i\n    b",
         "Block@(1:1)\n"
@@ -1359,7 +1359,7 @@ TEST(dolang2, parser_for) {
     ));
 }
 
-TEST(dolang2, parser_forTwoVariablesAndStep) {
+TEST(dolang, parser_forTwoVariablesAndStep) {
     EXPECT(parsesAs("fun foo()\n    for v, k in m step 2 do\n        v",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -1375,14 +1375,14 @@ TEST(dolang2, parser_forTwoVariablesAndStep) {
     ));
 }
 
-TEST(dolang2, parser_errorLoopMissingDo) {
+TEST(dolang, parser_errorLoopMissingDo) {
     EXPECT(failsWith("fun foo()\n    while a\n        b", ast::Location{3, 9}, "Expected do, got Identifier"));
     EXPECT(failsWith("fun foo()\n    for i in a\n        b", ast::Location{3, 9}, "Expected do, got Identifier"));
 }
 
 // type constructors
 
-TEST(dolang2, parser_typeConstructor) {
+TEST(dolang, parser_typeConstructor) {
     // the children are the parent type, the constructor and the fields
     EXPECT(parsesAs("type P = (\n    x : num\n    constructor = fun\n        a\n)\nuse bar",
         "Block@(1:1)\n"
@@ -1399,11 +1399,11 @@ TEST(dolang2, parser_typeConstructor) {
     ));
 }
 
-TEST(dolang2, parser_errorTypeConstructorNotLast) {
+TEST(dolang, parser_errorTypeConstructorNotLast) {
     EXPECT(failsWith("type P = (\n    constructor = fun\n        a\n    x = 1\n)", ast::Location{4, 5}, "Constructor must be last in the type declaration"));
 }
 
-TEST(dolang2, parser_errorTypeConstructor) {
+TEST(dolang, parser_errorTypeConstructor) {
     EXPECT(failsWith("type P = (\n    constructor fun\n        a\n)", ast::Location{2, 17}, "Expected =, got fun"));
     EXPECT(failsWith("type P = (\n    constructor = 1\n)", ast::Location{2, 19}, "Expected fun, got Number"));
     EXPECT(failsWith("type P = (\n    constructor = fun\n        a\n    constructor = fun\n        b\n)", ast::Location{4, 5}, "Type can only have one constructor"));
@@ -1411,7 +1411,7 @@ TEST(dolang2, parser_errorTypeConstructor) {
 
 // tuple types
 
-TEST(dolang2, parser_tupleType) {
+TEST(dolang, parser_tupleType) {
     EXPECT(parsesAs("global t : (a : num, b : Point)",
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) t\n"
@@ -1424,7 +1424,7 @@ TEST(dolang2, parser_tupleType) {
     ));
 }
 
-TEST(dolang2, parser_tupleTypeTrailingComma) {
+TEST(dolang, parser_tupleTypeTrailingComma) {
     EXPECT(parsesAs("global t : (a : num,)",
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) t\n"
@@ -1435,7 +1435,7 @@ TEST(dolang2, parser_tupleTypeTrailingComma) {
     ));
 }
 
-TEST(dolang2, parser_tupleTypeMultiLine) {
+TEST(dolang, parser_tupleTypeMultiLine) {
     // commas are optional at the end of line
     char const * expected =
         "Block@(1:1)\n"
@@ -1451,7 +1451,7 @@ TEST(dolang2, parser_tupleTypeMultiLine) {
     EXPECT(parsesAs("global t : (\n    a : num\n    b : text\n)\nuse bar", expected));
 }
 
-TEST(dolang2, parser_tupleTypeNested) {
+TEST(dolang, parser_tupleTypeNested) {
     // any type can be a field type and tuples can be part of other types
     EXPECT(parsesAs("global t : [(a : (b : num), c : {num -> (d : bool)})]",
         "Block@(1:1)\n"
@@ -1472,7 +1472,7 @@ TEST(dolang2, parser_tupleTypeNested) {
     ));
 }
 
-TEST(dolang2, parser_tupleTypeWithValue) {
+TEST(dolang, parser_tupleTypeWithValue) {
     EXPECT(parsesAs("global t : (a : num) = (a = 1)",
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) t\n"
@@ -1485,7 +1485,7 @@ TEST(dolang2, parser_tupleTypeWithValue) {
     ));
 }
 
-TEST(dolang2, parser_tupleTypeInSignature) {
+TEST(dolang, parser_tupleTypeInSignature) {
     EXPECT(parsesAs("fun foo(p : (a : num)) -> (b : num)\n    p",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -1502,35 +1502,35 @@ TEST(dolang2, parser_tupleTypeInSignature) {
     ));
 }
 
-TEST(dolang2, parser_errorTupleTypeMissingFieldType) {
+TEST(dolang, parser_errorTupleTypeMissingFieldType) {
     // field types are mandatory
     EXPECT(failsWith("global t : (a)", ast::Location{1, 14}, "Expected :, got )"));
     EXPECT(failsWith("global t : (a : num, b)", ast::Location{1, 23}, "Expected :, got )"));
     EXPECT(failsWith("global t : (a :)", ast::Location{1, 16}, "Expected type, got )"));
 }
 
-TEST(dolang2, parser_errorTupleTypeMissingFieldName) {
+TEST(dolang, parser_errorTupleTypeMissingFieldName) {
     EXPECT(failsWith("global t : (num, text)", ast::Location{1, 13}, "Expected Identifier, got num"));
 }
 
-TEST(dolang2, parser_errorTupleTypeDefaultValue) {
+TEST(dolang, parser_errorTupleTypeDefaultValue) {
     // only object fields can have default values
     EXPECT(failsWith("global t : (a : num = 1)", ast::Location{1, 21}, "Expected ), got ="));
 }
 
-TEST(dolang2, parser_errorTupleTypeSeparators) {
+TEST(dolang, parser_errorTupleTypeSeparators) {
     EXPECT(failsWith("global t : (a : num b : num)", ast::Location{1, 21}, "Expected ), got Identifier"));
     EXPECT(failsWith("global t : (a : num", ast::Location{1, 20}, "Expected ), got EOF"));
 }
 
-TEST(dolang2, parser_errorTupleTypeEmpty) {
+TEST(dolang, parser_errorTupleTypeEmpty) {
     EXPECT(failsWith("global t : ()", ast::Location{1, 13}, "Tuple must have at least one field"));
     EXPECT(failsWith("global t : (\n)", ast::Location{2, 1}, "Tuple must have at least one field"));
 }
 
 // function types
 
-TEST(dolang2, parser_funType) {
+TEST(dolang, parser_funType) {
     // function declaration without a body, the last two children are the return type and the body
     EXPECT(parsesAs("global f : fun(a : num, b : text) -> bool",
         "Block@(1:1)\n"
@@ -1548,7 +1548,7 @@ TEST(dolang2, parser_funType) {
     ));
 }
 
-TEST(dolang2, parser_funTypeNoReturn) {
+TEST(dolang, parser_funTypeNoReturn) {
     EXPECT(parsesAs("global f : fun()",
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) f\n"
@@ -1559,7 +1559,7 @@ TEST(dolang2, parser_funTypeNoReturn) {
     ));
 }
 
-TEST(dolang2, parser_funTypeOptionalReturn) {
+TEST(dolang, parser_funTypeOptionalReturn) {
     EXPECT(parsesAs("global f : fun() -> optional num",
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) f\n"
@@ -1570,7 +1570,7 @@ TEST(dolang2, parser_funTypeOptionalReturn) {
     ));
 }
 
-TEST(dolang2, parser_funTypeWithValue) {
+TEST(dolang, parser_funTypeWithValue) {
     // the first = is the default value of the argument, the second one the value of the variable
     EXPECT(parsesAs("global f : fun(x : num = 1) -> num = inc",
         "Block@(1:1)\n"
@@ -1585,7 +1585,7 @@ TEST(dolang2, parser_funTypeWithValue) {
     ));
 }
 
-TEST(dolang2, parser_funTypeMultiLine) {
+TEST(dolang, parser_funTypeMultiLine) {
     // commas are optional at the end of line
     char const * expected =
         "Block@(1:1)\n"
@@ -1605,7 +1605,7 @@ TEST(dolang2, parser_funTypeMultiLine) {
     EXPECT(parsesAs("global f : fun(\n    a : num\n    b : num\n) -> num\nuse bar", expected));
 }
 
-TEST(dolang2, parser_funTypeNested) {
+TEST(dolang, parser_funTypeNested) {
     // functions can be both arguments and return values
     EXPECT(parsesAs("global f : fun(cb : fun(a : num)) -> fun() -> num",
         "Block@(1:1)\n"
@@ -1627,7 +1627,7 @@ TEST(dolang2, parser_funTypeNested) {
     ));
 }
 
-TEST(dolang2, parser_funTypeInTypes) {
+TEST(dolang, parser_funTypeInTypes) {
     EXPECT(parsesAs("global f : [fun()]\nglobal g : {text -> fun()}\nglobal h : (a : fun())",
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) f\n"
@@ -1653,7 +1653,7 @@ TEST(dolang2, parser_funTypeInTypes) {
     ));
 }
 
-TEST(dolang2, parser_funTypeInSignature) {
+TEST(dolang, parser_funTypeInSignature) {
     // the body belongs to the declaration, not to the returned function type
     EXPECT(parsesAs("fun foo(cb : fun(a : num) -> num) -> fun()\n    cb",
         "Block@(1:1)\n"
@@ -1674,7 +1674,7 @@ TEST(dolang2, parser_funTypeInSignature) {
     ));
 }
 
-TEST(dolang2, parser_funTypeWithLambda) {
+TEST(dolang, parser_funTypeWithLambda) {
     EXPECT(parsesAs("fun foo()\n    let f : fun(a : num) = fun\n        a",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -1694,7 +1694,7 @@ TEST(dolang2, parser_funTypeWithLambda) {
     ));
 }
 
-TEST(dolang2, parser_errorFunType) {
+TEST(dolang, parser_errorFunType) {
     EXPECT(failsWith("global f : fun", ast::Location{1, 15}, "Expected (, got EOF"));
     EXPECT(failsWith("global f : fun(num)", ast::Location{1, 16}, "Expected Identifier, got num"));
     EXPECT(failsWith("global f : fun(a : num", ast::Location{1, 23}, "Expected ), got EOF"));
@@ -1702,7 +1702,7 @@ TEST(dolang2, parser_errorFunType) {
     EXPECT(failsWith("global f : fun foo()", ast::Location{1, 16}, "Expected (, got Identifier"));
 }
 
-TEST(dolang2, parser_errorArgWithoutType) {
+TEST(dolang, parser_errorArgWithoutType) {
     // argument types are mandatory in function declarations, function types and event types, but not in lambdas (see lambdaArgs)
     EXPECT(failsWith("fun foo(a)\n    b", ast::Location{1, 10}, "Expected :, got )"));
     EXPECT(failsWith("fun foo(a = 1)\n    b", ast::Location{1, 11}, "Expected :, got ="));
@@ -1712,7 +1712,7 @@ TEST(dolang2, parser_errorArgWithoutType) {
 
 // event types
 
-TEST(dolang2, parser_eventType) {
+TEST(dolang, parser_eventType) {
     EXPECT(parsesAs("global e : event(a : num, b : num = 1)",
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) e\n"
@@ -1727,7 +1727,7 @@ TEST(dolang2, parser_eventType) {
     ));
 }
 
-TEST(dolang2, parser_eventTypeNoArgs) {
+TEST(dolang, parser_eventTypeNoArgs) {
     EXPECT(parsesAs("global e : event()",
         "Block@(1:1)\n"
         "    GlobalDecl@(1:8) e\n"
@@ -1736,7 +1736,7 @@ TEST(dolang2, parser_eventTypeNoArgs) {
     ));
 }
 
-TEST(dolang2, parser_eventTypeInTypeDecl) {
+TEST(dolang, parser_eventTypeInTypeDecl) {
     EXPECT(parsesAs("type Button = (\n    name : text\n    onPress : event(pressed : bool)\n    onDraw : fun() -> num = draw\n)",
         "Block@(1:1)\n"
         "    TypeDecl@(1:6) Button\n"
@@ -1759,7 +1759,7 @@ TEST(dolang2, parser_eventTypeInTypeDecl) {
     ));
 }
 
-TEST(dolang2, parser_errorEventType) {
+TEST(dolang, parser_errorEventType) {
     // events cannot return values
     EXPECT(failsWith("global e : event", ast::Location{1, 17}, "Expected (, got EOF"));
     EXPECT(failsWith("global e : event() -> num", ast::Location{1, 20}, "Expected end of line, got ->"));
@@ -1768,7 +1768,7 @@ TEST(dolang2, parser_errorEventType) {
 
 // enums
 
-TEST(dolang2, parser_enum) {
+TEST(dolang, parser_enum) {
     char const * expected =
         "Block@(1:1)\n"
         "    EnumDecl@(1:6) A\n"
@@ -1779,7 +1779,7 @@ TEST(dolang2, parser_enum) {
     EXPECT(parsesAs("enum A = X, Y,\nuse bar", expected));
 }
 
-TEST(dolang2, parser_enumMultiLine) {
+TEST(dolang, parser_enumMultiLine) {
     // one or more values per line, commas are optional at the end of line
     char const * expected =
         "Block@(1:1)\n"
@@ -1792,13 +1792,13 @@ TEST(dolang2, parser_enumMultiLine) {
     EXPECT(parsesAs("enum A =\n    X, Y,\n    Z,\nuse bar", expected));
 }
 
-TEST(dolang2, parser_errorEnumEmpty) {
+TEST(dolang, parser_errorEnumEmpty) {
     // there must be at least one value
     EXPECT(failsWith("enum A =", ast::Location{1, 6}, "Enum must have at least one value"));
     EXPECT(failsWith("enum A =\nuse bar", ast::Location{1, 6}, "Enum must have at least one value"));
 }
 
-TEST(dolang2, parser_errorEnum) {
+TEST(dolang, parser_errorEnum) {
     EXPECT(failsWith("enum A = X Y", ast::Location{1, 12}, "Expected end of line, got Identifier"));
     EXPECT(failsWith("enum A X", ast::Location{1, 8}, "Expected =, got Identifier"));
     EXPECT(failsWith("enum A = 1", ast::Location{1, 10}, "Expected Identifier, got Number"));
@@ -1806,7 +1806,7 @@ TEST(dolang2, parser_errorEnum) {
 
 // type declarations
 
-TEST(dolang2, parser_typeFields) {
+TEST(dolang, parser_typeFields) {
     // the children are the parent type, the constructor and the fields, whose types can be omitted
     char const * expected =
         "Block@(1:1)\n"
@@ -1828,7 +1828,7 @@ TEST(dolang2, parser_typeFields) {
 
 // simple statements
 
-TEST(dolang2, parser_localDeclarations) {
+TEST(dolang, parser_localDeclarations) {
     EXPECT(parsesAs("fun foo()\n    let a : num\n    const b : int = 1",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -1843,7 +1843,7 @@ TEST(dolang2, parser_localDeclarations) {
     ));
 }
 
-TEST(dolang2, parser_writeAndTest) {
+TEST(dolang, parser_writeAndTest) {
     EXPECT(parsesAs("fun foo()\n    write a + 1\n    test a == 1",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -1860,7 +1860,7 @@ TEST(dolang2, parser_writeAndTest) {
     ));
 }
 
-TEST(dolang2, parser_exprClone) {
+TEST(dolang, parser_exprClone) {
     // clone applies to the entire postfix expression
     EXPECT(parsesAs("clone a.b + c",
         "Block@(1:1)\n"
@@ -1874,7 +1874,7 @@ TEST(dolang2, parser_exprClone) {
 
 // if statement
 
-TEST(dolang2, parser_ifStmt) {
+TEST(dolang, parser_ifStmt) {
     // the children are the condition, the then case and the else case
     EXPECT(parsesAs("fun foo()\n    if a then\n        b\n        c\n    d",
         "Block@(1:1)\n"
@@ -1891,7 +1891,7 @@ TEST(dolang2, parser_ifStmt) {
     ));
 }
 
-TEST(dolang2, parser_ifStmtElse) {
+TEST(dolang, parser_ifStmtElse) {
     EXPECT(parsesAs("fun foo()\n    if a then\n        b\n    else\n        c\n    d",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -1907,7 +1907,7 @@ TEST(dolang2, parser_ifStmtElse) {
     ));
 }
 
-TEST(dolang2, parser_ifStmtElseIf) {
+TEST(dolang, parser_ifStmtElseIf) {
     EXPECT(parsesAs("fun foo()\n    if a then\n        b\n    else if c then\n        d\n    else\n        e",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -1926,7 +1926,7 @@ TEST(dolang2, parser_ifStmtElseIf) {
     ));
 }
 
-TEST(dolang2, parser_ifStmtNested) {
+TEST(dolang, parser_ifStmtNested) {
     // the else belongs to the if statement at the same indentation
     EXPECT(parsesAs("fun foo()\n    if a then\n        if b then\n            c\n    else\n        d",
         "Block@(1:1)\n"
@@ -1946,7 +1946,7 @@ TEST(dolang2, parser_ifStmtNested) {
     ));
 }
 
-TEST(dolang2, parser_ifStmtInElseBlock) {
+TEST(dolang, parser_ifStmtInElseBlock) {
     // if on its own line after the else is a statement in the else block, not else if
     EXPECT(parsesAs("fun foo()\n    if a then\n        b\n    else\n        if c then\n            d\n        else\n            e\n        f",
         "Block@(1:1)\n"
@@ -1968,7 +1968,7 @@ TEST(dolang2, parser_ifStmtInElseBlock) {
     ));
 }
 
-TEST(dolang2, parser_errorIfStmt) {
+TEST(dolang, parser_errorIfStmt) {
     // the cases must be blocks
     EXPECT(failsWith("fun foo()\n    if a\n        b", ast::Location{3, 9}, "Expected then, got Identifier"));
     EXPECT(failsWith("fun foo()\n    if a then b", ast::Location{2, 15}, "Expected Indent, got Identifier"));
@@ -1977,7 +1977,7 @@ TEST(dolang2, parser_errorIfStmt) {
 
 // match statement
 
-TEST(dolang2, parser_match) {
+TEST(dolang, parser_match) {
     // the children are the value, the cases and the else case
     EXPECT(parsesAs("fun foo()\n    match x when\n        is 1 then\n            a\n            b\n        is 2 or 3 then\n            c\n    d",
         "Block@(1:1)\n"
@@ -2002,7 +2002,7 @@ TEST(dolang2, parser_match) {
     ));
 }
 
-TEST(dolang2, parser_matchElse) {
+TEST(dolang, parser_matchElse) {
     // the else case is inside the block of cases
     EXPECT(parsesAs("fun foo()\n    match x when\n        is 1 then\n            a\n        else\n            b\n    c",
         "Block@(1:1)\n"
@@ -2021,7 +2021,7 @@ TEST(dolang2, parser_matchElse) {
     ));
 }
 
-TEST(dolang2, parser_matchOnlyElse) {
+TEST(dolang, parser_matchOnlyElse) {
     EXPECT(parsesAs("fun foo()\n    match x when\n        else\n            a",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -2034,7 +2034,7 @@ TEST(dolang2, parser_matchOnlyElse) {
     ));
 }
 
-TEST(dolang2, parser_matchNested) {
+TEST(dolang, parser_matchNested) {
     EXPECT(parsesAs("fun foo()\n    match x when\n        is 1 then\n            match y when\n                is 2 then\n                    a\n                else\n                    b\n        else\n            c",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -2058,20 +2058,20 @@ TEST(dolang2, parser_matchNested) {
     ));
 }
 
-TEST(dolang2, parser_errorMatchCases) {
+TEST(dolang, parser_errorMatchCases) {
     // there must be at least one case and all cases must be in an indented block
     EXPECT(failsWith("fun foo()\n    match x when", ast::Location{2, 17}, "Expected Indent, got Dedent"));
     EXPECT(failsWith("fun foo()\n    match x when\n    a", ast::Location{3, 5}, "Expected Indent, got Newline"));
     EXPECT(failsWith("fun foo()\n    match x when is 1 then\n        a", ast::Location{2, 18}, "Expected Indent, got is"));
 }
 
-TEST(dolang2, parser_errorMatchElse) {
+TEST(dolang, parser_errorMatchElse) {
     // else must be the last case and at the same column as the other cases
     EXPECT(failsWith("fun foo()\n    match x when\n        is 1 then\n            a\n    else\n        b", ast::Location{5, 5}, "Expected Dedent, got else"));
     EXPECT(failsWith("fun foo()\n    match x when\n        else\n            a\n        is 1 then\n            b", ast::Location{5, 9}, "Expected Dedent, got Newline"));
 }
 
-TEST(dolang2, parser_errorMatch) {
+TEST(dolang, parser_errorMatch) {
     // without the when, the first case continues the value, i.e. x is 1
     EXPECT(failsWith("fun foo()\n    match x\n        is 1 then\n            a", ast::Location{3, 14}, "Expected when, got then"));
     EXPECT(failsWith("fun foo()\n    match x when\n        1 then\n            a", ast::Location{3, 9}, "Expected is, got Number"));
@@ -2081,7 +2081,7 @@ TEST(dolang2, parser_errorMatch) {
 
 // is operator
 
-TEST(dolang2, parser_is) {
+TEST(dolang, parser_is) {
     EXPECT(parsesAs("x is 1",
         "Block@(1:1)\n"
         "    Is@(1:3)\n"
@@ -2090,7 +2090,7 @@ TEST(dolang2, parser_is) {
     ));
 }
 
-TEST(dolang2, parser_isPrecedence) {
+TEST(dolang, parser_isPrecedence) {
     // is has lower precedence than all other operators
     EXPECT(parsesAs("a or b + 1 is 2",
         "Block@(1:1)\n"
@@ -2104,7 +2104,7 @@ TEST(dolang2, parser_isPrecedence) {
     ));
 }
 
-TEST(dolang2, parser_isInParentheses) {
+TEST(dolang, parser_isInParentheses) {
     EXPECT(parsesAs("(x is 1) and y",
         "Block@(1:1)\n"
         "    BinaryOp@(1:10) and\n"
@@ -2115,7 +2115,7 @@ TEST(dolang2, parser_isInParentheses) {
     ));
 }
 
-TEST(dolang2, parser_isInStatements) {
+TEST(dolang, parser_isInStatements) {
     EXPECT(parsesAs("fun foo()\n    let a = x is 1\n    if x is not 2 then\n        b",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -2137,14 +2137,14 @@ TEST(dolang2, parser_isInStatements) {
     ));
 }
 
-TEST(dolang2, parser_errorIsChained) {
+TEST(dolang, parser_errorIsChained) {
     // is is not associative
     EXPECT(failsWith("a is 1 is 2", ast::Location{1, 8}, "Expected end of line, got is"));
 }
 
 // as operator
 
-TEST(dolang2, parser_as) {
+TEST(dolang, parser_as) {
     // the right side is a type, not an expression
     EXPECT(parsesAs("x as Circle\nx as [num]",
         "Block@(1:1)\n"
@@ -2158,7 +2158,7 @@ TEST(dolang2, parser_as) {
     ));
 }
 
-TEST(dolang2, parser_asPrecedence) {
+TEST(dolang, parser_asPrecedence) {
     // as has the lowest precedence, even lower than is
     EXPECT(parsesAs("a or b + 1 as int\na is 1 as T",
         "Block@(1:1)\n"
@@ -2177,7 +2177,7 @@ TEST(dolang2, parser_asPrecedence) {
     ));
 }
 
-TEST(dolang2, parser_asOrElse) {
+TEST(dolang, parser_asOrElse) {
     // the fallback takes everything but is and as
     EXPECT(parsesAs("x as Circle orelse a or b\nx as Circle orelse return",
         "Block@(1:1)\n"
@@ -2197,7 +2197,7 @@ TEST(dolang2, parser_asOrElse) {
     ));
 }
 
-TEST(dolang2, parser_asInParentheses) {
+TEST(dolang, parser_asInParentheses) {
     EXPECT(parsesAs("(s as Circle orelse c).r + 1",
         "Block@(1:1)\n"
         "    BinaryOp@(1:26) +\n"
@@ -2211,7 +2211,7 @@ TEST(dolang2, parser_asInParentheses) {
     ));
 }
 
-TEST(dolang2, parser_asChained) {
+TEST(dolang, parser_asChained) {
     EXPECT(parsesAs("x as A orelse (x as B orelse c)",
         "Block@(1:1)\n"
         "    OrElse@(1:8)\n"
@@ -2226,7 +2226,7 @@ TEST(dolang2, parser_asChained) {
     ));
 }
 
-TEST(dolang2, parser_asAfterCallOrElse) {
+TEST(dolang, parser_asAfterCallOrElse) {
     // the first orelse belongs to the call, the second one to the cast
     EXPECT(parsesAs("f() orelse a as T orelse b",
         "Block@(1:1)\n"
@@ -2241,7 +2241,7 @@ TEST(dolang2, parser_asAfterCallOrElse) {
     ));
 }
 
-TEST(dolang2, parser_asInStatements) {
+TEST(dolang, parser_asInStatements) {
     EXPECT(parsesAs("fun foo()\n    let c = s as Circle orelse return\n    if (s as Circle orelse c) is Circle(*) then\n        a",
         "Block@(1:1)\n"
         "    Function@(1:1) foo\n"
@@ -2270,7 +2270,7 @@ TEST(dolang2, parser_asInStatements) {
     ));
 }
 
-TEST(dolang2, parser_errorAs) {
+TEST(dolang, parser_errorAs) {
     EXPECT(failsWith("x as", ast::Location{1, 5}, "Expected type, got EOF"));
     EXPECT(failsWith("x as 1", ast::Location{1, 6}, "Expected type, got Number"));
     EXPECT(failsWith("x as A as B", ast::Location{1, 8}, "Expected end of line, got as"));
@@ -2281,7 +2281,7 @@ TEST(dolang2, parser_errorAs) {
 
 // patterns
 
-TEST(dolang2, parser_patternLiterals) {
+TEST(dolang, parser_patternLiterals) {
     EXPECT(parsesAs("x is 1\nx is \"a\"\nx is true\nx is false",
         "Block@(1:1)\n"
         "    Is@(1:3)\n"
@@ -2299,7 +2299,7 @@ TEST(dolang2, parser_patternLiterals) {
     ));
 }
 
-TEST(dolang2, parser_patternNames) {
+TEST(dolang, parser_patternNames) {
     // constants and enum values, qualified or not
     EXPECT(parsesAs("x is Left\nx is Dir.Left\nx is _foo",
         "Block@(1:1)\n"
@@ -2316,7 +2316,7 @@ TEST(dolang2, parser_patternNames) {
     ));
 }
 
-TEST(dolang2, parser_patternOrNot) {
+TEST(dolang, parser_patternOrNot) {
     // not binds tighter than or
     EXPECT(parsesAs("x is not 5 or 6",
         "Block@(1:1)\n"
@@ -2329,7 +2329,7 @@ TEST(dolang2, parser_patternOrNot) {
     ));
 }
 
-TEST(dolang2, parser_patternGroup) {
+TEST(dolang, parser_patternGroup) {
     EXPECT(parsesAs("x is not (5 or 6)",
         "Block@(1:1)\n"
         "    Is@(1:3)\n"
@@ -2341,7 +2341,7 @@ TEST(dolang2, parser_patternGroup) {
     ));
 }
 
-TEST(dolang2, parser_patternArithmetics) {
+TEST(dolang, parser_patternArithmetics) {
     EXPECT(parsesAs("x is -1 + 2 * MAX",
         "Block@(1:1)\n"
         "    Is@(1:3)\n"
@@ -2355,7 +2355,7 @@ TEST(dolang2, parser_patternArithmetics) {
     ));
 }
 
-TEST(dolang2, parser_patternArithmeticsGroup) {
+TEST(dolang, parser_patternArithmeticsGroup) {
     // numeric group can be both the first and any other operand
     EXPECT(parsesAs("x is (MAX - 1) * 2\nx is 2 * (MAX - 1)",
         "Block@(1:1)\n"
@@ -2376,7 +2376,7 @@ TEST(dolang2, parser_patternArithmeticsGroup) {
     ));
 }
 
-TEST(dolang2, parser_patternDivMod) {
+TEST(dolang, parser_patternDivMod) {
     EXPECT(parsesAs("x is 7 div 2 mod 3 / 4 - 1",
         "Block@(1:1)\n"
         "    Is@(1:3)\n"
@@ -2393,7 +2393,7 @@ TEST(dolang2, parser_patternDivMod) {
     ));
 }
 
-TEST(dolang2, parser_patternTuple) {
+TEST(dolang, parser_patternTuple) {
     // the first child is the type name, which plain tuples do not have
     char const * expected =
         "Block@(1:1)\n"
@@ -2409,7 +2409,7 @@ TEST(dolang2, parser_patternTuple) {
     EXPECT(parsesAs("p is (x is 1, y is _,)", expected));
 }
 
-TEST(dolang2, parser_patternTupleSingle) {
+TEST(dolang, parser_patternTupleSingle) {
     // a name followed by is makes it a tuple, otherwise it is a group
     EXPECT(parsesAs("p is (x is 1)\np is (x)",
         "Block@(1:1)\n"
@@ -2425,7 +2425,7 @@ TEST(dolang2, parser_patternTupleSingle) {
     ));
 }
 
-TEST(dolang2, parser_patternTupleRest) {
+TEST(dolang, parser_patternTupleRest) {
     // the rest is not a child, but a flag of the tuple
     EXPECT(parsesAs("p is (x is 1 or 2, *)\np is (*)",
         "Block@(1:1)\n"
@@ -2444,7 +2444,7 @@ TEST(dolang2, parser_patternTupleRest) {
     ));
 }
 
-TEST(dolang2, parser_patternTupleMultiLine) {
+TEST(dolang, parser_patternTupleMultiLine) {
     // commas are optional at the end of line. The * after the first item must not be parsed as multiplication
     char const * expected =
         "Block@(1:1)\n"
@@ -2459,7 +2459,7 @@ TEST(dolang2, parser_patternTupleMultiLine) {
     EXPECT(parsesAs("p is (\n    x is 1\n    *\n)\na", expected));
 }
 
-TEST(dolang2, parser_patternTupleNested) {
+TEST(dolang, parser_patternTupleNested) {
     EXPECT(parsesAs("p is (\n    a is (\n        b is 1\n        *\n    )\n    c is 2\n)",
         "Block@(1:1)\n"
         "    Is@(1:3)\n"
@@ -2476,7 +2476,7 @@ TEST(dolang2, parser_patternTupleNested) {
     ));
 }
 
-TEST(dolang2, parser_patternGroupMultiLine) {
+TEST(dolang, parser_patternGroupMultiLine) {
     // lines in a group are continuations, so here the * is multiplication
     EXPECT(parsesAs("x is (\n    a\n    * 2\n)",
         "Block@(1:1)\n"
@@ -2488,7 +2488,7 @@ TEST(dolang2, parser_patternGroupMultiLine) {
     ));
 }
 
-TEST(dolang2, parser_patternType) {
+TEST(dolang, parser_patternType) {
     // the location is that of the type name
     EXPECT(parsesAs("s is Circle(*)\ns is Point(x is 1, y is _)\ns is Empty()",
         "Block@(1:1)\n"
@@ -2511,7 +2511,7 @@ TEST(dolang2, parser_patternType) {
     ));
 }
 
-TEST(dolang2, parser_patternTypeOrNot) {
+TEST(dolang, parser_patternTypeOrNot) {
     EXPECT(parsesAs("s is not Circle(*) or Square(*)",
         "Block@(1:1)\n"
         "    Is@(1:3)\n"
@@ -2525,7 +2525,7 @@ TEST(dolang2, parser_patternTypeOrNot) {
     ));
 }
 
-TEST(dolang2, parser_patternArray) {
+TEST(dolang, parser_patternArray) {
     EXPECT(parsesAs("a is []\na is [1, _, 2 or 3]\na is [1, *]\na is [*]",
         "Block@(1:1)\n"
         "    Is@(1:3)\n"
@@ -2549,7 +2549,7 @@ TEST(dolang2, parser_patternArray) {
     ));
 }
 
-TEST(dolang2, parser_patternArrayMultiLine) {
+TEST(dolang, parser_patternArrayMultiLine) {
     // commas are optional at the end of line
     char const * expected =
         "Block@(1:1)\n"
@@ -2561,7 +2561,7 @@ TEST(dolang2, parser_patternArrayMultiLine) {
     EXPECT(parsesAs("a is [\n    1\n    *\n]", expected));
 }
 
-TEST(dolang2, parser_patternArrayNested) {
+TEST(dolang, parser_patternArrayNested) {
     EXPECT(parsesAs("a is [Circle(*), (x is [1]), *]",
         "Block@(1:1)\n"
         "    Is@(1:3)\n"
@@ -2577,14 +2577,14 @@ TEST(dolang2, parser_patternArrayNested) {
     ));
 }
 
-TEST(dolang2, parser_errorPatternRestNotLast) {
+TEST(dolang, parser_errorPatternRestNotLast) {
     EXPECT(failsWith("a is [*, 1]", ast::Location{1, 10}, "* must be last in the array pattern"));
     EXPECT(failsWith("p is (*, x is 1)", ast::Location{1, 10}, "* must be last in the tuple pattern"));
     EXPECT(failsWith("p is (x is 1, *, y is 2)", ast::Location{1, 18}, "* must be last in the tuple pattern"));
     EXPECT(failsWith("p is P(*, *)", ast::Location{1, 11}, "* must be last in the tuple pattern"));
 }
 
-TEST(dolang2, parser_errorPatternUnderscore) {
+TEST(dolang, parser_errorPatternUnderscore) {
     // _ can only be an entire array element, or tuple field
     EXPECT(failsWith("x is _", ast::Location{1, 6}, "Expected pattern, got _"));
     EXPECT(failsWith("a is [1 or _]", ast::Location{1, 12}, "Expected pattern, got _"));
@@ -2592,7 +2592,7 @@ TEST(dolang2, parser_errorPatternUnderscore) {
     EXPECT(failsWith("x is 1 + _", ast::Location{1, 10}, "Expected number, or constant, got _"));
 }
 
-TEST(dolang2, parser_errorPatternArithmetics) {
+TEST(dolang, parser_errorPatternArithmetics) {
     // only numbers and constants can be used in arithmetics
     EXPECT(failsWith("x is (5 or 6) * 2", ast::Location{1, 15}, "Expected end of line, got *"));
     EXPECT(failsWith("x is [1] + 2", ast::Location{1, 10}, "Expected end of line, got +"));
@@ -2601,7 +2601,7 @@ TEST(dolang2, parser_errorPatternArithmetics) {
     EXPECT(failsWith("a is [1 *]", ast::Location{1, 10}, "Expected number, or constant, got ]"));
 }
 
-TEST(dolang2, parser_errorPatternTuple) {
+TEST(dolang, parser_errorPatternTuple) {
     EXPECT(failsWith("p is ()", ast::Location{1, 7}, "Tuple pattern must have at least one field"));
     EXPECT(failsWith("p is (x is 1, 2)", ast::Location{1, 15}, "Expected Identifier, got Number"));
     EXPECT(failsWith("p is (x is 1 y is 2)", ast::Location{1, 14}, "Expected ), got Identifier"));
@@ -2609,14 +2609,14 @@ TEST(dolang2, parser_errorPatternTuple) {
     EXPECT(failsWith("p is (x is 1", ast::Location{1, 13}, "Expected ), got EOF"));
 }
 
-TEST(dolang2, parser_errorPatternTupleFieldName) {
+TEST(dolang, parser_errorPatternTupleFieldName) {
     // the name must be a simple identifier
     EXPECT(failsWith("p is (a.b is 1)", ast::Location{1, 11}, "Expected ), got is"));
     EXPECT(failsWith("p is ((x) is 1)", ast::Location{1, 11}, "Expected ), got is"));
     EXPECT(failsWith("p is (true is 1)", ast::Location{1, 12}, "Expected ), got is"));
 }
 
-TEST(dolang2, parser_errorPatternType) {
+TEST(dolang, parser_errorPatternType) {
     // the type name must be a simple identifier and its fields must be named
     EXPECT(failsWith("s is m.Point(*)", ast::Location{1, 13}, "Type name in pattern must be simple identifier"));
     EXPECT(failsWith("s is (Point)(*)", ast::Location{1, 13}, "Expected end of line, got ("));
@@ -2624,7 +2624,7 @@ TEST(dolang2, parser_errorPatternType) {
     EXPECT(failsWith("s is -Point(*)", ast::Location{1, 12}, "Expected end of line, got ("));
 }
 
-TEST(dolang2, parser_errorPattern) {
+TEST(dolang, parser_errorPattern) {
     // there are no comparisons, and, calls, or indexing in patterns
     EXPECT(failsWith("x is", ast::Location{1, 5}, "Expected pattern, got EOF"));
     EXPECT(failsWith("x is 1 or", ast::Location{1, 10}, "Expected pattern, got EOF"));
@@ -2635,7 +2635,7 @@ TEST(dolang2, parser_errorPattern) {
 
 // _ keyword
 
-TEST(dolang2, parser_errorUnderscoreName) {
+TEST(dolang, parser_errorUnderscoreName) {
     // _ is a keyword, so nothing can be named so
     EXPECT(failsWith("global _ = 1", ast::Location{1, 8}, "Expected Identifier, got _"));
     EXPECT(failsWith("_ + 1", ast::Location{1, 1}, "Expected primary expression, got _"));
@@ -2644,7 +2644,7 @@ TEST(dolang2, parser_errorUnderscoreName) {
 
 // indentation
 
-TEST(dolang2, parser_errorIndentation) {
+TEST(dolang, parser_errorIndentation) {
     // the indentation must match one of the open blocks
     EXPECT(failsWith("fun foo()\n    if a then\n            b\n        c", ast::Location{4, 9}, "Unexpected dedent"));
     EXPECT(failsWith("fun foo()\n    a\n  b", ast::Location{3, 3}, "Unexpected dedent"));

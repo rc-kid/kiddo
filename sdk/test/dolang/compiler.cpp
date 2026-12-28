@@ -4,7 +4,7 @@
 #include <kiddo/dolang/compiler.h>
 
 using namespace kiddo;
-using namespace kiddo::dolang2;
+using namespace kiddo::dolang;
 using vm::Instruction;
 
 namespace {
@@ -35,12 +35,12 @@ namespace {
 
 } // anonymous namespace
 
-TEST(dolang2, compiler_empty) {
+TEST(dolang, compiler_empty) {
     auto program = compile("\n");
     EXPECT(program != nullptr);
 }
 
-TEST(dolang2, compiler_voidFunction_noArgs) {
+TEST(dolang, compiler_voidFunction_noArgs) {
     auto program = compile("fun f()\n  return\n");
     CHECK(program != nullptr);
     CHECK(program->numFunctions() == 1u);
@@ -49,7 +49,7 @@ TEST(dolang2, compiler_voidFunction_noArgs) {
     }}));
 }
 
-TEST(dolang2, compiler_numFunction_noArgs) {
+TEST(dolang, compiler_numFunction_noArgs) {
     auto program = compile("fun f() -> num\n  return 42 + 23\n");
     CHECK(program != nullptr);
     CHECK(program->numFunctions() == 1u);

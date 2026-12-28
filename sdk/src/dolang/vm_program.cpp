@@ -1,6 +1,6 @@
 #include <kiddo/dolang/vm_program.h>
 
-namespace kiddo::dolang2::vm {
+namespace kiddo::dolang::vm {
 
 
     uint32_t Function::computeNumRegisters() const {
@@ -55,4 +55,4 @@ namespace kiddo::dolang2::vm {
     }
 
 
-} // namespace kiddo::dolang2::vm
+} // namespace kiddo::dolang::vm

@@ -7,7 +7,7 @@
 #include <kiddo/dolang/ast_program.h>
 #include <kiddo/dolang/ast.h>
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     class Parser {
     public:

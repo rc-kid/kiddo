@@ -4,7 +4,7 @@
 
 #include <kiddo/dolang/vm_instruction.h>
 
-namespace kiddo::dolang2::vm {
+namespace kiddo::dolang::vm {
 
         class VM;
 
@@ -211,4 +211,4 @@ namespace kiddo::dolang2::vm {
     };
 
 
-} // namespace kiddo::dolang2::vm
+} // namespace kiddo::dolang::vm

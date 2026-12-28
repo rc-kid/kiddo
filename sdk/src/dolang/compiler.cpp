@@ -1,6 +1,6 @@
 #include <kiddo/dolang/compiler.h>
 
-namespace kiddo::dolang2 {
+namespace kiddo::dolang {
 
     using vm::Instruction;
 
@@ -100,4 +100,4 @@ namespace kiddo::dolang2 {
         UNIMPLEMENTED;
     }
 
-} // namespace kiddo::dolang2
+} // namespace kiddo::dolang

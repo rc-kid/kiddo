@@ -9,7 +9,7 @@
 #include <kiddo/dolang/ast_token.h>
 #include <kiddo/dolang/ast_type.h>
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     class Block;
 
@@ -159,4 +159,4 @@ namespace kiddo::dolang2::ast {
     }; 
 
 
-} // namespace kiddo::dolang2::ast
+} // namespace kiddo::dolang::ast

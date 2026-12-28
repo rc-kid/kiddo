@@ -5,7 +5,7 @@
 #include <kiddo/kiddo.h>
 #include <kiddo/memory.h>
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     class Program;
     class Token;
@@ -45,7 +45,7 @@ namespace kiddo::dolang2::ast {
         friend class Token;
         friend class Program;;
 
-    }; // kiddo::dolang2::ast::Interner
+    }; // kiddo::dolang::ast::Interner
 
     /** Interned identifier (names of variables, functions, types, fields, etc. and keywords).
      */
@@ -58,7 +58,7 @@ namespace kiddo::dolang2::ast {
         friend class Program;
 
         explicit Symbol(uint32_t id): Interner{id} { }
-    }; // kiddo::dolang2::ast::Symbol
+    }; // kiddo::dolang::ast::Symbol
 
     static_assert(sizeof(Symbol) == 4, "Symbol should be 4 bytes");
 
@@ -73,27 +73,27 @@ namespace kiddo::dolang2::ast {
         friend class Program;
 
         explicit TextLiteral(uint32_t id): Interner{id} { }
-    }; // kiddo::dolang2::ast::TextLiteral
+    }; // kiddo::dolang::ast::TextLiteral
 
     static_assert(sizeof(TextLiteral) == 4, "TextLiteral should be 4 bytes");
 
-} // namespace kiddo::dolang2::ast
+} // namespace kiddo::dolang::ast
 
 template<typename POOL>
-inline void write(Writer & w, kiddo::dolang2::ast::Interner<POOL> s) {
+inline void write(Writer & w, kiddo::dolang::ast::Interner<POOL> s) {
     write(w, s.c_str());
 }
 
 namespace std {
 
     template<>
-    struct hash<kiddo::dolang2::ast::Symbol> {
-        size_t operator () (kiddo::dolang2::ast::Symbol const & s) const { return s.hash(); }
+    struct hash<kiddo::dolang::ast::Symbol> {
+        size_t operator () (kiddo::dolang::ast::Symbol const & s) const { return s.hash(); }
     };
 
     template<>
-    struct hash<kiddo::dolang2::ast::TextLiteral> {
-        size_t operator () (kiddo::dolang2::ast::TextLiteral const & s) const { return s.hash(); }
+    struct hash<kiddo::dolang::ast::TextLiteral> {
+        size_t operator () (kiddo::dolang::ast::TextLiteral const & s) const { return s.hash(); }
     };
 
 }

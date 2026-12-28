@@ -4,7 +4,7 @@
 #include <kiddo/dolang/ast_program.h>
 #include <kiddo/dolang/ast_type.h>
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     class Typechecker {
     public:
@@ -82,4 +82,4 @@ namespace kiddo::dolang2::ast {
 
     }; // ast::Typechecker
 
-} // namespace kiddo::dolang2::ast
+} // namespace kiddo::dolang::ast

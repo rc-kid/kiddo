@@ -2,7 +2,7 @@
 
 #include <kiddo/kiddo.h>
 
-namespace kiddo::dolang2::vm {
+namespace kiddo::dolang::vm {
 
     class Instruction {
     public:
@@ -205,4 +205,4 @@ namespace kiddo::dolang2::vm {
 
         uint32_t bits_ = 0;
     }; // vm::Instruction
-} // namespace kiddo::dolang2::vm
+} // namespace kiddo::dolang::vm

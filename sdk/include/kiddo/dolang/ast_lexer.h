@@ -7,7 +7,7 @@
 #include <kiddo/dolang/ast_token.h>
 #include <kiddo/dolang/ast_program.h>
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     class Lexer {
     public:
@@ -379,7 +379,7 @@ namespace kiddo::dolang2::ast {
             {"xor", TokenKind::kwXor}
         };
 
-    }; // kiddo::dolang2::ast::Lexer
+    }; // kiddo::dolang::ast::Lexer
 
     inline void write(Writer & w, TokenKind kind) {
         switch (kind) {

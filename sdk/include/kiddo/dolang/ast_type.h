@@ -7,7 +7,7 @@
 
 /** Dolang metadata descriptors 
  */
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     class Program;
 
@@ -157,8 +157,8 @@ namespace kiddo::dolang2::ast {
         };
     }; 
 
-} // namespace kiddo::dolang2::ast
+} // namespace kiddo::dolang::ast
 
-inline void write(Writer & w, kiddo::dolang2::ast::Type const & t) {
+inline void write(Writer & w, kiddo::dolang::ast::Type const & t) {
     t.printTo(w);
 }

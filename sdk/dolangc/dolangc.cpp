@@ -44,12 +44,12 @@ int main(int argc, char * argv[]) {
     }
     MemoryStream s{std::move(file), static_cast<uint32_t>(size)};
 
-    dolang2::ast::Program ast = dolang2::ast::Parser::parse(s);
+    dolang::ast::Program ast = dolang::ast::Parser::parse(s);
     if (ast.hasError()) {
         std::cerr << STR("Parse error " << ast.errorLocation() << ": " << ast.errorMessage()).c_str() << std::endl;
         return 1;
     }
-    dolang2::ast::Typechecker::typecheck(ast);
+    dolang::ast::Typechecker::typecheck(ast);
     if (ast.hasError()) {
         std::cerr << STR("Type error " << ast.errorLocation() << ": " << ast.errorMessage()).c_str() << std::endl;
         return 1;
@@ -57,10 +57,10 @@ int main(int argc, char * argv[]) {
 
     StringBuilder sb;
     Writer w = sb.writer();
-    static_cast<dolang2::ast::Node const *>(ast.root())->printTo(w);
+    static_cast<dolang::ast::Node const *>(ast.root())->printTo(w);
     std::cout << sb.str().c_str() << std::endl;
 
-    auto program = dolang2::Compiler::compile(ast);
+    auto program = dolang::Compiler::compile(ast);
     std::cout << "Compiled " << program->numFunctions() << " functions" << std::endl;
 
     return 0;

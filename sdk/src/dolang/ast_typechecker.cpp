@@ -6,7 +6,7 @@
 #define TRY(EXPR) ({ auto kiddo_try_result = EXPR; if (pgm_.hasError()) return nullptr; std::move(kiddo_try_result); })
 
 
-namespace kiddo::dolang2::ast {
+namespace kiddo::dolang::ast {
 
     bool Typechecker::isAssignable(Type const * to, Type const * from) {
         if (to == from)
@@ -212,4 +212,4 @@ namespace kiddo::dolang2::ast {
 
 
 
-} // namespace kiddo::dolang2::ast
+} // namespace kiddo::dolang::ast
