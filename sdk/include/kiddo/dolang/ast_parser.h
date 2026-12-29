@@ -359,7 +359,7 @@ namespace kiddo::dolang::ast {
 
         /** PATTERN | '_'
 
-            `_` is a keyword, but it is returned as Identifier, same as `true` and `false`. As nothing else can be named `_`, such Identifier always means any value.
+            `_` is a keyword, but it is returned as Identifier. As nothing else can be named `_`, such Identifier always means any value.
          */
         unique_ptr<Node> PATTERN_OR_ANY();
 

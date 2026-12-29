@@ -70,6 +70,7 @@ namespace kiddo::dolang {
             uint32_t getFreeSlot(uint32_t numSlots = 1) {
                 uint32_t result = f.numRegisters();
                 f.addRegisters(numSlots);
+                ASSERT(result <= 255); // we do not support more than 256 registers for now
                 return result;
             }
 

@@ -82,6 +82,7 @@ namespace kiddo::dolang::ast {
         Type const * checkBlock(Block * node);
         Type const * checkIdentifier(Identifier * node);
         Type const * checkNumber(Number * node);
+        Type const * checkBoolean(Boolean * node);
         Type const * checkText(Text * node);
         Type const * checkArg(Arg * node);
         Type const * checkFunction(Function * node);
@@ -113,6 +114,10 @@ namespace kiddo::dolang::ast {
         bool convertsToBool(Type const * t) const; 
 
         Type const * lookupVariable(Symbol name, Node * node);
+
+        /** Returns true if the given node always returns from a function, i.e. if all paths on it are terminated with return statements. 
+         */
+        bool alwaysReturns(Node * node); 
 
         nullptr_t error(Location loc, String msg) {
             pgm_.error(loc, std::move(msg));

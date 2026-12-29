@@ -65,6 +65,24 @@ TEST(dolang, typechecker_numFunction_missingReturnValue) {
     EXPECT(pgm.errorLocation() == ast::Location{2, 3});
 }
 
+TEST(dolang, typechecked_missingReturn) {
+    ast::Program pgm = typecheck("fun f() -> num\n  if true then\n    return 42\n", true);
+    EXPECT(pgm.hasError());
+    EXPECT(pgm.errorMessage() == "Function body must always return a value of type num");
+    EXPECT(pgm.errorLocation() == ast::Location{2, 3});
+}
+
+TEST(dolang, typechecker_boolean) {
+    for (char const * source : {"fun f() -> bool\n  return true\n", "fun f() -> bool\n  return false\n"}) {
+        ast::Program pgm = typecheck(source);
+        EXPECT(! pgm.hasError());
+        EXPECT(pgm.root()->type() == pgm.voidType());
+    }
+    ast::Program pgm = typecheck("fun f() -> num\n  return true\n", true);
+    EXPECT(pgm.hasError());
+    EXPECT(pgm.errorMessage() == "Must return value of type num, but got bool");
+}
+
 TEST(dolang, program_moveKeepsTypes) {
     ast::Program pgm = typecheck("fun f(x: num) -> num\n  return x\n");
     CHECK(! pgm.hasError());

@@ -71,6 +71,18 @@ TEST(dolang, compiler_numFunction_args) {
     }));
 }
 
+TEST(dolang, compiler_emitImplicitReturn) {
+    auto program = compile("fun f()\n  42 + 23\n");
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    EXPECT(sameFunction(program->function(0), vm::Function{
+        Instruction::LOADF(0, 42),
+        Instruction::LOADF(1, 23),
+        Instruction::ADDF(2, 0, 1),
+        Instruction::RET()
+    }));
+}
+
 /*
 
 TEST(dolang, compiler_recursiveFunction) {

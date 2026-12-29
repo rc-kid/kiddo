@@ -94,6 +94,7 @@ namespace kiddo::dolang::ast {
             case Kind::Block: w << "Block"; break;
             case Kind::Identifier: w << "Identifier"; break;
             case Kind::Number: w << "Number"; break;
+            case Kind::Boolean: w << "Boolean"; break;
             case Kind::Text: w << "Text"; break;
             case Kind::ArrayLiteral: w << "ArrayLiteral"; break;
             case Kind::TupleItem: w << "TupleItem"; break;

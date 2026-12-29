@@ -158,8 +158,8 @@ TEST(dolang, parser_exprIdentifier) {
 TEST(dolang, parser_exprKeywordPrimaries) {
     EXPECT(parsesAs("true\nfalse\nnone\nself",
         "Block@(1:1)\n"
-        "    Identifier@(1:1) true\n"
-        "    Identifier@(2:1) false\n"
+        "    Boolean@(1:1) true\n"
+        "    Boolean@(2:1) false\n"
         "    Identifier@(3:1) none\n"
         "    Identifier@(4:1) self"
     ));
@@ -2292,10 +2292,10 @@ TEST(dolang, parser_patternLiterals) {
         "        Text@(2:6) a\n"
         "    Is@(3:3)\n"
         "        Identifier@(3:1) x\n"
-        "        Identifier@(3:6) true\n"
+        "        Boolean@(3:6) true\n"
         "    Is@(4:3)\n"
         "        Identifier@(4:1) x\n"
-        "        Identifier@(4:6) false"
+        "        Boolean@(4:6) false"
     ));
 }
 

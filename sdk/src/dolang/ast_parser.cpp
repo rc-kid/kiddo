@@ -504,6 +504,7 @@ namespace kiddo::dolang::ast {
                     return std::make_unique<Text>(pop());
                 case TokenKind::kwTrue:
                 case TokenKind::kwFalse:
+                    return std::make_unique<Boolean>(pop());
                 case TokenKind::kwNone:
                 case TokenKind::kwSelf:
                 case TokenKind::Identifier:
@@ -750,7 +751,7 @@ namespace kiddo::dolang::ast {
         switch (top().kind) {
             case TokenKind::kwTrue:
             case TokenKind::kwFalse:
-                return std::make_unique<Identifier>(pop());
+                return std::make_unique<Boolean>(pop());
             case TokenKind::Text:
                 return std::make_unique<Text>(pop());
             case TokenKind::opParOpen:

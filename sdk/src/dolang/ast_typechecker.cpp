@@ -17,6 +17,7 @@ namespace kiddo::dolang::ast {
             CASE(Block)
             CASE(Identifier)
             CASE(Number)
+            CASE(Boolean)
             CASE(Text)
             // CASE(ArrayLiteral)
             // CASE(TupleItem)
@@ -85,6 +86,10 @@ namespace kiddo::dolang::ast {
         return pgm_.numType();   
     }
 
+    Type const * Typechecker::checkBoolean([[maybe_unused]] Boolean * node) {
+        return pgm_.boolType();
+    }
+
     Type const * Typechecker::checkText([[maybe_unused]] Text * node) {
         return pgm_.textType();
     }
@@ -115,6 +120,13 @@ namespace kiddo::dolang::ast {
         node->type_ = fType;
         // typecheck the body
         TRY(checkBlock(node->body()));
+        // verify that the function always returns. If not, and the function should return void we fix this by emitting an empty return statement, otherwise error
+        if (! alwaysReturns(node->body())) {
+            if (fType->returnType() != pgm_.voidType())
+                return error(node->body()->loc(), STR("Function body must always return a value of type " << (*returnType)));
+            auto ret = node->body()->addChild(std::make_unique<Return>(node->body()->loc()));
+            ret->type_ = pgm_.voidType();
+        }
         // and return
         return fType;
     }
@@ -196,6 +208,8 @@ namespace kiddo::dolang::ast {
         if (node->numChildren() != fType->numArgs())
             return error(node->loc(), STR("Function expects " << fType->numArgs() << " arguments, but got " << node->numChildren()));
         for (uint32_t i = 0; i < node->numChildren(); ++i) {
+            if (node->child(i)->name() != nullptr)
+                UNIMPLEMENTED; // TODO named arguments
             auto argType = TRY(checkNode(node->child(i)->value()));
             auto expectedType = fType->arg(i);
             if (! isAssignable(expectedType, argType))
@@ -274,6 +288,30 @@ namespace kiddo::dolang::ast {
         if (type == nullptr)
             return error(node->loc(), STR("Unknown variable " << name));
         return type;
+    }
+
+    bool Typechecker::alwaysReturns(Node * node) {
+        switch (node->kind()) {
+            case Kind::Return:
+                return true;
+            case Kind::Block: {
+                Block * block = static_cast<Block *>(node);
+                if (block->numChildren() == 0)
+                    return false;
+                return alwaysReturns(block->child(block->numChildren() - 1));
+            }
+            case Kind::If: {
+                If * ifNode = static_cast<If *>(node);
+                if (ifNode->elseCase() == nullptr)
+                    return false;
+                return alwaysReturns(ifNode->thenCase()) && alwaysReturns(ifNode->elseCase());
+            }
+            case Kind::Match: {
+                UNIMPLEMENTED;
+            }
+            default:
+                return false;
+        }
     }
 
 

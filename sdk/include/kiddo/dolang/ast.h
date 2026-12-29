@@ -17,6 +17,7 @@ namespace kiddo::dolang::ast {
         Block,
         Identifier,
         Number,
+        Boolean,
         Text,
         ArrayLiteral,
         TupleItem,
@@ -271,6 +272,34 @@ namespace kiddo::dolang::ast {
         float num_;
 
     };
+
+    /** Boolean literal, i.e. `true` or `false`.
+     */
+    class Boolean : public Node {
+    public:
+
+        static constexpr Kind KIND = Kind::Boolean;
+
+        Boolean(Token const & t): 
+            Node{KIND, t.loc}, 
+            value_{t.kind == TokenKind::kwTrue} {
+            ASSERT(t.kind == TokenKind::kwTrue || t.kind == TokenKind::kwFalse);
+        }
+
+        bool value() const { return value_; }
+
+    protected:
+
+        void printTo(Writer & w, uint32_t indent) const override {
+            printBase(w, indent);
+            w << " " << (value_ ? "true" : "false");
+        }
+
+    private:
+
+        bool value_;
+
+    }; // ast::Boolean
 
     /** Text literal.
      
