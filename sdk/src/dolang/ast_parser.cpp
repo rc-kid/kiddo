@@ -85,13 +85,16 @@ namespace kiddo::dolang::ast {
             result->setTypeAst(TRY(TYPE()));
         if (condPop(TokenKind::opAssign))
             result->setValue(TRY(EXPR()));
+        // add the constant to the current function's list of variables
+        if (f_ != nullptr)
+            f_->addVariable(result.get());
         return result;
     }
 
     unique_ptr<Node> Parser::FUN_DECL() {
         Location l = POP(TokenKind::kwFun).loc;
         auto name = std::make_unique<ast::Identifier>(POP(TokenKind::Identifier));
-        unique_ptr<ast::FunDecl> result;
+        unique_ptr<ast::Function> result;
         if (condPop(TokenKind::opDot)) {
             // the first identifier is the object type, the method name follows the dot
             auto methodName = std::make_unique<ast::Identifier>(POP(TokenKind::Identifier));
@@ -100,7 +103,10 @@ namespace kiddo::dolang::ast {
             result = std::make_unique<ast::Function>(l, std::move(name));
         }
         TRY(SIGNATURE(result.get()));
-        result->setBody(TRY(BLOCK()));
+        {
+            FunctionGuard _{*this, result.get()};
+            result->setBody(TRY(BLOCK()));
+        }
         return result;
     }
 
@@ -219,6 +225,10 @@ namespace kiddo::dolang::ast {
             result->setTypeAst(TRY(TYPE()));
         if (condPop(TokenKind::opAssign))
             result->setValue(TRY(EXPR()));
+        // add the variable to the current function's list of variables
+        if (f_ != nullptr)
+            f_->addVariable(result.get());
+
         return result;
     }
 

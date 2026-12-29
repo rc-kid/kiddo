@@ -28,6 +28,27 @@ namespace kiddo::dolang::ast {
             return std::move(p.root_);
         }
 
+    protected:
+
+        class FunctionGuard {
+        public:
+            FunctionGuard(Parser & parser, Function * fun): 
+                parser_{parser}, 
+                oldFunction_{parser.f_} 
+            {
+                parser_.f_ = fun;
+            }
+
+            ~FunctionGuard() {
+                parser_.f_ = oldFunction_;
+            }
+        private:
+            Parser & parser_;
+            Function * oldFunction_;
+
+        }; // Parser::FunctionGuard
+
+
         /** PROGRAM := [ TOP_DECL { newline TOP_DECL } ] 
          */
         void PROGRAM();
@@ -528,7 +549,8 @@ namespace kiddo::dolang::ast {
 
         //@}
 
-        ast::Program root_;
+        Program root_;
+        Function * f_ = nullptr;
         Lexer lexer_;
 
         /** Raw tokens from the lexer, see raw(). */

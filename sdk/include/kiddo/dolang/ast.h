@@ -681,7 +681,19 @@ namespace kiddo::dolang::ast {
 
         Identifier * name() const { return name_; }
 
+        /** Adds a variable to the function's list of variables.
+         */
+        void addVariable(Node * variable) {
+            ASSERT(variable != nullptr);
+            variables_.push_back(variable);
+        }
+
     protected:
+
+        Function(Kind kind, Location loc, std::unique_ptr<Identifier> name): 
+            FunDecl{kind, loc}, 
+            name_{name.release()} { 
+        }
 
         void printTo(Writer & w, uint32_t indent) const override {
             printBase(w, indent);
@@ -692,29 +704,29 @@ namespace kiddo::dolang::ast {
 
     private:
         Identifier * name_ = nullptr;
+
+        // a non-owning list of variables declared in the function body. This is filled by the typechecker and later used by compiler to allocate local variable slots.
+        std::vector<Node *> variables_;
     }; 
 
     /** Method. 
      
-        Has method name, object type name and body. 
+        Has method name, object type name and body. Inherits from Function as the entire function machinery is essentially the same, this only adds the class name.
      */
-    class Method : public FunDecl {
+    class Method : public Function {
     public:
 
         static constexpr Kind KIND = Kind::Method;
 
         Method(Location loc, std::unique_ptr<Identifier> name, std::unique_ptr<Identifier> className): 
-            FunDecl{Kind::Method, loc}, 
-            name_{name.release()}, 
+            Function{KIND, loc, std::move(name)}, 
             className_{className.release()} { 
         }
 
         ~Method() override {
-            delete name_;
             delete className_;
         }
 
-        Identifier * name() const { return name_; }
         Identifier * className() const { return className_; }
 
     protected:
@@ -724,13 +736,12 @@ namespace kiddo::dolang::ast {
             w << " ";
             if (className_ != nullptr)
                 w << className_->symbol() << ".";
-            if (name_ != nullptr)
-                w << name_->symbol();
+            if (name() != nullptr)
+                w << name()->symbol();
             printSignature(w, indent);
         }
 
     private:
-        Identifier * name_ = nullptr;
         Identifier * className_ = nullptr;
     };
 
