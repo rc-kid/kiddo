@@ -17,13 +17,20 @@ namespace kiddo::dolang::ast {
 
     private:
 
+        class LoopGuard;
+
         class Context {
         public:
 
             Context(Typechecker * tc):
                 tc_{tc},
-                parent_{tc->ctx_},
-                function_{parent_ == nullptr ? nullptr : parent_->function_} {
+                parent_{tc->ctx_} 
+            {
+                if (parent_ != nullptr) {
+                    function_ = parent_->function_;
+                    allowBreak_ = parent_->allowBreak_;
+                    allowContinue_ = parent_->allowContinue_;
+                }
                 tc_->ctx_ = this;
             }
 
@@ -40,6 +47,10 @@ namespace kiddo::dolang::ast {
             }
 
             bool isGlobal() const { return parent_ == nullptr; }
+
+            bool allowBreak() const { return allowBreak_; }
+
+            bool allowContinue() const { return allowContinue_; }
 
             Context * parent() const { return parent_; }
 
@@ -68,15 +79,50 @@ namespace kiddo::dolang::ast {
                 return type;
             }
 
-        public:
+        private:
+
+            friend class LoopGuard;
+
             Typechecker * tc_ = nullptr;
             Context * parent_ = nullptr;
             Function * function_ = nullptr;
+
+            bool allowBreak_ = false;
+            bool allowContinue_ = false;
 
             // we store the declaration so that we can get to the AST information, particularly useful for function calls
             std::unordered_map<Symbol, Node const *> declarations_;
 
         }; // Typechecker::Context
+
+        /** RAII guard for loop context information.
+         
+            Enables loop context when created and restores previous values when destroyed. This is used to allow break and continue statements inside loops, but not outside.
+         */
+        class LoopGuard {
+        public:
+
+            LoopGuard(Context * ctx):
+                ctx_{ctx},
+                oldAllowBreak_{ctx->allowBreak_},
+                oldAllowContinue_{ctx->allowContinue_} {
+                ctx_->allowBreak_ = true;
+                ctx_->allowContinue_ = true;
+            }
+
+            ~LoopGuard() {
+                ASSERT(ctx_->allowBreak_ == true);
+                ASSERT(ctx_->allowContinue_ == true);
+                ctx_->allowBreak_ = oldAllowBreak_;
+                ctx_->allowContinue_ = oldAllowContinue_;
+            }
+
+        private:
+
+            Context * ctx_;
+            bool oldAllowBreak_;
+            bool oldAllowContinue_;
+        };
 
         Typechecker(Program & program):
             pgm_{program} {
@@ -92,6 +138,8 @@ namespace kiddo::dolang::ast {
         Type const * checkText(Text * node);
         Type const * checkArg(Arg * node);
         Type const * checkFunction(Function * node);
+        Type const * checkBreak(Break * node);
+        Type const * checkContinue(Continue * node);
         Type const * checkReturn(Return * node);
         Type const * checkIf(If * node);
         Type const * checkWhile(While * node);

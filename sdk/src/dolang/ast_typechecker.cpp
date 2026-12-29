@@ -37,8 +37,8 @@ namespace kiddo::dolang::ast {
             // CASE(TypeDecl)
             // CASE(EnumDecl)
             // CASE(LetDecl)
-            // CASE(Break)
-            // CASE(Continue)
+            CASE(Break)
+            CASE(Continue)
             CASE(Return)
             CASE(If)
             // CASE(MatchCase)
@@ -131,6 +131,18 @@ namespace kiddo::dolang::ast {
         return fType;
     }
 
+    Type const * Typechecker::checkBreak(Break * node) {
+        if (! ctx_->allowBreak())
+            return error(node->loc(), STR("break statement must be inside a loop"));
+        return pgm_.voidType();
+    }
+
+    Type const * Typechecker::checkContinue(Continue * node) {
+        if (! ctx_->allowContinue())
+            return error(node->loc(), STR("continue statement must be inside a loop"));
+        return pgm_.voidType();
+    }
+
     Type const * Typechecker::checkReturn(Return * node) {
         auto f = ctx_->function();
         ASSERT(f != nullptr);
@@ -162,6 +174,7 @@ namespace kiddo::dolang::ast {
         Type const * cond = TRY(checkNode(node->condition()));
         if (! convertsToBool(cond))
             return error(node->condition()->loc(), STR("Condition must be convertible to bool, but got " << (*cond)));
+        LoopGuard _{ctx_};
         TRY(checkNode(node->body()));
         return pgm_.voidType();
     }

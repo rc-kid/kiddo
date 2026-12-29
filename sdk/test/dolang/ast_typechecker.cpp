@@ -114,3 +114,17 @@ TEST(dolang, typechecker_recursiveFunction) {
     EXPECT(fType->is<ast::Type::Function>());
     EXPECT(fType->as<ast::Type::Function>()->returnType() == pgm.numType());
 }
+
+TEST(dolang, typechecker_break_outside_of_loop) {
+    ast::Program pgm = typecheck("fun f() -> num\n  break\n  return 0\n", true);
+    EXPECT(pgm.hasError());
+    EXPECT(pgm.errorMessage() == "break statement must be inside a loop");
+    EXPECT(pgm.errorLocation() == ast::Location{2, 3});
+}
+
+TEST(dolang, typechecker_break_inside_loop) {
+    ast::Program pgm = typecheck("fun f() -> num\n  while true do\n    break\n  return 0\n");
+    EXPECT(! pgm.hasError());
+    ast::Type const * fType = pgm.root()->child(0)->type();
+    EXPECT(fType != nullptr);
+}
