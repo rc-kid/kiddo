@@ -35,6 +35,7 @@ namespace kiddo::dolang {
         void compileProgram();
         uint32_t compileBlock(ast::Block const * n);
         uint32_t compileIdentifier(ast::Identifier const * n);
+        uint32_t compileBoolean(ast::Boolean const * n);
         uint32_t compileNumber(ast::Number const * n);
         uint32_t compileFunction(ast::Function const * n);
         uint32_t compileReturn(ast::Return const * n);
@@ -92,6 +93,58 @@ namespace kiddo::dolang {
             std::unordered_map<ast::Symbol, uint32_t> locals_;
 
         };
+
+    class Label {
+    public:
+
+        Label(FunctionContext * f):
+            f_{f->f} {
+        }
+
+        ~Label() {
+            applyRelocations();
+        }
+
+        bool valid() const { return address_ != INVALID_ADDRESS; }
+
+        uint32_t address() const { return address_; }
+
+        void setAddress(uint32_t address) {
+            ASSERT(address_ == INVALID_ADDRESS);
+            address_ = address;
+        }
+
+        void set() {
+            address_ = f_.numInstructions();
+        }
+
+        /** Records that the next emitted instruction jumps to the label and returns a placeholder offset for it.
+
+            The real offset is filled in (and checked that it fits in the instruction) by applyRelocations(), for both forward and backward jumps.
+         */
+        int32_t use() {
+            relocations_.emplace_back(f_.numInstructions());
+            return 0;
+        }
+
+        void applyRelocations() {
+            ASSERT(valid());
+            // the offsets are relative to the instruction after the jump, as the VM increments pc before executing the instruction
+            for (uint32_t insIndex : relocations_)
+                f_.at(insIndex).relocate(static_cast<int32_t>(address_) - static_cast<int32_t>(insIndex + 1));
+        }
+
+    private:
+
+        static constexpr uint32_t INVALID_ADDRESS = static_cast<uint32_t>(-1);
+
+        vm::Function & f_;
+
+        uint32_t address_ = INVALID_ADDRESS;
+
+        std::vector<uint32_t> relocations_;
+        
+    };         
 
         /** The typechecked program being compiled. 
          */

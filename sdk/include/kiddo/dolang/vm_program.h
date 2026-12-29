@@ -59,6 +59,11 @@ namespace kiddo::dolang::vm {
 
         bool operator != (Function const & other) const { return ! (*this == other); }
 
+        Instruction & at(uint32_t index) {
+            ASSERT(index < instructions_.size());
+            return instructions_[index];
+        }
+
         /** Writes the function metadata followed by its instructions, one per line.
          */
         friend void write(Writer & w, Function const & f) {
@@ -201,6 +206,5 @@ namespace kiddo::dolang::vm {
         std::vector<NativeFunction> nativeFunctions_;
         uint32_t numGlobalSlots_ = 0;
     };
-
 
 } // namespace kiddo::dolang::vm

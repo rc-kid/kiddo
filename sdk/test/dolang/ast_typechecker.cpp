@@ -92,3 +92,25 @@ TEST(dolang, program_moveKeepsTypes) {
     EXPECT(moved.root()->child(0)->type() == fType);
     EXPECT(moved.functionType(moved.numType(), {moved.numType()}) == fType);
 }
+
+TEST(dolang, typechecker_functionCall) {
+    ast::Program pgm = typecheck("fun f(x: num) -> num\n  return x\nfun g() -> num\n  return f(42)\n");
+    EXPECT(! pgm.hasError());
+    ast::Type const * fType = pgm.root()->child(0)->type();
+    ast::Type const * gType = pgm.root()->child(1)->type();
+    EXPECT(fType != nullptr);
+    EXPECT(gType != nullptr);
+    EXPECT(fType->is<ast::Type::Function>());
+    EXPECT(gType->is<ast::Type::Function>());
+    EXPECT(fType->as<ast::Type::Function>()->returnType() == pgm.numType());
+    EXPECT(gType->as<ast::Type::Function>()->returnType() == pgm.numType());
+}
+
+TEST(dolang, typechecker_recursiveFunction) {
+    ast::Program pgm = typecheck("fun f(x: num) -> num\n  if x == 0 then\n    return 1\n  else\n    return x * f(x - 1)\n");
+    EXPECT(! pgm.hasError());
+    ast::Type const * fType = pgm.root()->child(0)->type();
+    EXPECT(fType != nullptr);
+    EXPECT(fType->is<ast::Type::Function>());
+    EXPECT(fType->as<ast::Type::Function>()->returnType() == pgm.numType());
+}

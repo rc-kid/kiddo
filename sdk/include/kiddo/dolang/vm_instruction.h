@@ -166,6 +166,23 @@ namespace kiddo::dolang::vm {
             }
         }
 
+        void relocate(int32_t offset) {
+            switch (encoding(opcode())) {
+                case Encoding::I16:
+                    ASSERT(offset >= std::numeric_limits<int16_t>::min() && offset <= std::numeric_limits<int16_t>::max());
+                    bits_ = makeBits_I16(opcode(), offset);
+                    break;
+                case Encoding::Reg_I16:
+                    ASSERT(offset >= std::numeric_limits<int16_t>::min() && offset <= std::numeric_limits<int16_t>::max());
+                    bits_ = makeBits_Reg_I16(opcode(), target(), offset);
+                    break;
+                case Encoding::Reg_Reg_I8:
+                    UNIMPLEMENTED;
+                default:
+                    UNIMPLEMENTED;
+            }
+        }
+
     private:
 
         constexpr Instruction(uint32_t bits): bits_{bits} {}

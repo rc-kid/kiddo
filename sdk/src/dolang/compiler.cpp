@@ -10,7 +10,7 @@ namespace kiddo::dolang {
             CASE(Block)
             CASE(Identifier)
             CASE(Number)
-            // CASE(Boolean)
+            CASE(Boolean)
             // CASE(Text)
             // CASE(ArrayLiteral)
             // CASE(TupleItem)
@@ -88,6 +88,12 @@ namespace kiddo::dolang {
         return slot;
     }
 
+    uint32_t Compiler::compileBoolean(ast::Boolean const * n) {
+        uint32_t slot = f_->getFreeSlot();
+        *f_ << Instruction::LOADI(slot, n->value());
+        return slot;
+    }
+
     uint32_t Compiler::compileFunction(ast::Function const * n) {
         f_ = new FunctionContext(n, f_);
 
@@ -111,7 +117,22 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileIf(ast::If const * n) {
-        UNIMPLEMENTED;
+        auto condSlot = compile(n->condition());
+        Label afterIf{f_};
+        Label elseCase{f_};
+        // branch if false to the else case
+        *f_ << Instruction::BRIF(condSlot, elseCase.use());
+        // emit true case
+        compile(n->thenCase());
+        // emit jump to after else case
+        *f_ << Instruction::BR(afterIf.use());
+        // emit else case (if exists)
+        elseCase.set();
+        if (n->elseCase() != nullptr)
+            compile(n->elseCase());
+        // no need to jump to after if, we just fall through to it
+        afterIf.set();
+        return INVALID_SLOT;
     }
 
     uint32_t Compiler::compileBinaryOp(ast::BinaryOp const * n) {

@@ -29,3 +29,8 @@ TEST(dolang, eval_const_num) {
     EXPECT(eval<float>("fun f() -> num\n  return 42\n"), 42.0f);
     EXPECT(eval<float>("fun f() -> num\n  return 2 + 10\n"), 12.0f);
 }
+
+TEST(dolang, if_stmt) {
+    EXPECT(eval<float>("fun f() -> num\n  if true then\n    return 1\n  else\n    return 2\n"), 1.0f);
+    EXPECT(eval<float>("fun f() -> num\n  if false then\n    return 1\n  else\n    return 2\n"), 2.0f);
+}

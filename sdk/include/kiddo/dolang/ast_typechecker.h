@@ -46,10 +46,15 @@ namespace kiddo::dolang::ast {
             Function * function() const { return function_; }
             
             Type const * getVariable(Symbol name) const {
+                auto decl = getDeclaration(name);
+                return decl == nullptr ? nullptr :decl->type();
+            }
+
+            Node const * getDeclaration(Symbol name) const {
                 Context const * ctx = this;
                 while (ctx != nullptr) {
-                    auto i = ctx->variables_.find(name);
-                    if (i != ctx->variables_.end())
+                    auto i = ctx->declarations_.find(name);
+                    if (i != ctx->declarations_.end())
                         return i->second;
                     ctx = ctx->parent_;
                 }
@@ -57,9 +62,9 @@ namespace kiddo::dolang::ast {
             }
 
             Type const * addVariable(Symbol name, Node * node, Type const * type) {
-                if (variables_.find(name) != variables_.end())
+                if (declarations_.find(name) != declarations_.end())
                     return tc_->error(node->loc(), STR("Variable " << name << " already defined in this scope"));
-                variables_[name] = type;
+                declarations_[name] = node;
                 return type;
             }
 
@@ -68,7 +73,8 @@ namespace kiddo::dolang::ast {
             Context * parent_ = nullptr;
             Function * function_ = nullptr;
 
-            std::unordered_map<Symbol, Type const *> variables_;
+            // we store the declaration so that we can get to the AST information, particularly useful for function calls
+            std::unordered_map<Symbol, Node const *> declarations_;
 
         }; // Typechecker::Context
 

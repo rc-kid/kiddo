@@ -83,6 +83,33 @@ TEST(dolang, compiler_emitImplicitReturn) {
     }));
 }
 
+TEST(dolang, compiler_if) {
+    auto program = compile("fun f(a : bool)\n  if a then\n    return\n");
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    // branch offsets are relative to the instruction after the branch
+    EXPECT(sameFunction(program->function(0), vm::Function{
+        Instruction::BRIF(0, 2),    // to the implicit return
+        Instruction::RET(),
+        Instruction::BR(0),         // to the implicit return
+        Instruction::RET()
+    }));
+}
+
+TEST(dolang, compiler_ifElse) {
+    auto program = compile("fun f(a : bool) -> num\n  if a then\n    1\n  else\n    2\n  return 3\n");
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    EXPECT(sameFunction(program->function(0), vm::Function{
+        Instruction::BRIF(0, 2),    // to the else case
+        Instruction::LOADF(1, 1),
+        Instruction::BR(1),         // after the else case
+        Instruction::LOADF(2, 2),
+        Instruction::LOADF(3, 3),
+        Instruction::RETV(3)
+    }));
+}
+
 /*
 
 TEST(dolang, compiler_recursiveFunction) {
