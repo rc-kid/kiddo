@@ -116,8 +116,6 @@ namespace kiddo::dolang::vm {
             Function const * f = program_->function(functionIndex);
             // when called from a native function the new frame starts right after the current function's frame
             uint32_t * base = (function_ == nullptr) ? registers_->begin() : bp_ + function_->numRegisters();
-            constexpr uint32_t argSlots = (0 + ... + sizeInSlots<ARGS>());
-            ASSERT(argSlots == f->numArgSlots());
             // if the frame does not fit, start it in a new register file straight away so that the arguments do not have to be copied. We need to do this here because the runFunction() call below will icorrectly attribute the curent function to the new register file (since it assumes it is the single place where register files are pushed and popped) 
             bool newRegisterFile = registers_->availableSlotsFrom(base) < f->numRegisters();
             if (newRegisterFile) {
@@ -211,10 +209,11 @@ namespace kiddo::dolang::vm {
             bp_ = bp;
             rr_ = returnValue;
             // if the frame does not fit, continue in a new register file
-            if (registers_->availableSlotsFrom(bp_) < function_->numRegisters()) {
+            uint32_t available = registers_->availableSlotsFrom(bp_);
+            if (available < function_->numRegisters()) {
                 pushNewRegisterFile();
-                // copy the arguments from the previous context's register file to the new one
-                memcpy(registers_->begin(), bp_, function_->numArgSlots() * sizeof(uint32_t));
+                // copy the arguments from the previous context's register file to the new one. We do not know how many slots they occupy, but they were written by the caller so they must be within the old register file and copying its remainder is enough. This always fits as the remainder is smaller than the function's frame
+                memcpy(registers_->begin(), bp_, available * sizeof(uint32_t));
                 bp_ = registers_->begin();
             }
             // the whole frame must fit in a fresh register file

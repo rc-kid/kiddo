@@ -31,6 +31,14 @@ namespace kiddo::dolang::ast {
 
         TypeKind kind() const { return kind_; }
 
+        /** Returns the number of VM slots required to store value of given type. 
+         
+            Each slot is 4 bytes wide.
+         */
+        virtual uint32_t numSlots() const { 
+            return 1; 
+        }
+
         template<typename T>
         bool is() const { return kind_ == T::KIND; }
 
@@ -112,9 +120,13 @@ namespace kiddo::dolang::ast {
      */
     class Type::Function : public Type {
     public:
+
+        using iterator = typename std::vector<Type const *>::iterator;
+        using const_iterator = typename std::vector<Type const *>::const_iterator;
+
         static constexpr TypeKind KIND = TypeKind::Function;
 
-        Type const * ret() const { return ret_; }
+        Type const * returnType() const { return ret_; }
 
         uint32_t numArgs() const { return static_cast<uint32_t>(args_.size()); }
 
@@ -127,6 +139,17 @@ namespace kiddo::dolang::ast {
             }
             w << ") -> " << (*ret_);
         }
+
+        Type const * arg(uint32_t index) const {
+            ASSERT(index < args_.size());
+            return args_[index];
+        }
+
+        iterator begin() { return args_.begin(); }
+        iterator end() { return args_.end(); }
+
+        const_iterator begin() const { return args_.begin(); }
+        const_iterator end() const { return args_.end(); }
 
     private:
 

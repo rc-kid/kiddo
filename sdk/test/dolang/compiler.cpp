@@ -44,19 +44,51 @@ TEST(dolang, compiler_voidFunction_noArgs) {
     auto program = compile("fun f()\n  return\n");
     CHECK(program != nullptr);
     CHECK(program->numFunctions() == 1u);
-    EXPECT(sameFunction(program->function(0), vm::Function{0, {
+    EXPECT(sameFunction(program->function(0), vm::Function{
         Instruction::RET()
-    }}));
+    }));
 }
 
 TEST(dolang, compiler_numFunction_noArgs) {
     auto program = compile("fun f() -> num\n  return 42 + 23\n");
     CHECK(program != nullptr);
     CHECK(program->numFunctions() == 1u);
-    EXPECT(sameFunction(program->function(0), vm::Function{0, {
+    EXPECT(sameFunction(program->function(0), vm::Function{
         Instruction::LOADF(0, 42),
         Instruction::LOADF(1, 23),
         Instruction::ADDF(2, 0, 1),
         Instruction::RETV(2)
-    }}));
+    }));
 }
+
+TEST(dolang, compiler_numFunction_args) {
+    auto program = compile("fun f(a : num, b : num) -> num\n  return a + b\n");
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    EXPECT(sameFunction(program->function(0), vm::Function{
+        Instruction::ADDF(2, 0, 1),
+        Instruction::RETV(2)
+    }));
+}
+
+/*
+
+TEST(dolang, compiler_recursiveFunction) {
+    auto program = compile("fun fact(a : num) -> num\n  if a == 0 then\n    return 1\n  else\n    return a * fact(a - 1)\n");
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    EXPECT(sameFunction(program->function(0), vm::Function{
+        Instruction::LOADF(2, 0),
+        //Instruction::EQF(3, 0, 2),
+        //Instruction::JUMPZ(3, 5),
+        //Instruction::LOADF(4, 1),
+        //Instruction::RETV(4),
+        //Instruction::LOADF(5, 1),
+        //Instruction::SUBF(6, 0, 5),
+        //Instruction::CALLF(7, 0, 6),
+        //Instruction::MULF(8, 0, 7),
+        Instruction::RETV(8)
+    }));
+}
+*/
+

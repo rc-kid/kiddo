@@ -12,7 +12,7 @@ namespace kiddo::dolang::vm {
      
         Each function represents a sequence of instructions and the associated metadata required at runtime, which is currently only the number of registers and their types necessary for the garbage collector.
 
-        The function's frame starts with its arguments, laid out by the caller using the dolang calling convention. The number of slots they occupy is part of the function metadata, as it cannot be inferred from the instructions (an argument the function never reads still occupies its slots) and the VM needs it to copy the arguments when the function's frame does not fit in the current register file.
+        The function's frame starts with its arguments, laid out by the caller using the dolang calling convention. The VM does not need to know how many slots they occupy, the compiler makes sure they are included in the number of registers.
      */
     class Function {
     public:
@@ -27,22 +27,16 @@ namespace kiddo::dolang::vm {
             numRegisters_ += num;
         }
 
-        /** Returns the number of slots occupied by the function's arguments, which are at the beginning of its frame.
+        /** Creates an empty function with no registers.
          */
-        uint32_t numArgSlots() const { return numArgSlots_; }
+        Function() = default;
 
-        Function(uint32_t numArgSlots):
-            numRegisters_{numArgSlots},
-            numArgSlots_{numArgSlots} {
-        }
+        /** Creates a function with the given instructions.
 
-        /** Creates a function whose arguments occupy the given number of slots.
-
-            NOTE use parentheses, i.e. Function(2, { ... }), as with braces the initializer list constructor would be preferred.
+            NOTE the number of registers is computed from the instructions, so trailing arguments that are never accessed are not included.
          */
-        Function(uint32_t numArgSlots, std::initializer_list<Instruction> instructions):
-            instructions_{instructions},
-            numArgSlots_{numArgSlots}
+        Function(std::initializer_list<Instruction> instructions):
+            instructions_{instructions}
         {
             // TODO this is a quick hack for now
             numRegisters_ = computeNumRegisters();
@@ -50,8 +44,7 @@ namespace kiddo::dolang::vm {
 
         Function(Function && other):
             instructions_{std::move(other.instructions_)},
-            numRegisters_{other.numRegisters_},
-            numArgSlots_{other.numArgSlots_} {
+            numRegisters_{other.numRegisters_} {
         }
 
         void addInstruction(Instruction ins) {
@@ -61,7 +54,7 @@ namespace kiddo::dolang::vm {
         /** Two functions are equal if they have the same instructions and metadata. Used mostly in tests to compare compiled functions against the expected ones.
          */
         bool operator == (Function const & other) const {
-            return numArgSlots_ == other.numArgSlots_ && numRegisters_ == other.numRegisters_ && instructions_ == other.instructions_;
+            return numRegisters_ == other.numRegisters_ && instructions_ == other.instructions_;
         }
 
         bool operator != (Function const & other) const { return ! (*this == other); }
@@ -69,7 +62,7 @@ namespace kiddo::dolang::vm {
         /** Writes the function metadata followed by its instructions, one per line.
          */
         friend void write(Writer & w, Function const & f) {
-            w << "args: " << f.numArgSlots_ << ", registers: " << f.numRegisters_;
+            w << "registers: " << f.numRegisters_;
             for (Instruction const & ins : f.instructions_)
                 w << "\n    " << ins;
         }
@@ -88,7 +81,6 @@ namespace kiddo::dolang::vm {
 
         std::vector<Instruction> instructions_;
         uint32_t numRegisters_ = 0;
-        uint32_t numArgSlots_ = 0;
     }; 
 
     /** Native function entry.

@@ -8,12 +8,6 @@
 
 namespace kiddo::dolang::ast {
 
-    bool Typechecker::isAssignable(Type const * to, Type const * from) {
-        if (to == from)
-            return true;
-        return false;
-    }
-
     // normal ast
 
     Type const * Typechecker::checkNode(Node * node) {
@@ -45,13 +39,13 @@ namespace kiddo::dolang::ast {
             // CASE(Break)
             // CASE(Continue)
             CASE(Return)
-            // CASE(If)
+            CASE(If)
             // CASE(MatchCase)
             // CASE(Match)
-            // CASE(While)
-            // CASE(For)
+            CASE(While)
+            CASE(For)
             // CASE(Assign)
-            // CASE(Test)
+            CASE(Test)
             // CASE(Write)
             CASE(BinaryOp)
             // CASE(UnaryOp)
@@ -59,7 +53,7 @@ namespace kiddo::dolang::ast {
             // CASE(As)
             // CASE(Member)
             // CASE(CallArg)
-            // CASE(Call)
+            CASE(Call)
             // CASE(OrElse)
             // CASE(ArrayPattern)
             // CASE(TuplePattern)
@@ -104,26 +98,31 @@ namespace kiddo::dolang::ast {
         Type const * returnType = pgm_.voidType();
         if (node->returnTypeAst() != nullptr)
             returnType = TRY(checkType(node->returnTypeAst()));
+        // start function context so that we can fill it with the arguments and typecheck the body
+        Context ctx{this, node};
         // args
         std::vector<Type const *> args;
         for (Arg * arg : * node) {
             args.push_back(TRY(checkNode(arg)));
+            TRY(ctx.addVariable(arg->name()->symbol(), arg, arg->type()));
         }
         Type::Function const * fType = pgm_.functionType(returnType, std::move(args));
+        // now that we have the function type, add it to the global context as a variable 
+        Context * global = ctx.parent();
+        ASSERT(global != nullptr);
+        TRY(global->addVariable(node->name()->symbol(), node, fType));
         // tentatively set the return type of the function so that it can be accessed from the body - if there is failure, the returned nullptr will override this value to propagate the error
         node->type_ = fType;
-        // enter the function, typecheck the body
-        {
-            FunctionContext ctx{this, node};
-            TRY(checkBlock(node->body()));
-        }
+        // typecheck the body
+        TRY(checkBlock(node->body()));
         // and return
         return fType;
     }
 
     Type const * Typechecker::checkReturn(Return * node) {
-        ASSERT(f_ != nullptr);
-        Type const * expected = f_->type()->as<Type::Function>()->ret();
+        auto f = ctx_->function();
+        ASSERT(f != nullptr);
+        Type const * expected = f->type()->as<Type::Function>()->returnType();
         // if there is no value returned, the function must return void
         if (node->value() == nullptr) {
             if (expected != pgm_.voidType())
@@ -135,6 +134,35 @@ namespace kiddo::dolang::ast {
         if (! isAssignable(expected, valueType))
             return error(node->loc(), STR("Must return value of type " << (*expected) << ", but got " << (*valueType)));
         return valueType;
+    }
+
+    Type const * Typechecker::checkIf(If * node) {
+        Type const * cond = TRY(checkNode(node->condition()));
+        if (! convertsToBool(cond))
+            return error(node->condition()->loc(), STR("Condition must be convertible to bool, but got " << (*cond)));
+        TRY(checkNode(node->thenCase()));
+        if (node->elseCase() != nullptr)
+            TRY(checkNode(node->elseCase()));
+        return pgm_.voidType();
+    }
+
+    Type const * Typechecker::checkWhile(While * node) {
+        Type const * cond = TRY(checkNode(node->condition()));
+        if (! convertsToBool(cond))
+            return error(node->condition()->loc(), STR("Condition must be convertible to bool, but got " << (*cond)));
+        TRY(checkNode(node->body()));
+        return pgm_.voidType();
+    }
+
+    Type const * Typechecker::checkFor(For * node) {
+        UNIMPLEMENTED;
+    }
+
+    Type const * Typechecker::checkTest(Test * node) {
+        auto valType = TRY(checkNode(node->value()));
+        if (! convertsToBool(valType))
+            return error(node->value()->loc(), STR("Test value must be convertible to bool, but got " << (*valType)));
+        return pgm_.voidType();
     }
 
     Type const * Typechecker::checkBinaryOp(BinaryOp * node) {
@@ -149,11 +177,33 @@ namespace kiddo::dolang::ast {
                     return pgm_.numType();
                 UNIMPLEMENTED;
                 break;
+            case TokenKind::opEquals:
+            case TokenKind::opNotEquals:
+                if (isAssignable(lhs, rhs) || isAssignable(rhs, lhs))
+                    return pgm_.boolType();
+                return error(node->loc(), STR("Cannot compare values of type " << (*lhs) << " and " << (*rhs)));
             default:
                 UNIMPLEMENTED;
         }
         UNREACHABLE;
     }
+
+    Type const * Typechecker::checkCall(Call * node) {
+        auto callee = TRY(checkNode(node->callee()));
+        if (! callee->is<Type::Function>())
+            return error(node->callee()->loc(), STR("Cannot call value of type " << (*callee)));
+        auto fType = callee->as<Type::Function>();
+        if (node->numChildren() != fType->numArgs())
+            return error(node->loc(), STR("Function expects " << fType->numArgs() << " arguments, but got " << node->numChildren()));
+        for (uint32_t i = 0; i < node->numChildren(); ++i) {
+            auto argType = TRY(checkNode(node->child(i)->value()));
+            auto expectedType = fType->arg(i);
+            if (! isAssignable(expectedType, argType))
+                return error(node->child(i)->loc(), STR("Argument " << i << " must be of type " << (*expectedType) << ", but got " << (*argType)));
+        }
+        return fType->returnType();
+    }
+
 
     // types 
 
@@ -200,14 +250,30 @@ namespace kiddo::dolang::ast {
 
     // helpers
 
-    Type const * Typechecker::lookupVariable(Symbol name, Node * node) {
-        // TODO this only works for local variables now, must be extended with globals and should also be extended from figuring out captured variables and struff, which we can then embed in the ast itself
-        ASSERT(f_ != nullptr);
-        ast::Arg const * arg = f_->getArg(name);
-        if (arg == nullptr)
-            return error(node->loc(), STR("Unknown variable " << name));
-        return arg->type();
+    bool Typechecker::isAssignable(Type const * to, Type const * from) const {
+        if (to == from)
+            return true;
+        return false;
+    }
 
+    bool Typechecker::convertsToBool(Type const * t) const {
+        if (t == pgm_.boolType())
+            return true;
+        if (t == pgm_.numType() || t == pgm_.intType())
+            return true;
+        if (t == pgm_.textType())
+            return true;
+        // TODO other types
+        UNIMPLEMENTED;
+        return false;
+    }
+
+    Type const * Typechecker::lookupVariable(Symbol name, Node * node) {
+        ASSERT(ctx_ != nullptr);
+        auto type = ctx_->getVariable(name);
+        if (type == nullptr)
+            return error(node->loc(), STR("Unknown variable " << name));
+        return type;
     }
 
 

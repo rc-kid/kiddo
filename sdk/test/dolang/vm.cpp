@@ -35,10 +35,10 @@ namespace {
     template<typename RET, typename ARG>
     RET unary(Instruction ins, ARG a) {
         Program p;
-        p << Function(1, {
+        p << Function{
             ins,
             Instruction::RETV(1)
-        });
+        };
         VM vm{p};
         return vm.run<RET>(0, a);
     }
@@ -48,10 +48,10 @@ namespace {
     template<typename RET, typename ARG>
     RET binary(Instruction ins, ARG a, ARG b) {
         Program p;
-        p << Function(2, {
+        p << Function{
             ins,
             Instruction::RETV(2)
-        });
+        };
         VM vm{p};
         return vm.run<RET>(0, a, b);
     }
@@ -61,13 +61,13 @@ namespace {
     template<typename ARG>
     bool branches(Instruction br, ARG a, ARG b) {
         Program p;
-        p << Function(2, {
+        p << Function{
             br,
             Instruction::LOADI(2, 0),
             Instruction::RETV(2),
             Instruction::LOADI(2, 1),
             Instruction::RETV(2)
-        });
+        };
         VM vm{p};
         return vm.run<int32_t>(0, a, b) == 1;
     }
@@ -77,64 +77,64 @@ namespace {
 }
 
 TEST(dolang, vm_function_largestRegister) {
-    Function f{0, {
+    Function f{
         Instruction::NOP(),
         Instruction::LOADI(0, 1),
         Instruction::LOADI(1, 2),
         Instruction::ADDI(3,4,5),
         Instruction::RET()
-    }};
+    };
     EXPECT(f.numRegisters(), 6);
 }
 
 TEST(dolang, vm_addi) {
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(1, 1),
         Instruction::LOADI(2, 2),
         Instruction::ADDI(0, 1, 2),
         Instruction::RETV(0)
-    }};
+    };
     EXPECT(run<int32_t>(p), 3);
 }
 
 TEST(dolang, vm_subi) {
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(1, 1),
         Instruction::LOADI(2, 2),
         Instruction::SUBI(0, 1, 2),
         Instruction::RETV(0)
-    }};
+    };
     EXPECT(run<int32_t>(p), -1);
 }
 
 TEST(dolang, vm_call) {
     Program p{};
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(1, 1),
         Instruction::LOADI(2, 4),
         Instruction::LOADI(3, 3),
         Instruction::CALL(0, 1, 2),
         Instruction::RETV(0)
-    }};
-    p << Function(2, {
+    };
+    p << Function{
         Instruction::ADDI(2, 0, 1),
         Instruction::RETV(2)
-    });
+    };
     EXPECT(run<int32_t>(p), 7);
 }
 
 TEST(dolang, vm_nativeCall) {
 
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(1, 3),
         Instruction::LOADI(2, 33),
         Instruction::LOADI(3, 0),
         Instruction::CALL_NATIVE(0, 3, 1),
         Instruction::RETV(0)
-    }};
+    };
     p << NativeFunction{nativeAdd};
     EXPECT(run<int32_t>(p), 36);
 }
@@ -157,26 +157,26 @@ TEST(dolang, vm_encoding_negativeImmediates) {
 
 TEST(dolang, vm_loadi_negative) {
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(0, -42),
         Instruction::RETV(0)
-    }};
+    };
     EXPECT(run<int32_t>(p), -42);
 }
 
 TEST(dolang, vm_function_largestRegister_branch) {
-    Function f{0, {
+    Function f{
         Instruction::LOADI(0, 1),
         Instruction::BRLTI(-1, 3, 10),
         Instruction::RET()
-    }};
+    };
     EXPECT(f.numRegisters(), 11);
 }
 
 TEST(dolang, vm_backwardBranch_i16) {
     // r0 = 0, r1 = 3, r2 = 1; do { r0 += r2; r1 -= r2; } while (r1)
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(0, 0),
         Instruction::LOADI(1, 3),
         Instruction::LOADI(2, 1),
@@ -184,14 +184,14 @@ TEST(dolang, vm_backwardBranch_i16) {
         Instruction::SUBI(1, 1, 2),
         Instruction::BRIT(1, -3),
         Instruction::RETV(0)
-    }};
+    };
     EXPECT(run<int32_t>(p), 3);
 }
 
 TEST(dolang, vm_backwardBranch_i8) {
     // sum of 5..1 using compare & branch
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(0, 0),
         Instruction::LOADI(1, 5),
         Instruction::LOADI(2, 0),
@@ -200,14 +200,14 @@ TEST(dolang, vm_backwardBranch_i8) {
         Instruction::SUBI(1, 1, 3),
         Instruction::BRGTI(-3, 1, 2),
         Instruction::RETV(0)
-    }};
+    };
     EXPECT(run<int32_t>(p), 15);
 }
 
 TEST(dolang, vm_globals_above255) {
     Program p;
     p.addGlobalSlots(300);
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(1, 11),
         Instruction::LOADI(2, 22),
         Instruction::STORE_GLOBAL(1, 0),
@@ -216,16 +216,16 @@ TEST(dolang, vm_globals_above255) {
         Instruction::LOAD_GLOBAL(4, 256),
         Instruction::SUBI(0, 4, 3),
         Instruction::RETV(0)
-    }};
+    };
     EXPECT(run<int32_t>(p), 11);
 }
 
 TEST(dolang, vm_run_args) {
     Program p;
-    p << Function(2, {
+    p << Function{
         Instruction::SUBI(2, 0, 1),
         Instruction::RETV(2)
-    });
+    };
     VM vm{p};
     EXPECT(vm.run<int32_t>(0, int32_t{10}, int32_t{3}), 7);
     EXPECT(vm.run<int32_t>(0, int32_t{3}, int32_t{10}), -7);
@@ -233,14 +233,14 @@ TEST(dolang, vm_run_args) {
 
 TEST(dolang, vm_run_nonZeroFunction) {
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(0, 1),
         Instruction::RETV(0)
-    }};
-    p << Function{0, {
+    };
+    p << Function{
         Instruction::LOADI(0, 2),
         Instruction::RETV(0)
-    }};
+    };
     VM vm{p};
     EXPECT(vm.run<int32_t>(1), 2);
     EXPECT(vm.run<int32_t>(0), 1);
@@ -250,17 +250,17 @@ TEST(dolang, vm_run_void_globalsPersist) {
     // void inc() { ++g; }  int get() { return g; }
     Program p;
     p.addGlobalSlots(1);
-    p << Function{0, {
+    p << Function{
         Instruction::LOAD_GLOBAL(0, 0),
         Instruction::LOADI(1, 1),
         Instruction::ADDI(0, 0, 1),
         Instruction::STORE_GLOBAL(0, 0),
         Instruction::RET()
-    }};
-    p << Function{0, {
+    };
+    p << Function{
         Instruction::LOAD_GLOBAL(0, 0),
         Instruction::RETV(0)
-    }};
+    };
     VM vm{p};
     EXPECT(vm.run<int32_t>(1), 0);
     vm.run(0);
@@ -272,15 +272,15 @@ TEST(dolang, vm_run_void_globalsPersist) {
 TEST(dolang, vm_run_nested) {
     // function called from run() calls another dolang function
     Program p;
-    p << Function(2, {
+    p << Function{
         Instruction::LOADI(3, 1),
         Instruction::CALL(2, 3, 0),
         Instruction::RETV(2)
-    });
-    p << Function(2, {
+    };
+    p << Function{
         Instruction::ADDI(2, 0, 1),
         Instruction::RETV(2)
-    });
+    };
     VM vm{p};
     EXPECT(vm.run<int32_t>(0, int32_t{20}, int32_t{22}), 42);
     EXPECT(vm.run<int32_t>(0, int32_t{1}, int32_t{2}), 3);
@@ -290,19 +290,19 @@ TEST(dolang, vm_run_reentrant) {
     // main: r3 = 100, r0 = nativeCallback(5), return r0 + r3
     // nativeCallback(x) calls back into the VM with f1(x, 2) = x * 2
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(3, 100),
         Instruction::LOADI(1, 5),
         Instruction::LOADI(2, 0),
         Instruction::CALL_NATIVE(0, 2, 1),
         Instruction::ADDI(0, 0, 3),
         Instruction::RETV(0)
-    }};
-    p << Function(2, {
+    };
+    p << Function{
         // uses r3 as scratch, which would clobber main's r3 if the nested frame overlapped it
         Instruction::MULI(3, 0, 1),
         Instruction::RETV(3)
-    });
+    };
     p << NativeFunction{nativeCallback};
     VM vm{p};
     callbackVM = & vm;
@@ -311,20 +311,16 @@ TEST(dolang, vm_run_reentrant) {
 }
 
 TEST(dolang, vm_function_numRegisters_ext) {
-    EXPECT((Function{0, {Instruction::LOAD_EXT(0, 300), Instruction::RET() }}.numRegisters()), 301);
-    EXPECT((Function{0, {Instruction::STORE_EXT(0, 300), Instruction::RET() }}.numRegisters()), 301);
+    EXPECT((Function{Instruction::LOAD_EXT(0, 300), Instruction::RET() }.numRegisters()), 301);
+    EXPECT((Function{Instruction::STORE_EXT(0, 300), Instruction::RET() }.numRegisters()), 301);
     // immediates of other Reg_U16 instructions are not registers
-    EXPECT((Function{0, {Instruction::LOAD_GLOBAL(0, 300), Instruction::RET() }}.numRegisters()), 1);
+    EXPECT((Function{Instruction::LOAD_GLOBAL(0, 300), Instruction::RET() }.numRegisters()), 1);
 }
 
 TEST(dolang, vm_function_numRegisters_callTarget) {
     // the call target width is not known from the call itself, it is counted as single slot
-    EXPECT((Function{0, {Instruction::CALL(4, 0, 1), Instruction::RET() }}.numRegisters()), 5);
-    EXPECT((Function{0, {Instruction::CALL_NATIVE(4, 0, 1), Instruction::RET() }}.numRegisters()), 5);
-}
-
-TEST(dolang, vm_function_numArgSlots) {
-    EXPECT((Function{0, { Instruction::RET() }}.numArgSlots()), 0);
+    EXPECT((Function{Instruction::CALL(4, 0, 1), Instruction::RET() }.numRegisters()), 5);
+    EXPECT((Function{Instruction::CALL_NATIVE(4, 0, 1), Instruction::RET() }.numRegisters()), 5);
 }
 
 namespace {
@@ -336,7 +332,7 @@ namespace {
     Function recursiveSum(uint8_t frameSize) {
         uint8_t a0 = frameSize - 2;
         uint8_t a1 = frameSize - 1;
-        return Function(2, {
+        return Function{
             Instruction::LOADI(2, 0),
             Instruction::BRNE(1, 0, 2),          // if n != 0, skip the return
             Instruction::RETV(1),
@@ -346,7 +342,7 @@ namespace {
             Instruction::ADDI(a1, 1, 0),           // acc + n
             Instruction::CALL(2, 3, a0),
             Instruction::RETV(2)
-        });
+        };
     }
 
     /** Native function that calls back into the VM with f1(x, 3).
@@ -372,7 +368,7 @@ TEST(dolang, vm_registerFiles_boundaryLoop) {
     // main: r0 = 0, r1 = 100; do { r0 = add(r0, 1) ; r1 -= 1 } while (r1)
     Program p;
     uint32_t pad = VM::NUM_REGISTERS - 2;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(0, 0),
         Instruction::LOADI(1, 100),
         Instruction::LOADI(2, 1),
@@ -384,12 +380,12 @@ TEST(dolang, vm_registerFiles_boundaryLoop) {
         Instruction::SUBI(1, 1, 2),
         Instruction::BRIT(1, -5),
         Instruction::RETV(0)
-    }};
-    p << Function(2, {
+    };
+    p << Function{
         Instruction::ADDI(2, 0, 1),
         Instruction::STORE_EXT(2, pad),          // pads the frame
         Instruction::RETV(2)
-    });
+    };
     VM vm{p};
     EXPECT(vm.run<int32_t>(0), 100);
 }
@@ -398,18 +394,18 @@ TEST(dolang, vm_registerFiles_reentrant) {
     // main's frame ends just before the end of the register file, so that the arguments laid out by the native callback fit, but the called function's frame does not and must be moved to a new register file together with its arguments
     Program p;
     uint32_t pad = VM::NUM_REGISTERS - 3;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(1, 11),
         Instruction::LOADI(2, 0),
         Instruction::CALL_NATIVE(0, 2, 1),
         Instruction::STORE_EXT(0, pad),          // pads the frame
         Instruction::RETV(0)
-    }};
-    p << Function(2, {
+    };
+    p << Function{
         Instruction::MULI(2, 0, 1),
         Instruction::LOADI(10, 0),                 // makes the frame larger than the remaining slots
         Instruction::RETV(2)
-    });
+    };
     p << NativeFunction{nativeCallbackSum};
     VM vm{p};
     callbackVM = & vm;
@@ -431,7 +427,7 @@ TEST(dolang, vm_registerFiles_reentrantArgsDoNotFit) {
     // main's frame leaves only 2 free slots at the end of the register file, so the 3 arguments of the callback cannot be placed after it and the called function starts in a new register file straight away
     Program p;
     uint32_t pad = VM::NUM_REGISTERS - 3;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(1, 10),
         Instruction::LOADI(2, 0),
         Instruction::LOADI(3, 1000),
@@ -439,12 +435,12 @@ TEST(dolang, vm_registerFiles_reentrantArgsDoNotFit) {
         Instruction::STORE_EXT(3, pad),          // pads the frame
         Instruction::ADDI(0, 0, 3),                // main's registers must survive the call
         Instruction::RETV(0)
-    }};
-    p << Function(3, {
+    };
+    p << Function{
         Instruction::ADDI(3, 0, 1),
         Instruction::ADDI(3, 3, 2),
         Instruction::RETV(3)
-    });
+    };
     p << NativeFunction{nativeCallbackSum3};
     VM vm{p};
     callbackVM = & vm;
@@ -458,18 +454,18 @@ TEST(dolang, vm_registerFiles_reentrantNoSlotsLeft) {
     // main's frame fills the whole register file
     Program p;
     uint32_t pad = VM::NUM_REGISTERS - 1;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(1, 5),
         Instruction::LOADI(2, 0),
         Instruction::CALL_NATIVE(0, 2, 1),
         Instruction::STORE_EXT(0, pad),          // pads the frame
         Instruction::RETV(0)
-    }};
-    p << Function(3, {
+    };
+    p << Function{
         Instruction::ADDI(3, 0, 1),
         Instruction::ADDI(3, 3, 2),
         Instruction::RETV(3)
-    });
+    };
     p << NativeFunction{nativeCallbackSum3};
     VM vm{p};
     callbackVM = & vm;
@@ -481,7 +477,7 @@ TEST(dolang, vm_registerFiles_voidCall) {
     // void callee(x) stores x in a global from a new register file, caller registers below the arguments are intact afterwards
     Program p;
     p.addGlobalSlots(1);
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(2, 100),
         Instruction::LOADI(4, 1),
         Instruction::LOADI(5, 42),
@@ -489,12 +485,12 @@ TEST(dolang, vm_registerFiles_voidCall) {
         Instruction::LOAD_GLOBAL(0, 0),
         Instruction::ADDI(0, 0, 2),
         Instruction::RETV(0)
-    }};
-    p << Function(1, {
+    };
+    p << Function{
         Instruction::STORE_GLOBAL(0, 0),
         Instruction::STORE_EXT(0, VM::NUM_REGISTERS - 2),  // pads the frame
         Instruction::RET()
-    });
+    };
     VM vm{p};
     EXPECT(vm.run<int32_t>(0), 142);
 }
@@ -514,7 +510,7 @@ namespace {
 TEST(dolang, vm_registerFiles_reentrantNestedCrossing) {
     // main fills the whole register file, so run() from the native callback pushes a second register file for f1, which then calls f2 whose frame does not fit and is moved to a third register file
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(3, 1000),
         Instruction::LOADI(1, 5),
         Instruction::LOADI(2, 0),
@@ -522,21 +518,21 @@ TEST(dolang, vm_registerFiles_reentrantNestedCrossing) {
         Instruction::ADDI(0, 0, 3),
         Instruction::STORE_EXT(3, VM::NUM_REGISTERS - 1),  // pads the frame
         Instruction::RETV(0)
-    }};
+    };
     // f1(x) = f2(x + x)
-    p << Function(1, {
+    p << Function{
         Instruction::LOADI(1, 2),
         Instruction::ADDI(3, 0, 0),
         Instruction::CALL(2, 1, 3),
         Instruction::RETV(2)
-    });
+    };
     // f2(x) = x + 1
-    p << Function(1, {
+    p << Function{
         Instruction::LOADI(1, 1),
         Instruction::ADDI(0, 0, 1),
         Instruction::STORE_EXT(0, VM::NUM_REGISTERS - 2),  // pads the frame
         Instruction::RETV(0)
-    });
+    };
     p << NativeFunction{nativeCallbackF1};
     VM vm{p};
     callbackVM = & vm;
@@ -549,26 +545,26 @@ TEST(dolang, vm_registerFiles_reentrantNestedCrossing) {
 TEST(dolang, vm_registerFiles_nativeCallbackFromSecondFile) {
     // main calls f1 whose frame fills a whole register file, so it runs in a second one, f1 calls a native function that calls back into the VM with f2, for which there is no space left after f1, so it gets a third register file
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(1, 1),
         Instruction::LOADI(2, 7),
         Instruction::CALL(0, 1, 2),
         Instruction::RETV(0)
-    }};
+    };
     // f1(x) = native(x) + x
-    p << Function(1, {
+    p << Function{
         Instruction::LOADI(1, 0),
         Instruction::CALL_NATIVE(2, 1, 0),
         Instruction::ADDI(2, 2, 0),
         Instruction::STORE_EXT(2, VM::NUM_REGISTERS - 1),  // pads the frame
         Instruction::RETV(2)
-    });
+    };
     // f2(x) = x * 3
-    p << Function(1, {
+    p << Function{
         Instruction::LOADI(1, 3),
         Instruction::MULI(0, 0, 1),
         Instruction::RETV(0)
-    });
+    };
     p << NativeFunction{nativeCallbackF2};
     VM vm{p};
     callbackVM = & vm;
@@ -584,10 +580,10 @@ TEST(dolang, vm_registerFiles_nativeCallbackFromSecondFile) {
 
 TEST(dolang, vm_loadf) {
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADF(0, -5),
         Instruction::RETV(0)
-    }};
+    };
     EXPECT(run<float>(p) == -5.0f);
 }
 
@@ -669,11 +665,11 @@ TEST(dolang, vm_round) {
 TEST(dolang, vm_roundThenFtoi) {
     // the way the compiler converts non-whole numbers to integers
     Program p;
-    p << Function(1, {
+    p << Function{
         Instruction::ROUND(1, 0),
         Instruction::FTOI(1, 1),
         Instruction::RETV(1)
-    });
+    };
     VM vm{p};
     EXPECT(vm.run<int32_t>(0, 2.5f), 3);
     EXPECT(vm.run<int32_t>(0, -7.2f), -7);
@@ -794,7 +790,7 @@ TEST(dolang, vm_floatComparisons) {
 TEST(dolang, vm_floatComparisonsAreBools) {
     // results of float and integer comparisons can be combined
     Program p;
-    p << Function{0, {
+    p << Function{
         Instruction::LOADI(1, 1),
         Instruction::LOADI(2, 2),
         Instruction::LTI(3, 1, 2),
@@ -803,7 +799,7 @@ TEST(dolang, vm_floatComparisonsAreBools) {
         Instruction::LTF(4, 1, 2),
         Instruction::ANDI(0, 3, 4),
         Instruction::RETV(0)
-    }};
+    };
     EXPECT(run<int32_t>(p), 1);
 }
 

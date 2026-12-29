@@ -33,11 +33,13 @@ namespace kiddo::dolang {
         uint32_t compile(ast::Node const * node);
 
         void compileProgram();
-        uint32_t compileFunction(ast::Function const * n);
         uint32_t compileBlock(ast::Block const * n);
-        uint32_t compileReturn(ast::Return const * n);
-        uint32_t compileBinaryOp(ast::BinaryOp const * n);
+        uint32_t compileIdentifier(ast::Identifier const * n);
         uint32_t compileNumber(ast::Number const * n);
+        uint32_t compileFunction(ast::Function const * n);
+        uint32_t compileReturn(ast::Return const * n);
+        uint32_t compileIf(ast::If const * n);
+        uint32_t compileBinaryOp(ast::BinaryOp const * n);
 
 
         uint32_t implicitCast(uint32_t slot, ast::Type const * from, ast::Type const * to);
@@ -48,13 +50,16 @@ namespace kiddo::dolang {
         public:
             FunctionContext * parent;
             vm::Function f;
-            std::vector<uint32_t> argSlots;
 
-            FunctionContext(ast::Type::Function const * type, FunctionContext * parent):
-                parent{parent},
-                // TODO this is wrong, we need to figure out how many slots each argument occupies, which is not necessarily 1 for each argument, and then we need to figure out how many slots are occupied by the arguments that are not used in the function body, which still occupy their slots in the frame
-                f{type->numArgs()},
-                argSlots{type->numArgs()} {
+            /** Creates the context and allocates the function's arguments. 
+             
+                The arguments must be allocated first so that they are at the beginning of the frame, where the caller puts them.
+             */
+            FunctionContext(ast::FunDecl const * decl, FunctionContext * parent):
+                parent{parent} 
+            {
+                for (ast::Arg const * arg : *decl)
+                    addVariable(arg->name()->symbol(), arg->type());
             }
 
             FunctionContext & operator << (vm::Instruction const & ins) {
@@ -74,9 +79,9 @@ namespace kiddo::dolang {
                 return it->second;
             }
 
-            uint32_t addVariable(ast::Symbol name, uint32_t numSlots = 1) {
+            uint32_t addVariable(ast::Symbol name, ast::Type const * type) {
                 ASSERT(locals_.find(name) == locals_.end());
-                uint32_t slot = getFreeSlot(numSlots);
+                uint32_t slot = getFreeSlot(type->numSlots());
                 locals_[name] = slot;
                 return slot;
             }
