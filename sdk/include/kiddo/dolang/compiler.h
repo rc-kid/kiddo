@@ -45,6 +45,32 @@ namespace kiddo::dolang {
 
         uint32_t implicitCast(uint32_t slot, ast::Type const * from, ast::Type const * to);
 
+        class Label;
+
+        /** TODO */
+        class Context {
+        public:
+            Context(Compiler * c):
+                c_{c} {
+            }
+
+            ~Context() {
+                // Restore the parent context
+                UNIMPLEMENTED;
+            }
+
+            Label * breakLabel() const { return breakLabel_; }
+            Label * continueLabel() const { return continueLabel_; }
+
+        private:
+            Compiler * c_;
+            Context * parent_ = nullptr;
+
+            Label * breakLabel_ = nullptr;
+            Label * continueLabel_ = nullptr;
+        }; 
+
+
         /** Compile time function context
          */
         class FunctionContext {

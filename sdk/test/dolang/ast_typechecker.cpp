@@ -128,3 +128,13 @@ TEST(dolang, typechecker_break_inside_loop) {
     ast::Type const * fType = pgm.root()->child(0)->type();
     EXPECT(fType != nullptr);
 }
+
+TEST(dolang, typechecker_local_variable) {
+    ast::Program pgm = typecheck("fun f() -> num\n  let x: num = 42\n  return x\n");
+    EXPECT(! pgm.hasError());
+    ast::Type const * fType = pgm.root()->child(0)->type();
+    EXPECT(fType != nullptr);
+    EXPECT(fType->is<ast::Type::Function>());
+    EXPECT(fType->as<ast::Type::Function>()->returnType() == pgm.numType());
+
+}

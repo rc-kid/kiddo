@@ -36,7 +36,7 @@ namespace kiddo::dolang::ast {
             // CASE(TypeField)
             // CASE(TypeDecl)
             // CASE(EnumDecl)
-            // CASE(LetDecl)
+            CASE(LetDecl)
             CASE(Break)
             CASE(Continue)
             CASE(Return)
@@ -129,6 +129,25 @@ namespace kiddo::dolang::ast {
         }
         // and return
         return fType;
+    }
+
+    Type const * Typechecker::checkLetDecl(LetDecl * node) {
+        Type const * valueType = nullptr;
+        if (node->value() != nullptr)
+            valueType = TRY(checkNode(node->value()));
+        Type const * declaredType = nullptr;
+        if (node->typeAst() != nullptr)
+            declaredType = TRY(checkType(node->typeAst()));
+        else
+            declaredType = valueType;
+        if (declaredType == nullptr)
+            return error(node->loc(), "Let declaration must have either a type or a value");
+        // if both are present, verify that the value type is assignable to the declared type
+        if (! isAssignable(declaredType, valueType))
+            return error(node->loc(), STR("Declared type " << (*declaredType) << " is not assignable from value of type " << (*valueType)));
+        // always use the declared type now
+        TRY(ctx_->addVariable(node->name()->symbol(), node, declaredType));
+        return declaredType;
     }
 
     Type const * Typechecker::checkBreak(Break * node) {
