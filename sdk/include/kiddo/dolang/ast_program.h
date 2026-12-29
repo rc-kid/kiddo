@@ -101,6 +101,15 @@ namespace kiddo::dolang::ast {
            return i->second;
         }
 
+        Type const * getOrCreateArrayType(Type const * elementType) {
+            auto i = arrays_.find(elementType);
+            if (i == arrays_.end()) {
+                Type::Array * x = new Type::Array{elementType};
+                i = arrays_.insert(std::make_pair(elementType, x)).first;
+            }
+            return i->second;
+        }
+
         Type::Function const * functionType(Type const * ret, std::vector<Type const *> args) {
             Type::Function candidate{ret, std::move(args)};
             auto i = functions_.find(&candidate);
@@ -155,6 +164,7 @@ namespace kiddo::dolang::ast {
         Type const * text_;
 
         std::unordered_map<Symbol, Type::Named *> named_;
+        std::unordered_map<Type const *, Type::Array *> arrays_;
         std::unordered_set<Type::Function *, Type::Function::Hash, Type::Function::Eq> functions_;
     }; 
 

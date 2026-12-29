@@ -19,7 +19,7 @@ namespace kiddo::dolang::ast {
             CASE(Number)
             CASE(Boolean)
             CASE(Text)
-            // CASE(ArrayLiteral)
+            CASE(ArrayLiteral)
             // CASE(TupleItem)
             // CASE(TupleLiteral)
             // CASE(MapItem)
@@ -73,6 +73,8 @@ namespace kiddo::dolang::ast {
     }
 
     Type const * Typechecker::checkBlock(Block * node) {
+        // open new context for variables within the block
+        Context ctx{this};
         for (Node * child : * node)
             TRY(checkNode(child));
         return pgm_.voidType();
@@ -92,6 +94,21 @@ namespace kiddo::dolang::ast {
 
     Type const * Typechecker::checkText([[maybe_unused]] Text * node) {
         return pgm_.textType();
+    }
+
+    Type const * Typechecker::checkArrayLiteral(ArrayLiteral * node) {
+        if (node->numChildren() == 0)
+            UNIMPLEMENTED; // this requires hint from the context which we do not have yet
+        Type const * elementType = nullptr;
+        for (auto * e : *node) {
+            auto t = TRY(checkNode(e));
+            if (elementType == nullptr) {
+                elementType = t;
+            } else if (elementType != t) {
+                return error(node->loc(), "Incompatible element types in array literal");
+            }
+        }
+        return pgm_.getOrCreateArrayType(elementType);
     }
 
     Type const * Typechecker::checkArg(Arg * node) {
@@ -258,6 +275,7 @@ namespace kiddo::dolang::ast {
         switch (node->kind()) {
 #define CASE(TYPE) case TYPE::KIND: t = checkType ## TYPE(static_cast<ast::TYPE *>(node)); break;
                 CASE(Identifier)
+                CASE(ArrayType)
 
 #undef CASE
             default:
@@ -275,6 +293,10 @@ namespace kiddo::dolang::ast {
         return result;
     }
 
+    Type const * Typechecker::checkTypeArrayType(ArrayType * node) {
+        auto elementType = TRY(checkType(node->elementType()));
+        return pgm_.getOrCreateArrayType(elementType);
+    }
 
     // patterns
 

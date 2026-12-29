@@ -91,9 +91,21 @@ namespace kiddo::dolang::ast {
         static constexpr TypeKind KIND = TypeKind::Array;
 
         void printTo(Writer & w) const override {
-            UNIMPLEMENTED;
+            w << "[" << *elementType_ << "]";
         }
 
+        Type const * elementType() const { return elementType_; }
+
+    private:
+
+        Array(Type const * elementType):
+            Type{KIND},
+            elementType_{elementType} {
+        }
+
+        Type const * elementType_ = nullptr;
+
+        friend class Program;
     }; 
 
     class Type::Map : public Type {

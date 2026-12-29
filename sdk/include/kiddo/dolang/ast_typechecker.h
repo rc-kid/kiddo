@@ -6,6 +6,10 @@
 
 namespace kiddo::dolang::ast {
 
+    /** doLang typechecker 
+     
+        Determines type for every AST node. If type cannot be found, the offending node is left with nullptr and the ast::Program is marked as having an error together with the error message and location. Modifiers the program and its associated AST in place. 
+    */
     class Typechecker {
     public:
 
@@ -19,6 +23,10 @@ namespace kiddo::dolang::ast {
 
         class LoopGuard;
 
+        /** Typechecker context. 
+         
+            Provides information about local variables (and their liveness & types), current function and the availability of break and continue statements. Contexts are nested per function and per block scope so that variables are only visible in the scope they are defined in. Contexts are created and destroyed in RAII fashion as the typechecker traverses the AST, hence all contexts live on stack, and the typechecker has pointer to the current context at all times. 
+         */
         class Context {
         public:
 
@@ -136,6 +144,7 @@ namespace kiddo::dolang::ast {
         Type const * checkNumber(Number * node);
         Type const * checkBoolean(Boolean * node);
         Type const * checkText(Text * node);
+        Type const * checkArrayLiteral(ArrayLiteral * node);
         Type const * checkArg(Arg * node);
         Type const * checkFunction(Function * node);
         Type const * checkLetDecl(LetDecl * node);
@@ -153,6 +162,7 @@ namespace kiddo::dolang::ast {
 
         Type const * checkType(Node * node);
         Type const * checkTypeIdentifier(Identifier * node);
+        Type const * checkTypeArrayType(ArrayType * node);
 
 
         /** Pattern typechecks

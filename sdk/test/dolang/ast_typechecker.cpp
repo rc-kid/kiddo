@@ -20,7 +20,6 @@ namespace {
         return pgm;
     }
 
-
 }
 
 TEST(dolang, typechecker_emptyProgram) {
@@ -136,5 +135,32 @@ TEST(dolang, typechecker_local_variable) {
     EXPECT(fType != nullptr);
     EXPECT(fType->is<ast::Type::Function>());
     EXPECT(fType->as<ast::Type::Function>()->returnType() == pgm.numType());
+}
 
+TEST(dolang, typechecker_nested_scopes) {
+    ast::Program pgm = typecheck("fun f() -> num\n  let x: num = 42\n  if true then\n    let y: num = x\n    return y\n  else\n    return x\n");
+    EXPECT(! pgm.hasError());
+    ast::Type const * fType = pgm.root()->child(0)->type();
+    EXPECT(fType != nullptr);
+    EXPECT(fType->is<ast::Type::Function>());
+    EXPECT(fType->as<ast::Type::Function>()->returnType() == pgm.numType());
+}
+
+TEST(dolang, typechecker_nested_scopes_invalid) {
+    ast::Program pgm = typecheck("fun f() -> num\n  let x: num = 42\n  if true then\n    let y: num = x\n    return y\n  else\n    return y\n", true);
+    EXPECT(pgm.hasError());
+    EXPECT(pgm.errorMessage() == "Unknown variable y");
+    EXPECT(pgm.errorLocation() == ast::Location{7, 12});
+}
+
+TEST(dolang, typechecker_array_literal) {
+    {
+        ast::Program pgm = typecheck("fun f() -> [num]\n  return [1, 2, 3]\n");
+        EXPECT(! pgm.hasError());
+        ast::Type const * fType = pgm.root()->child(0)->type();
+        EXPECT(fType != nullptr);
+        EXPECT(fType->is<ast::Type::Function>());
+        EXPECT(fType->as<ast::Type::Function>()->returnType()->is<ast::Type::Array>());
+        EXPECT(fType->as<ast::Type::Function>()->returnType()->as<ast::Type::Array>()->elementType() == pgm.numType());
+    }
 }
