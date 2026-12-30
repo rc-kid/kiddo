@@ -681,17 +681,6 @@ namespace kiddo::dolang::ast {
 
         Identifier * name() const { return name_; }
 
-        /** Adds a variable to the function's list of variables.
-         */
-        void addVariable(Node * variable) {
-            ASSERT(variable != nullptr);
-            variables_.push_back(variable);
-        }
-
-        /** Returns the iterable list of variables declared in the function body.
-         */
-        std::vector<Node *> const & variables() const { return variables_; }
-
     protected:
 
         Function(Kind kind, Location loc, std::unique_ptr<Identifier> name): 
@@ -709,8 +698,6 @@ namespace kiddo::dolang::ast {
     private:
         Identifier * name_ = nullptr;
 
-        // a non-owning list of variables declared in the function body. This is filled by the typechecker and later used by compiler to allocate local variable slots.
-        std::vector<Node *> variables_;
     }; 
 
     /** Method. 

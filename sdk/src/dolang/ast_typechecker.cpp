@@ -31,7 +31,7 @@ namespace kiddo::dolang::ast {
             CASE(Function)
             // CASE(Method)
             // CASE(UseDecl)
-            // CASE(GlobalDecl)
+            CASE(GlobalDecl)
             CASE(ConstDecl)
             // CASE(TypeField)
             // CASE(TypeDecl)
@@ -149,6 +149,8 @@ namespace kiddo::dolang::ast {
     }
 
     Type const * Typechecker::checkVarDecl(VarDecl * node) {
+        // TODO decide whether declarations without a value (let x : num) are allowed. If they are, the compiler must initialize them to a default value, if not, this should be a proper error (perhaps already in the parser)
+        ASSERT(node->value() != nullptr);
         Type const * valueType = nullptr;
         if (node->value() != nullptr)
             valueType = TRY(checkNode(node->value()));
@@ -162,21 +164,21 @@ namespace kiddo::dolang::ast {
         // if both are present, verify that the value type is assignable to the declared type
         if (! isAssignable(declaredType, valueType))
             return error(node->loc(), STR("Declared type " << (*declaredType) << " is not assignable from value of type " << (*valueType)));
+        // always use the declared type now
+        TRY(ctx_->addVariable(node->name()->symbol(), node, declaredType));
         return declaredType;
     }
 
+    Type const * Typechecker::checkGlobalDecl(GlobalDecl * node) {
+        return TRY(checkVarDecl(node));
+    }
+
     Type const * Typechecker::checkConstDecl(ConstDecl * node) {
-        Type const * result = TRY(checkVarDecl(node));
-        // always use the declared type now
-        TRY(ctx_->addVariable(node->name()->symbol(), node, result));
-        return result;
+        return TRY(checkVarDecl(node));
     }
 
     Type const * Typechecker::checkLetDecl(LetDecl * node) {
-        Type const * result = TRY(checkVarDecl(node));
-        // always use the declared type now
-        TRY(ctx_->addVariable(node->name()->symbol(), node, result));
-        return result;
+        return TRY(checkVarDecl(node));
     }
 
     Type const * Typechecker::checkBreak(Break * node) {

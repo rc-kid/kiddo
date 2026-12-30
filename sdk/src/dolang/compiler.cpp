@@ -24,8 +24,8 @@ namespace kiddo::dolang {
             CASE(Function)
             // CASE(Method)
             // CASE(UseDecl)
-            // CASE(GlobalDecl)
-            // CASE(ConstDecl)
+            CASE(GlobalDecl)
+            CASE(ConstDecl)
             // CASE(TypeField)
             // CASE(TypeDecl)
             // CASE(EnumDecl)
@@ -47,7 +47,7 @@ namespace kiddo::dolang {
             // CASE(As)
             // CASE(Member)
             // CASE(CallArg)
-            // CASE(Call)
+            CASE(Call)
             // CASE(OrElse)
             // CASE(ArrayPattern)
             // CASE(TuplePattern)
@@ -65,11 +65,45 @@ namespace kiddo::dolang {
    }
 
     void Compiler::compileProgram() {
-        for (ast::Node * child : *pgm_.root())
-            compile(child);
+        // first make sure we have all top-level declarations processed so that we can resolve the symbols and types properly
+        { 
+            Context staticInitializer{this, nullptr};
+            for (ast::Node * child : *pgm_.root()) {
+                switch (child->kind()) {
+                    case ast::Kind::GlobalDecl:
+                    case ast::Kind::ConstDecl: {
+                        ast::VarDecl const * decl = static_cast<ast::VarDecl const *>(child);
+                        uint32_t globalSlot = globalSlots_;
+                        globals_[decl->name()->symbol()] = SlotInfo(globalSlot, decl->type());
+                        globalSlots_ += decl->type()->numSlots();
+                        // also ensure that we run the initializer expression, i.e. we need to compile it to the static init function
+                        uint32_t slot = compile(decl->value());
+                        *f_ << Instruction::STORE_GLOBAL(slot, globalSlot);
+                        f_->resetTemporaries();
+                        break;
+                    }
+                    default:
+                        break;
+                }; 
+            }
+            *f_ << Instruction::RET();
+        }
+        // and now compile the rest
+        for (ast::Node * child : *pgm_.root()) {
+            switch (child->kind()) {
+                // already compiled in the static initializer above
+                case ast::Kind::GlobalDecl:
+                case ast::Kind::ConstDecl:
+                    break;
+                default:
+                    compile(child);
+            }
+        }
     }
 
     uint32_t Compiler::compileBlock(ast::Block const * n) {
+        // the block may be entered with temporaries that are no longer needed (e.g. the condition of if and while), release them so that the first statement can declare local variables
+        f_->resetTemporaries();
         for (ast::Node * child : *n) {
             compile(child);
             f_->resetTemporaries();
@@ -78,7 +112,16 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileIdentifier(ast::Identifier const * n) {
-        return f_->getVariableSlot(n->symbol());
+        uint32_t result = f_->getVariableSlot(n->symbol());
+        if (result == INVALID_SLOT) {
+            uint32_t globalSlot = getGlobalSlot(n->symbol());
+            if (globalSlot != INVALID_SLOT) {
+                result = f_->getTempSlot(n->type());
+                *f_ << Instruction::LOAD_GLOBAL(result, globalSlot);
+            }
+        }
+        ASSERT(result != INVALID_SLOT);
+        return result;
     }
 
     uint32_t Compiler::compileNumber(ast::Number const * n) {
@@ -104,9 +147,25 @@ namespace kiddo::dolang {
         return INVALID_SLOT;
     }
 
+    uint32_t Compiler::compileGlobalDecl([[maybe_unused]] ast::GlobalDecl const * n) {
+        // globals are only allowed at the top level, where compileProgram() compiles them to the static initializer
+        UNREACHABLE;
+        return INVALID_SLOT;
+    }
+
+    uint32_t Compiler::compileConstDecl(ast::ConstDecl const * n) {
+        // this is always a local constant, top-level ones are compiled to the static initializer by compileProgram()
+        uint32_t slot = f_->addVariable(n->name()->symbol(), n->type());
+        // TODO should be compileTo
+        auto value = compile(n->value());
+        *f_ << Instruction::MOV(slot, value);
+        return INVALID_SLOT;
+    }
+
     uint32_t Compiler::compileLetDecl(ast::LetDecl const * n) {
-        // the slot for the variable is already reserved in the context, so we simply need to compile the initializer and store it in the variable's slot
-        uint32_t slot = f_->getVariableSlot(n->name()->symbol());
+        // add slot for the vartiable
+        uint32_t slot = f_->addVariable(n->name()->symbol(), n->type());
+        // TODO should be compileTo
         auto value = compile(n->value());
         *f_ << Instruction::MOV(slot, value);
         return INVALID_SLOT;
@@ -205,6 +264,10 @@ namespace kiddo::dolang {
         return result;
     }
 
+    uint32_t Compiler::compileCall(ast::Call const * n) {
+        UNIMPLEMENTED;
+    }
+
     // LValue compilation
 
     Compiler::LValue Compiler::compileLValue(ast::Node const * node) {
@@ -212,6 +275,12 @@ namespace kiddo::dolang {
             case ast::Kind::Identifier: {
                 auto * id = static_cast<ast::Identifier const *>(node);
                 auto slot = f_->getVariableSlot(id->symbol());
+                if (slot == INVALID_SLOT) {
+                    uint32_t globalSlot = getGlobalSlot(id->symbol());
+                    if (globalSlot != INVALID_SLOT)
+                        return LValue::global(globalSlot);
+                }
+                ASSERT(slot != INVALID_SLOT);
                 return LValue::local(slot);
             }
             case ast::Kind::Member:
@@ -223,6 +292,11 @@ namespace kiddo::dolang {
 
     void Compiler::store(ast::Node * dest, ast::Node * src) {
         auto target = compileLValue(dest);
+        if (dest->type() == src->type() && target.kind() == LValue::Kind::Local) {
+            // we can optimize this case by simply moving the value from one slot to another
+            compileTo(src, target.slot());
+            return;
+        }
         auto value = compile(src);
         // emit casts if necessary
         value = implicitCast(value, src->type(), dest->type());
@@ -236,8 +310,16 @@ namespace kiddo::dolang {
                         UNIMPLEMENTED;
                 }
                 break;
-            case LValue::Kind::Global:
-                UNIMPLEMENTED;
+            case LValue::Kind::Global: {
+                switch (dest->type()->numSlots()) {
+                    case 1:
+                        *f_ << Instruction::STORE_GLOBAL(value, target.slot());
+                        break;
+                    default:
+                        UNIMPLEMENTED;
+                }
+                break;
+            }
             case LValue::Kind::Pointer:
                 UNIMPLEMENTED;
         }

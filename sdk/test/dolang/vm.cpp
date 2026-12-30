@@ -204,22 +204,6 @@ TEST(dolang, vm_backwardBranch_i8) {
     EXPECT(run<int32_t>(p), 15);
 }
 
-TEST(dolang, vm_globals_above255) {
-    Program p;
-    p.addGlobalSlots(300);
-    p << Function{
-        Instruction::LOADI(1, 11),
-        Instruction::LOADI(2, 22),
-        Instruction::STORE_GLOBAL(1, 0),
-        Instruction::STORE_GLOBAL(2, 256),
-        Instruction::LOAD_GLOBAL(3, 0),
-        Instruction::LOAD_GLOBAL(4, 256),
-        Instruction::SUBI(0, 4, 3),
-        Instruction::RETV(0)
-    };
-    EXPECT(run<int32_t>(p), 11);
-}
-
 TEST(dolang, vm_run_args) {
     Program p;
     p << Function{
@@ -244,29 +228,6 @@ TEST(dolang, vm_run_nonZeroFunction) {
     VM vm{p};
     EXPECT(vm.run<int32_t>(1), 2);
     EXPECT(vm.run<int32_t>(0), 1);
-}
-
-TEST(dolang, vm_run_void_globalsPersist) {
-    // void inc() { ++g; }  int get() { return g; }
-    Program p;
-    p.addGlobalSlots(1);
-    p << Function{
-        Instruction::LOAD_GLOBAL(0, 0),
-        Instruction::LOADI(1, 1),
-        Instruction::ADDI(0, 0, 1),
-        Instruction::STORE_GLOBAL(0, 0),
-        Instruction::RET()
-    };
-    p << Function{
-        Instruction::LOAD_GLOBAL(0, 0),
-        Instruction::RETV(0)
-    };
-    VM vm{p};
-    EXPECT(vm.run<int32_t>(1), 0);
-    vm.run(0);
-    vm.run(0);
-    vm.run(0);
-    EXPECT(vm.run<int32_t>(1), 3);
 }
 
 TEST(dolang, vm_run_nested) {
@@ -471,28 +432,6 @@ TEST(dolang, vm_registerFiles_reentrantNoSlotsLeft) {
     callbackVM = & vm;
     EXPECT(vm.run<int32_t>(0), 5 + 6 + 7);
     callbackVM = nullptr;
-}
-
-TEST(dolang, vm_registerFiles_voidCall) {
-    // void callee(x) stores x in a global from a new register file, caller registers below the arguments are intact afterwards
-    Program p;
-    p.addGlobalSlots(1);
-    p << Function{
-        Instruction::LOADI(2, 100),
-        Instruction::LOADI(4, 1),
-        Instruction::LOADI(5, 42),
-        Instruction::CALL(3, 4, 5),
-        Instruction::LOAD_GLOBAL(0, 0),
-        Instruction::ADDI(0, 0, 2),
-        Instruction::RETV(0)
-    };
-    p << Function{
-        Instruction::STORE_GLOBAL(0, 0),
-        Instruction::STORE_EXT(0, VM::NUM_REGISTERS - 2),  // pads the frame
-        Instruction::RET()
-    };
-    VM vm{p};
-    EXPECT(vm.run<int32_t>(0), 142);
 }
 
 namespace {

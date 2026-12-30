@@ -1,5 +1,9 @@
 - let x : num = 67 -- is the value always necessary? Or should we allow let x : num alone ? 
 - when function returns something that is by reference, should it be assignable? 
+- functions should have local slots map for GC (maybe temps too, or maybe use explicit safepoints)
+
+- function call in eval tests
+- recurive function in compiler tests
 
 # Checklist
 

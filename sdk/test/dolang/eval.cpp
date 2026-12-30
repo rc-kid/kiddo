@@ -21,7 +21,10 @@ namespace {
         auto program = Compiler::compile(pgm);
         ASSERT(program != nullptr);
         vm::VM vm{*program};
-        return vm.run<RET>(0);
+        // explicitly run the static initializers
+        vm.runStaticInitializer();
+        // call the last function in the program
+        return vm.run<RET>(program->numFunctions() - 1);
     }
 }
 
@@ -56,3 +59,41 @@ TEST(dolang, eval_assignment) {
     EXPECT(eval<float>("fun f() -> num\n  let x: num = 0\n  x = 42\n  return x\n"), 42.0f);
     EXPECT(eval<float>("fun f() -> num\n  let x: num = 0\n  let y: num = 0\n  x = 42\n  y = x + 1\n  return y\n"), 43.0f);
 }
+
+TEST(dolang, global_variable_read) {
+    EXPECT(eval<float>("global x : num = 42\nfun f() -> num\n  return x\n"), 42.0f);
+}
+
+TEST(dolang, global_variable_write) {
+    EXPECT(eval<float>("global x : num = 5\nfun f() -> num\n  x = 67\n  return x\n"), 67.0f);
+}
+
+TEST(dolang, eval_const_global) {
+    EXPECT(eval<float>("const x : num = 42\nfun f() -> num\n  return x\n"), 42.0f);
+    // globals and constants can be initialized from the previous ones
+    EXPECT(eval<float>("const x : num = 40\nglobal y : num = x + 2\nfun f() -> num\n  return y\n"), 42.0f);
+}
+
+TEST(dolang, eval_const_local) {
+    EXPECT(eval<float>("fun f() -> num\n  const x : num = 42\n  return x\n"), 42.0f);
+}
+
+TEST(dolang, eval_declaration_first_in_block) {
+    // the temporary used by the condition must be released before the body declares its variables
+    EXPECT(eval<float>("fun f() -> num\n  if true then\n    let x : num = 1\n    return x\n  return 2\n"), 1.0f);
+    EXPECT(eval<float>("fun f() -> num\n  if false then\n    return 1\n  else\n    let x : num = 2\n    return x\n"), 2.0f);
+    EXPECT(eval<float>("fun f() -> num\n  while true do\n    let x : num = 1\n    return x\n  return 2\n"), 1.0f);
+    EXPECT(eval<float>("fun f() -> num\n  if true then\n    const x : num = 1\n    return x\n  return 2\n"), 1.0f);
+}
+
+TEST(dolang, eval_assignment_reads_target) {
+    // the assigned variable must not be overwritten before the whole right hand side is evaluated
+    EXPECT(eval<float>("fun f() -> num\n  let x : num = 5\n  x = x - 1\n  return x\n"), 4.0f);
+    EXPECT(eval<float>("fun f() -> num\n  let x : num = 5\n  x = 1 - x\n  return x\n"), -4.0f);
+}
+
+/*
+TEST(dolang, eval_function_call) {
+    EXPECT(eval<float>("fun f() -> num\n  return 42\nfun g() -> num\n  return f()\n"), 42.0f);
+}
+    */

@@ -11,6 +11,7 @@
 
 namespace kiddo::dolang::ast {
 
+    class Node;
     class Block;
 
     /** AST Program and all of its associated metadata. 
@@ -120,6 +121,11 @@ namespace kiddo::dolang::ast {
             return result;
         }
 
+        /** Adds global declaration to the program. 
+         */
+        void addGlobalDeclaration(Node * decl) {
+            globals_.push_back(decl);
+        }
 
        //@}
 
@@ -166,6 +172,8 @@ namespace kiddo::dolang::ast {
         std::unordered_map<Symbol, Type::Named *> named_;
         std::unordered_map<Type const *, Type::Array *> arrays_;
         std::unordered_set<Type::Function *, Type::Function::Hash, Type::Function::Eq> functions_;
+        // non-ownling list of global declarations so that we can determine how many global slots we need
+        std::vector<Node*> globals_; 
     }; 
 
 

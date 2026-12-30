@@ -26,8 +26,20 @@ namespace kiddo::dolang {
 
         static constexpr uint32_t INVALID_SLOT = static_cast<uint32_t>(-1);
 
+        static constexpr ast::Function * STATIC_INITIALIZER = nullptr; 
+
         class Label;
         class LoopGuard;
+
+        class SlotInfo {
+        public:
+            uint32_t index;
+            ast::Type const * type;
+
+            SlotInfo(): index{INVALID_SLOT}, type{nullptr} { }
+
+            SlotInfo(uint32_t index, ast::Type const * type): index{index}, type{type} { }
+        }; 
 
         /** Compiler context
          
@@ -40,25 +52,11 @@ namespace kiddo::dolang {
                 parent_{c->f_} 
             {
                 c_->f_ = this;
-                // add local arguments and local variables to the locals map
-                for (auto * arg : *ast) {
-                    locals_[arg->name()->symbol()] = localSlots_;
-                    localSlots_ += arg->type()->numSlots();
-                }
-                // and local variables 
-                for (auto * node : ast->variables()) {
-                    switch (node->kind()) {
-                        case ast::Kind::LetDecl:
-                        case ast::Kind::ConstDecl: {
-                            ast::VarDecl const * var = static_cast<ast::VarDecl const *>(node);
-                            locals_[var->name()->symbol()] = localSlots_;
-                            localSlots_ += var->type()->numSlots();
-                            break;
-                        }
-                        case ast::Kind::For:
-                            UNIMPLEMENTED;
-                        default:
-                            UNREACHABLE;
+                if (ast != STATIC_INITIALIZER) {
+                    // add local arguments to the locals map
+                    for (auto * arg : *ast) {
+                        locals_[arg->name()->symbol()] = SlotInfo(localSlots_, arg->type());
+                        localSlots_ += arg->type()->numSlots();
                     }
                 }
                 // update number of registers used by the function to include the local variables
@@ -66,8 +64,11 @@ namespace kiddo::dolang {
             }
 
             ~Context() {
-                // move the function proper into the program
-                c_->p_ << std::move(f_);
+                // move the function proper into the program, if the function came from the user (static initializers do not)
+                if (ast_ != STATIC_INITIALIZER)
+                     c_->p_ << std::move(f_);
+                else 
+                    c_->p_.setStaticInitializer(std::move(f_), c_->globalSlots_);
                 // restore the parent context
                 c_->f_ = parent_;
             }
@@ -82,13 +83,30 @@ namespace kiddo::dolang {
              */
             uint32_t getVariableSlot(ast::Symbol name) {
                 auto it = locals_.find(name);
-                ASSERT(it != locals_.end());
-                return it->second;
+                if (it == locals_.end())
+                    return INVALID_SLOT;
+                return it->second.index;
+            }
+
+            /** Adds variable to the function's local variables and returns the reserved slot.
+             */
+            uint32_t addVariable(ast::Symbol name, ast::Type const * type) {
+                ASSERT(tempSlots_ == 0); // we do not support adding local variables after temporaries have been allocated
+                ASSERT(locals_.find(name) == locals_.end());
+                uint32_t slot = localSlots_;
+                locals_[name] = SlotInfo(slot, type);
+                localSlots_ += type->numSlots();
+                f_.updateNumRegisters(localSlots_);
+                return slot;
             }
 
             /** Reserves temporary slot(s) for the given type. 
              */
             uint32_t getTempSlot(ast::Type const * type) {
+                if (type == c_->compileToType_) {
+                    c_->compileToType_ = nullptr;
+                    return c_->compileToSlot_;
+                }
                 uint32_t result = localSlots_ + tempSlots_;
                 ASSERT(result <= 255); // we do not support more than 256 registers for now
                 temp_.push_back(type);
@@ -128,7 +146,7 @@ namespace kiddo::dolang {
             Label * continueLabel_ = nullptr;
 
             // local variables and their slots
-            std::unordered_map<ast::Symbol, uint32_t> locals_;
+            std::unordered_map<ast::Symbol, SlotInfo> locals_;
             // number of local slots (after this is where we take temporary registers from)
             uint32_t localSlots_ = 0;
 
@@ -264,12 +282,28 @@ namespace kiddo::dolang {
 
         uint32_t compile(ast::Node const * node);
 
+        uint32_t compileTo(ast::Node const * node, uint32_t slot) {
+            ASSERT(compileToType_ == nullptr);
+            compileToType_ = node->type();
+            compileToSlot_ = slot;
+            uint32_t result = compile(node);
+            if (result != slot) {
+                // if the result is not in the requested slot, we need to move it there
+                *f_ << vm::Instruction::MOV(slot, result);
+                result = slot;
+            }
+            compileToType_ = nullptr;
+            return result;
+        }
+
         void compileProgram();
         uint32_t compileBlock(ast::Block const * n);
         uint32_t compileIdentifier(ast::Identifier const * n);
         uint32_t compileBoolean(ast::Boolean const * n);
         uint32_t compileNumber(ast::Number const * n);
         uint32_t compileFunction(ast::Function const * n);
+        uint32_t compileGlobalDecl(ast::GlobalDecl const * n);
+        uint32_t compileConstDecl(ast::ConstDecl const * n);
         uint32_t compileLetDecl(ast::LetDecl const * n);
         uint32_t compileBreak(ast::Break const * n);
         uint32_t compileContinue(ast::Continue const * n);
@@ -278,6 +312,7 @@ namespace kiddo::dolang {
         uint32_t compileAssign(ast::Assign const * n);
         uint32_t compileWhile(ast::While const * n);
         uint32_t compileBinaryOp(ast::BinaryOp const * n);
+        uint32_t compileCall(ast::Call const * n);
 
 
         LValue compileLValue(ast::Node const * node);
@@ -289,6 +324,12 @@ namespace kiddo::dolang {
 
         uint32_t implicitCast(uint32_t slot, ast::Type const * from, ast::Type const * to);
 
+        uint32_t getGlobalSlot(ast::Symbol name) {
+            auto it = globals_.find(name);
+            if (it == globals_.end())
+                return INVALID_SLOT;
+            return it->second.index;
+        }
 
         /** The typechecked program being compiled. 
          */
@@ -298,9 +339,18 @@ namespace kiddo::dolang {
          */
         vm::Program p_;
 
+        /** Mapping from global variables to their slot numbers and types. 
+         */
+        std::unordered_map<ast::Symbol, SlotInfo> globals_;
+        uint32_t globalSlots_ = 0;
+
         /** The context for the current function being compiled. 
          */
         Context * f_ = nullptr;
+
+
+        ast::Type const * compileToType_ = nullptr;
+        uint32_t compileToSlot_ = INVALID_SLOT;
 
     }; // dolang::Compiler
 

@@ -148,6 +148,7 @@ namespace kiddo::dolang::ast {
         Type const * checkArg(Arg * node);
         Type const * checkFunction(Function * node);
         Type const * checkVarDecl(VarDecl * node);
+        Type const * checkGlobalDecl(GlobalDecl * node);
         Type const * checkConstDecl(ConstDecl * node);
         Type const * checkLetDecl(LetDecl * node);
         Type const * checkBreak(Break * node);

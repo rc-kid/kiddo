@@ -84,6 +84,16 @@ namespace kiddo::dolang::vm {
             // TODO set cp_ once the program has a constant pool
         }
 
+        /** Runs the static initializer of the program.
+
+            This function should be called before running any other code to ensure that all global variables are properly initialized.
+         */
+        void runStaticInitializer() {
+            Function const * f = program_->staticInitializer();
+            if (f != nullptr)
+                runFunction(f, registers_->begin(), nullptr);
+        }
+
         VM(Program &&) = delete;
         VM(VM const &) = delete;
         VM & operator = (VM const &) = delete;

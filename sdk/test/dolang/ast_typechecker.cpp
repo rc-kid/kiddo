@@ -198,7 +198,7 @@ TEST(dolang, typechecker_local_assign) {
 }
 
 TEST(dolang, typechecker_const_assign_invalid) {
-    ast::Program pgm = typecheck("fun f() -> num\n  const x: num = 42\n  x = 43\n  return x\n", false);
+    ast::Program pgm = typecheck("fun f() -> num\n  const x: num = 42\n  x = 43\n  return x\n", true);
     EXPECT(pgm.hasError());
     EXPECT(pgm.errorMessage() == "Cannot assign to constant x");
     EXPECT(pgm.errorLocation() == ast::Location{3, 3});

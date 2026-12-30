@@ -129,7 +129,7 @@ TEST(dolang, compiler_while_conditionIsReevaluated) {
     EXPECT(sameFunction(program->function(0), vm::Function{
         Instruction::LOADI(0, 1),
         Instruction::BRIF(0, 2),    // after the loop
-        Instruction::LOADF(1, 1),
+        Instruction::LOADF(0, 1),    // reuses the register of the condition
         Instruction::BR(-4),        // back to the code calculating the condition, not just to the branch
         Instruction::RET()
     }));

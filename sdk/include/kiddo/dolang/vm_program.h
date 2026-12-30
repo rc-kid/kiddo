@@ -52,6 +52,14 @@ namespace kiddo::dolang::vm {
             numRegisters_{other.numRegisters_} {
         }
 
+        Function & operator = (Function && other) {
+            if (& other == this)
+                return *this;
+            instructions_ = std::move(other.instructions_);
+            numRegisters_ = other.numRegisters_;
+            return *this;
+        }
+
         void addInstruction(Instruction ins) {
             instructions_.push_back(ins);
         }
@@ -161,11 +169,15 @@ namespace kiddo::dolang::vm {
     class Program {
     public:
 
-        Program() = default;
+        Program() {
+            // make sure the default static initiakizer is a valid function that does nothing
+            staticInitializer_.addInstruction(Instruction::RET());
+        }
 
         Program(Program && other):
             functions_{std::move(other.functions_)},
             nativeFunctions_{std::move(other.nativeFunctions_)},
+            staticInitializer_{std::move(other.staticInitializer_)},
             numGlobalSlots_{other.numGlobalSlots_} {
         }
 
@@ -191,11 +203,6 @@ namespace kiddo::dolang::vm {
             return numGlobalSlots_;
         }
 
-        // TODO remove this and replace with proper global variable metadata.
-        void addGlobalSlots(uint32_t num) {
-            numGlobalSlots_ += num;
-        }
-
         Program & operator << (Function function) {
             functions_.emplace_back(std::move(function));
             return *this;
@@ -206,9 +213,21 @@ namespace kiddo::dolang::vm {
             return *this;
         }
 
+        /** Returns the static initializer function. 
+         */
+        Function const * staticInitializer() const { return & staticInitializer_; }
+
+        void setStaticInitializer(Function f, uint32_t numGlobalSlots) { 
+            staticInitializer_ = std::move(f); 
+            numGlobalSlots_ = numGlobalSlots;
+        }
+
     private:
+
         std::vector<Function> functions_;
         std::vector<NativeFunction> nativeFunctions_;
+        // function containing the static initialization code
+        Function staticInitializer_; 
         uint32_t numGlobalSlots_ = 0;
     };
 

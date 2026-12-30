@@ -85,9 +85,6 @@ namespace kiddo::dolang::ast {
             result->setTypeAst(TRY(TYPE()));
         if (condPop(TokenKind::opAssign))
             result->setValue(TRY(EXPR()));
-        // add the constant to the current function's list of variables
-        if (f_ != nullptr)
-            f_->addVariable(result.get());
         return result;
     }
 
@@ -225,10 +222,6 @@ namespace kiddo::dolang::ast {
             result->setTypeAst(TRY(TYPE()));
         if (condPop(TokenKind::opAssign))
             result->setValue(TRY(EXPR()));
-        // add the variable to the current function's list of variables
-        if (f_ != nullptr)
-            f_->addVariable(result.get());
-
         return result;
     }
 
