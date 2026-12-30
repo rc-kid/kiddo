@@ -120,6 +120,15 @@ namespace kiddo::dolang {
                 return result;
             }
 
+            /** Clears the teporary mapping, allowing slot reuse. 
+             
+                This can safely be called after each statement as statements can only communicate with each other via local variables, which are not affected by this.
+             */
+            void resetTemporaries() {
+                temp_.clear();
+                tempSlots_ = 0;
+            }
+
             /** Adds an instruction to the current function.
              */
             Context & operator << (vm::Instruction const & ins) {

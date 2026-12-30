@@ -104,9 +104,9 @@ TEST(dolang, compiler_ifElse) {
         Instruction::BRIF(0, 2),    // to the else case
         Instruction::LOADF(1, 1),
         Instruction::BR(1),         // after the else case
-        Instruction::LOADF(2, 2),
-        Instruction::LOADF(3, 3),
-        Instruction::RETV(3)
+        Instruction::LOADF(1, 2),
+        Instruction::LOADF(1, 3),
+        Instruction::RETV(1)
     }));
 }
 

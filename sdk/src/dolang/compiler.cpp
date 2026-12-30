@@ -65,12 +65,15 @@ namespace kiddo::dolang {
    }
 
     void Compiler::compileProgram() {
-        compile(pgm_.root());
+        for (ast::Node * child : *pgm_.root())
+            compile(child);
     }
 
     uint32_t Compiler::compileBlock(ast::Block const * n) {
-        for (ast::Node * child : *n)
+        for (ast::Node * child : *n) {
             compile(child);
+            f_->resetTemporaries();
+        }
         return INVALID_SLOT;
     }
 
