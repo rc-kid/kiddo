@@ -157,6 +157,11 @@ INS(BRGTEF, Reg_Reg_I8,
         pc_ += ins.imm_i8();
 )
 
+/** Copies value from one register to another.
+ */
+INS(MOV, Reg_Reg,
+    r<uint32_t>(ins.target()) = r<uint32_t>(ins.source1());
+)
 
 /** Loads an integer immediate value into an integer register. 
  

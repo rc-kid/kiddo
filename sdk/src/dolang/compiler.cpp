@@ -29,7 +29,7 @@ namespace kiddo::dolang {
             // CASE(TypeField)
             // CASE(TypeDecl)
             // CASE(EnumDecl)
-            // CASE(LetDecl)
+            CASE(LetDecl)
             CASE(Break)
             CASE(Continue)
             CASE(Return)
@@ -38,7 +38,7 @@ namespace kiddo::dolang {
             // CASE(Match)
             CASE(While)
             // CASE(For)
-            // CASE(Assign)
+            CASE(Assign)
             // CASE(Test)
             // CASE(Write)
             CASE(BinaryOp)
@@ -104,6 +104,14 @@ namespace kiddo::dolang {
         return INVALID_SLOT;
     }
 
+    uint32_t Compiler::compileLetDecl(ast::LetDecl const * n) {
+        // the slot for the variable is already reserved in the context, so we simply need to compile the initializer and store it in the variable's slot
+        uint32_t slot = f_->getVariableSlot(n->name()->symbol());
+        auto value = compile(n->value());
+        *f_ << Instruction::MOV(slot, value);
+        return INVALID_SLOT;
+    }
+
     uint32_t Compiler::compileBreak(ast::Break const * n) {
         ASSERT(f_->breakLabel() != nullptr);
         *f_ << Instruction::BR(f_->breakLabel()->use());
@@ -142,6 +150,11 @@ namespace kiddo::dolang {
             compile(n->elseCase());
         // no need to jump to after if, we just fall through to it
         afterIf.set();
+        return INVALID_SLOT;
+    }
+
+    uint32_t Compiler::compileAssign(ast::Assign const * n) {
+        store(n->dest(), n->src());
         return INVALID_SLOT;
     }
 
@@ -190,6 +203,44 @@ namespace kiddo::dolang {
             UNIMPLEMENTED;
         }
         return result;
+    }
+
+    // LValue compilation
+
+    Compiler::LValue Compiler::compileLValue(ast::Node const * node) {
+        switch (node->kind()) {
+            case ast::Kind::Identifier: {
+                auto * id = static_cast<ast::Identifier const *>(node);
+                auto slot = f_->getVariableSlot(id->symbol());
+                return LValue::local(slot);
+            }
+            case ast::Kind::Member:
+                UNIMPLEMENTED;
+            default:
+                UNREACHABLE;
+        }
+    }
+
+    void Compiler::store(ast::Node * dest, ast::Node * src) {
+        auto target = compileLValue(dest);
+        auto value = compile(src);
+        // emit casts if necessary
+        value = implicitCast(value, src->type(), dest->type());
+        switch (target.kind()) {
+            case LValue::Kind::Local:
+                switch (dest->type()->numSlots()) {
+                    case 1:
+                        *f_ << Instruction::MOV(target.slot(), value);
+                        break;
+                    default:
+                        UNIMPLEMENTED;
+                }
+                break;
+            case LValue::Kind::Global:
+                UNIMPLEMENTED;
+            case LValue::Kind::Pointer:
+                UNIMPLEMENTED;
+        }
     }
 
     uint32_t Compiler::implicitCast(uint32_t slot, ast::Type const * from, ast::Type const * to) {

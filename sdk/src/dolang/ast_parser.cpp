@@ -310,7 +310,7 @@ namespace kiddo::dolang::ast {
             case TokenKind::opMulAssign:
             case TokenKind::opDivAssign: {
                 auto assign = std::make_unique<ast::Assign>(pop(), std::move(result));
-                assign->setRight(TRY(EXPR()));
+                assign->setSrc(TRY(EXPR()));
                 return assign;
             }
             default:

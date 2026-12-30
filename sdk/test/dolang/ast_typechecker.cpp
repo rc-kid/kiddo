@@ -187,3 +187,19 @@ TEST(dolang, typechecker_array_literal) {
         EXPECT(fType->as<ast::Type::Function>()->returnType()->as<ast::Type::Array>()->elementType() == pgm.numType());
     }
 }
+
+TEST(dolang, typechecker_local_assign) {
+    ast::Program pgm = typecheck("fun f() -> num\n  let x: num = 42\n  x = 43\n  return x\n");
+    EXPECT(! pgm.hasError());
+    ast::Type const * fType = pgm.root()->child(0)->type();
+    EXPECT(fType != nullptr);
+    EXPECT(fType->is<ast::Type::Function>());
+    EXPECT(fType->as<ast::Type::Function>()->returnType() == pgm.numType());
+}
+
+TEST(dolang, typechecker_const_assign_invalid) {
+    ast::Program pgm = typecheck("fun f() -> num\n  const x: num = 42\n  x = 43\n  return x\n", false);
+    EXPECT(pgm.hasError());
+    EXPECT(pgm.errorMessage() == "Cannot assign to constant x");
+    EXPECT(pgm.errorLocation() == ast::Location{3, 3});
+}

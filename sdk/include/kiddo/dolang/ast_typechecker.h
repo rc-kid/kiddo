@@ -147,6 +147,8 @@ namespace kiddo::dolang::ast {
         Type const * checkArrayLiteral(ArrayLiteral * node);
         Type const * checkArg(Arg * node);
         Type const * checkFunction(Function * node);
+        Type const * checkVarDecl(VarDecl * node);
+        Type const * checkConstDecl(ConstDecl * node);
         Type const * checkLetDecl(LetDecl * node);
         Type const * checkBreak(Break * node);
         Type const * checkContinue(Continue * node);
@@ -154,6 +156,7 @@ namespace kiddo::dolang::ast {
         Type const * checkIf(If * node);
         Type const * checkWhile(While * node);
         Type const * checkFor(For * node);
+        Type const * checkAssign(Assign * node);
         Type const * checkTest(Test * node);
         Type const * checkBinaryOp(BinaryOp * node);
         Type const * checkCall(Call * node);
@@ -173,6 +176,10 @@ namespace kiddo::dolang::ast {
 
 
         bool isAssignable(Type const * to, Type const * from) const;
+
+        /** Returns true if already typechecked value is l-value, ie. can be assigned to.
+         */
+        Type const * checkLValue(Node * node);
 
         /** Returns true if given type can be implicitly converted to boolean, i.e. if it can be used in conditional expressions. 
          */

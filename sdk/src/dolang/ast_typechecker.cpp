@@ -32,7 +32,7 @@ namespace kiddo::dolang::ast {
             // CASE(Method)
             // CASE(UseDecl)
             // CASE(GlobalDecl)
-            // CASE(ConstDecl)
+            CASE(ConstDecl)
             // CASE(TypeField)
             // CASE(TypeDecl)
             // CASE(EnumDecl)
@@ -45,7 +45,7 @@ namespace kiddo::dolang::ast {
             // CASE(Match)
             CASE(While)
             CASE(For)
-            // CASE(Assign)
+            CASE(Assign)
             CASE(Test)
             // CASE(Write)
             CASE(BinaryOp)
@@ -148,7 +148,7 @@ namespace kiddo::dolang::ast {
         return fType;
     }
 
-    Type const * Typechecker::checkLetDecl(LetDecl * node) {
+    Type const * Typechecker::checkVarDecl(VarDecl * node) {
         Type const * valueType = nullptr;
         if (node->value() != nullptr)
             valueType = TRY(checkNode(node->value()));
@@ -158,13 +158,25 @@ namespace kiddo::dolang::ast {
         else
             declaredType = valueType;
         if (declaredType == nullptr)
-            return error(node->loc(), "Let declaration must have either a type or a value");
+            return error(node->loc(), "Variable declaration must have either a type or a value");
         // if both are present, verify that the value type is assignable to the declared type
         if (! isAssignable(declaredType, valueType))
             return error(node->loc(), STR("Declared type " << (*declaredType) << " is not assignable from value of type " << (*valueType)));
-        // always use the declared type now
-        TRY(ctx_->addVariable(node->name()->symbol(), node, declaredType));
         return declaredType;
+    }
+
+    Type const * Typechecker::checkConstDecl(ConstDecl * node) {
+        Type const * result = TRY(checkVarDecl(node));
+        // always use the declared type now
+        TRY(ctx_->addVariable(node->name()->symbol(), node, result));
+        return result;
+    }
+
+    Type const * Typechecker::checkLetDecl(LetDecl * node) {
+        Type const * result = TRY(checkVarDecl(node));
+        // always use the declared type now
+        TRY(ctx_->addVariable(node->name()->symbol(), node, result));
+        return result;
     }
 
     Type const * Typechecker::checkBreak(Break * node) {
@@ -217,6 +229,15 @@ namespace kiddo::dolang::ast {
 
     Type const * Typechecker::checkFor(For * node) {
         UNIMPLEMENTED;
+    }
+
+    Type const * Typechecker::checkAssign(Assign * node) {
+        Type const * destType = TRY(checkNode(node->dest()));
+        Type const * srcType = TRY(checkNode(node->src()));
+        if (! isAssignable(destType, srcType))
+            return error(node->loc(), STR("Cannot assign value of type " << (*srcType) << " to variable of type " << (*destType)));
+        TRY(checkLValue(node->dest()));
+        return pgm_.voidType();
     }
 
     Type const * Typechecker::checkTest(Test * node) {
@@ -322,6 +343,27 @@ namespace kiddo::dolang::ast {
         if (to == from)
             return true;
         return false;
+    }
+
+    Type const * Typechecker::checkLValue(Node * node) {
+        switch (node->kind()) {
+            // local or global variable, already checked to exist, we must only check that its not a constant
+            case Kind::Identifier: {
+                auto decl = ctx_->getDeclaration(static_cast<Identifier *>(node)->symbol());
+                ASSERT(decl != nullptr);
+                if (decl->kind() == Kind::ConstDecl)
+                    return error(node->loc(), STR("Cannot assign to constant " << static_cast<Identifier *>(node)->symbol()));
+                break;
+            }
+            // valid member of valid object is always an l-value
+            case Kind::Member:
+                break;;
+            default:
+                // TODO binary operators, maybe calls, etc etc. etc. 
+                UNIMPLEMENTED;
+                return error(node->loc(), STR("Not assignable value of type " << (*node->type())));
+        }
+        return node->type();
     }
 
     bool Typechecker::convertsToBool(Type const * t) const {

@@ -1,3 +1,6 @@
+- let x : num = 67 -- is the value always necessary? Or should we allow let x : num alone ? 
+- when function returns something that is by reference, should it be assignable? 
+
 # Checklist
 
 - front panel - make round inned edges in the dpad

@@ -26,28 +26,6 @@ namespace kiddo::dolang {
 
         static constexpr uint32_t INVALID_SLOT = static_cast<uint32_t>(-1);
 
-        Compiler(ast::Program const & program):
-            pgm_{program} {
-        }
-
-        uint32_t compile(ast::Node const * node);
-
-        void compileProgram();
-        uint32_t compileBlock(ast::Block const * n);
-        uint32_t compileIdentifier(ast::Identifier const * n);
-        uint32_t compileBoolean(ast::Boolean const * n);
-        uint32_t compileNumber(ast::Number const * n);
-        uint32_t compileFunction(ast::Function const * n);
-        uint32_t compileBreak(ast::Break const * n);
-        uint32_t compileContinue(ast::Continue const * n);
-        uint32_t compileReturn(ast::Return const * n);
-        uint32_t compileIf(ast::If const * n);
-        uint32_t compileWhile(ast::While const * n);
-        uint32_t compileBinaryOp(ast::BinaryOp const * n);
-
-
-        uint32_t implicitCast(uint32_t slot, ast::Type const * from, ast::Type const * to);
-
         class Label;
         class LoopGuard;
 
@@ -237,6 +215,80 @@ namespace kiddo::dolang {
             Label * oldBreakLabel_;
             Label * oldContinueLabel_;
         };
+
+        /** LValue (storable value) 
+         
+            Traces the type of the lvalue as well as the slot (and base for GC) where the lvalue is stored.
+
+         */
+        class LValue {
+        public:
+
+            enum class Kind {
+                Local, 
+                Global,
+                Pointer,
+            }; // LValue::Kind
+
+            static LValue local(uint32_t slot) { return LValue{slot, KIND_LOCAL}; }
+            static LValue global(uint32_t slot) { return LValue{slot, KIND_GLOBAL}; }
+
+
+            Kind kind() const { 
+                switch (base_) {
+                    case KIND_LOCAL: return Kind::Local;
+                    case KIND_GLOBAL: return Kind::Global;
+                    default: return Kind::Pointer;
+                }
+            }
+
+            uint32_t slot() const { return slot_; }
+
+            uint32_t base() const { return base_; }
+
+        private:
+
+            static constexpr uint32_t KIND_LOCAL = static_cast<uint32_t>(-1);
+            static constexpr uint32_t KIND_GLOBAL = static_cast<uint32_t>(-2);
+
+            LValue(uint32_t slot, uint32_t base): slot_{slot}, base_{base} {}
+            
+            uint32_t slot_; 
+            uint32_t base_ = KIND_LOCAL;
+        }; 
+
+
+        Compiler(ast::Program const & program):
+            pgm_{program} {
+        }
+
+        uint32_t compile(ast::Node const * node);
+
+        void compileProgram();
+        uint32_t compileBlock(ast::Block const * n);
+        uint32_t compileIdentifier(ast::Identifier const * n);
+        uint32_t compileBoolean(ast::Boolean const * n);
+        uint32_t compileNumber(ast::Number const * n);
+        uint32_t compileFunction(ast::Function const * n);
+        uint32_t compileLetDecl(ast::LetDecl const * n);
+        uint32_t compileBreak(ast::Break const * n);
+        uint32_t compileContinue(ast::Continue const * n);
+        uint32_t compileReturn(ast::Return const * n);
+        uint32_t compileIf(ast::If const * n);
+        uint32_t compileAssign(ast::Assign const * n);
+        uint32_t compileWhile(ast::While const * n);
+        uint32_t compileBinaryOp(ast::BinaryOp const * n);
+
+
+        LValue compileLValue(ast::Node const * node);
+
+
+
+
+        void store(ast::Node * dest, ast::Node * src);
+
+        uint32_t implicitCast(uint32_t slot, ast::Type const * from, ast::Type const * to);
+
 
         /** The typechecked program being compiled. 
          */

@@ -1291,26 +1291,26 @@ namespace kiddo::dolang::ast {
 
         static constexpr Kind KIND = Kind::Assign;
 
-        Assign(Token const & op, unique_ptr<Node> left): 
+        Assign(Token const & op, unique_ptr<Node> dest): 
             Node{KIND, op.loc}, 
             op_{op.kind}, 
-            left_{left.release()} 
+            dest_{dest.release()} 
         {
             ASSERT(op.isAssignmentOperator());
         }
 
         ~Assign() override {
-            delete left_;
-            delete right_;
+            delete dest_;
+            delete src_;
         }
 
         TokenKind op() const { return op_; }
-        Node * left() const { return left_; }
-        Node * right() const { return right_; }
+        Node * dest() const { return dest_; }
+        Node * src() const { return src_; }
 
-        void setRight(unique_ptr<Node> right) { 
-            ASSERT(right_ == nullptr);
-            right_ = right.release(); 
+        void setSrc(unique_ptr<Node> src) { 
+            ASSERT(src_ == nullptr);
+            src_ = src.release(); 
         }
 
     protected:
@@ -1318,14 +1318,14 @@ namespace kiddo::dolang::ast {
         void printTo(Writer & w, uint32_t indent) const override {
             printBase(w, indent);
             w << " " << op_;
-            printChild(w, left_, indent);
-            printChild(w, right_, indent);
+            printChild(w, dest_, indent);
+            printChild(w, src_, indent);
         }
 
     private:
         TokenKind op_;
-        Node * left_;
-        Node * right_ = nullptr;
+        Node * dest_ = nullptr;
+        Node * src_ = nullptr;
     }; // ast::Assign
 
     /** Test statement. 
