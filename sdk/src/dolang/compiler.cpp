@@ -30,13 +30,13 @@ namespace kiddo::dolang {
             // CASE(TypeDecl)
             // CASE(EnumDecl)
             // CASE(LetDecl)
-            // CASE(Break)
-            // CASE(Continue)
+            CASE(Break)
+            CASE(Continue)
             CASE(Return)
             CASE(If)
             // CASE(MatchCase)
             // CASE(Match)
-            // CASE(While)
+            CASE(While)
             // CASE(For)
             // CASE(Assign)
             // CASE(Test)
@@ -79,7 +79,7 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileNumber(ast::Number const * n) {
-        uint32_t slot = f_->getFreeSlot();
+        uint32_t slot = f_->getTempSlot(pgm_.numType());
         if (n->isInt16()) {
             *f_ << Instruction::LOADF(slot, static_cast<int16_t>(n->num()));
         } else {
@@ -89,20 +89,27 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileBoolean(ast::Boolean const * n) {
-        uint32_t slot = f_->getFreeSlot();
+        uint32_t slot = f_->getTempSlot(pgm_.boolType());
         *f_ << Instruction::LOADI(slot, n->value());
         return slot;
     }
 
     uint32_t Compiler::compileFunction(ast::Function const * n) {
-        f_ = new FunctionContext(n, f_);
-
+        Context fun{this, n};
+        // TODO remember function index in the global scope        
         compile(n->body());
+        return INVALID_SLOT;
+    }
 
-        p_ << std::move(f_->f);
-        auto old = f_;
-        f_ = f_->parent;
-        delete old;
+    uint32_t Compiler::compileBreak(ast::Break const * n) {
+        ASSERT(f_->breakLabel() != nullptr);
+        *f_ << Instruction::BR(f_->breakLabel()->use());
+        return INVALID_SLOT;
+    }
+
+    uint32_t Compiler::compileContinue(ast::Continue const * n) {
+        ASSERT(f_->continueLabel() != nullptr);
+        *f_ << Instruction::BR(f_->continueLabel()->use());
         return INVALID_SLOT;
     }
 
@@ -135,6 +142,21 @@ namespace kiddo::dolang {
         return INVALID_SLOT;
     }
 
+    uint32_t Compiler::compileWhile(ast::While const * n) {
+        Label lBreak{f_};
+        Label lContinue{f_};
+        LoopGuard guard{this, lBreak, lContinue};
+        lContinue.set();
+        auto condSlot = compile(n->condition());
+        // branch if false to the break label
+        *f_ << Instruction::BRIF(condSlot, lBreak.use());
+        compile(n->body());
+        // jump back to the continue label to evaluate the condition again
+        *f_ << Instruction::BR(lContinue.use());
+        lBreak.set();
+        return INVALID_SLOT;
+    }
+
     uint32_t Compiler::compileBinaryOp(ast::BinaryOp const * n) {
         uint32_t left = compile(n->left());
         uint32_t right = compile(n->right());
@@ -142,7 +164,7 @@ namespace kiddo::dolang {
         left = implicitCast(left, n->left()->type(), n->type());
         right = implicitCast(right, n->right()->type(), n->type());
 
-        uint32_t result = f_->getFreeSlot();
+        uint32_t result = f_->getTempSlot(n->type());
         if (n->type() == pgm_.numType()) {
             // TODO this is a hack for now, we need to figure out how to handle the types properly
             switch (n->op()) {

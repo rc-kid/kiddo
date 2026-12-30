@@ -23,8 +23,13 @@ namespace kiddo::dolang::vm {
 
         uint32_t numRegisters() const { return numRegisters_; }
 
-        void addRegisters(uint32_t num) {
-            numRegisters_ += num;
+        /** Updates the number of registers used by the function.
+         
+            This number includes the registers used for arguments, which appear as local variables.
+         */
+        void updateNumRegisters(uint32_t num) {
+            if (numRegisters_ < num)
+                numRegisters_ = num;
         }
 
         /** Creates an empty function with no registers.

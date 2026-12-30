@@ -38,139 +38,196 @@ namespace kiddo::dolang {
         uint32_t compileBoolean(ast::Boolean const * n);
         uint32_t compileNumber(ast::Number const * n);
         uint32_t compileFunction(ast::Function const * n);
+        uint32_t compileBreak(ast::Break const * n);
+        uint32_t compileContinue(ast::Continue const * n);
         uint32_t compileReturn(ast::Return const * n);
         uint32_t compileIf(ast::If const * n);
+        uint32_t compileWhile(ast::While const * n);
         uint32_t compileBinaryOp(ast::BinaryOp const * n);
 
 
         uint32_t implicitCast(uint32_t slot, ast::Type const * from, ast::Type const * to);
 
         class Label;
+        class LoopGuard;
 
-        /** TODO */
+        /** Compiler context
+         
+         */
         class Context {
         public:
-            Context(Compiler * c):
-                c_{c} {
+            Context(Compiler * c, ast::Function const * ast):
+                c_{c},
+                ast_{ast},
+                parent_{c->f_} 
+            {
+                c_->f_ = this;
+                // add local arguments and local variables to the locals map
+                for (auto * arg : *ast) {
+                    locals_[arg->name()->symbol()] = localSlots_;
+                    localSlots_ += arg->type()->numSlots();
+                }
+                // and local variables 
+                for (auto * node : ast->variables()) {
+                    switch (node->kind()) {
+                        case ast::Kind::LetDecl:
+                        case ast::Kind::ConstDecl: {
+                            ast::VarDecl const * var = static_cast<ast::VarDecl const *>(node);
+                            locals_[var->name()->symbol()] = localSlots_;
+                            localSlots_ += var->type()->numSlots();
+                            break;
+                        }
+                        case ast::Kind::For:
+                            UNIMPLEMENTED;
+                        default:
+                            UNREACHABLE;
+                    }
+                }
+                // update number of registers used by the function to include the local variables
+                f_.updateNumRegisters(localSlots_);
             }
 
             ~Context() {
-                // Restore the parent context
-                UNIMPLEMENTED;
+                // move the function proper into the program
+                c_->p_ << std::move(f_);
+                // restore the parent context
+                c_->f_ = parent_;
             }
+
+            vm::Function & f() { return f_; }
 
             Label * breakLabel() const { return breakLabel_; }
+
             Label * continueLabel() const { return continueLabel_; }
 
-        private:
-            Compiler * c_;
-            Context * parent_ = nullptr;
-
-            Label * breakLabel_ = nullptr;
-            Label * continueLabel_ = nullptr;
-        }; 
-
-
-        /** Compile time function context
-         */
-        class FunctionContext {
-        public:
-            FunctionContext * parent;
-            vm::Function f;
-
-            /** Creates the context and allocates the function's arguments. 
-             
-                The arguments must be allocated first so that they are at the beginning of the frame, where the caller puts them.
+            /** Returns slot corresponding to the given local variable. 
              */
-            FunctionContext(ast::FunDecl const * decl, FunctionContext * parent):
-                parent{parent} 
-            {
-                for (ast::Arg const * arg : *decl)
-                    addVariable(arg->name()->symbol(), arg->type());
-            }
-
-            FunctionContext & operator << (vm::Instruction const & ins) {
-                f.addInstruction(ins);
-                return *this;
-            }
-
-            uint32_t getFreeSlot(uint32_t numSlots = 1) {
-                uint32_t result = f.numRegisters();
-                f.addRegisters(numSlots);
-                ASSERT(result <= 255); // we do not support more than 256 registers for now
-                return result;
-            }
-
             uint32_t getVariableSlot(ast::Symbol name) {
                 auto it = locals_.find(name);
                 ASSERT(it != locals_.end());
                 return it->second;
             }
 
-            uint32_t addVariable(ast::Symbol name, ast::Type const * type) {
-                ASSERT(locals_.find(name) == locals_.end());
-                uint32_t slot = getFreeSlot(type->numSlots());
-                locals_[name] = slot;
-                return slot;
+            /** Reserves temporary slot(s) for the given type. 
+             */
+            uint32_t getTempSlot(ast::Type const * type) {
+                uint32_t result = localSlots_ + tempSlots_;
+                ASSERT(result <= 255); // we do not support more than 256 registers for now
+                temp_.push_back(type);
+                uint32_t numSlots = type->numSlots();
+                tempSlots_ += numSlots;
+                f_.updateNumRegisters(result + numSlots);
+                return result;
+            }
+
+            /** Adds an instruction to the current function.
+             */
+            Context & operator << (vm::Instruction const & ins) {
+                f_.addInstruction(ins);
+                return *this;
             }
 
         private:
 
+            friend class LoopGuard;
+
+            Compiler * c_;
+            ast::Function const * ast_;
+            Context * parent_ = nullptr;
+
+            vm::Function f_;
+
+            Label * breakLabel_ = nullptr;
+            Label * continueLabel_ = nullptr;
+
+            // local variables and their slots
             std::unordered_map<ast::Symbol, uint32_t> locals_;
+            // number of local slots (after this is where we take temporary registers from)
+            uint32_t localSlots_ = 0;
 
-        };
+            // temporary slot types (this can be used as a stack map for GC)
+            std::vector<ast::Type const *> temp_;
+            // total number of temporary slots used (currently)
+            uint32_t tempSlots_ = 0;
+        }; // compiler::Context
 
-    class Label {
-    public:
+        class Label {
+        public:
 
-        Label(FunctionContext * f):
-            f_{f->f} {
-        }
+            Label(Context * f):
+                f_{f->f()} {
+            }
 
-        ~Label() {
-            applyRelocations();
-        }
+            ~Label() {
+                applyRelocations();
+            }
 
-        bool valid() const { return address_ != INVALID_ADDRESS; }
+            bool valid() const { return address_ != INVALID_ADDRESS; }
 
-        uint32_t address() const { return address_; }
+            uint32_t address() const { return address_; }
 
-        void setAddress(uint32_t address) {
-            ASSERT(address_ == INVALID_ADDRESS);
-            address_ = address;
-        }
+            void setAddress(uint32_t address) {
+                ASSERT(address_ == INVALID_ADDRESS);
+                address_ = address;
+            }
 
-        void set() {
-            address_ = f_.numInstructions();
-        }
+            void set() {
+                address_ = f_.numInstructions();
+            }
 
-        /** Records that the next emitted instruction jumps to the label and returns a placeholder offset for it.
+            /** Records that the next emitted instruction jumps to the label and returns a placeholder offset for it.
 
-            The real offset is filled in (and checked that it fits in the instruction) by applyRelocations(), for both forward and backward jumps.
-         */
-        int32_t use() {
-            relocations_.emplace_back(f_.numInstructions());
-            return 0;
-        }
+                The real offset is filled in (and checked that it fits in the instruction) by applyRelocations(), for both forward and backward jumps.
+            */
+            int32_t use() {
+                relocations_.emplace_back(f_.numInstructions());
+                return 0;
+            }
 
-        void applyRelocations() {
-            ASSERT(valid());
-            // the offsets are relative to the instruction after the jump, as the VM increments pc before executing the instruction
-            for (uint32_t insIndex : relocations_)
-                f_.at(insIndex).relocate(static_cast<int32_t>(address_) - static_cast<int32_t>(insIndex + 1));
-        }
+            void applyRelocations() {
+                ASSERT(valid());
+                // the offsets are relative to the instruction after the jump, as the VM increments pc before executing the instruction
+                for (uint32_t insIndex : relocations_)
+                    f_.at(insIndex).relocate(static_cast<int32_t>(address_) - static_cast<int32_t>(insIndex + 1));
+            }
 
-    private:
+        private:
 
-        static constexpr uint32_t INVALID_ADDRESS = static_cast<uint32_t>(-1);
+            static constexpr uint32_t INVALID_ADDRESS = static_cast<uint32_t>(-1);
 
-        vm::Function & f_;
+            vm::Function & f_;
 
-        uint32_t address_ = INVALID_ADDRESS;
+            uint32_t address_ = INVALID_ADDRESS;
 
-        std::vector<uint32_t> relocations_;
+            std::vector<uint32_t> relocations_;
+            
+        };   
         
-    };         
+        /** RAII guard for loop context information.
+         
+            Enables loop context when created and restores previous values when destroyed. This is used to allow break and continue statements inside loops, but not outside.
+         */
+        class LoopGuard {
+        public:
+
+            LoopGuard(Compiler * c, Label & breakLabel, Label & continueLabel):
+                ctx_{c->f_},
+                oldBreakLabel_{ctx_->breakLabel_},
+                oldContinueLabel_{ctx_->continueLabel_} {
+                ctx_->breakLabel_ = &breakLabel;
+                ctx_->continueLabel_ = &continueLabel;
+            }
+
+            ~LoopGuard() {
+                ctx_->breakLabel_ = oldBreakLabel_;
+                ctx_->continueLabel_ = oldContinueLabel_;
+            }
+
+        private:
+            Compiler::Context * ctx_;
+            Label * oldBreakLabel_;
+            Label * oldContinueLabel_;
+        };
 
         /** The typechecked program being compiled. 
          */
@@ -180,7 +237,9 @@ namespace kiddo::dolang {
          */
         vm::Program p_;
 
-        FunctionContext * f_ = nullptr;
+        /** The context for the current function being compiled. 
+         */
+        Context * f_ = nullptr;
 
     }; // dolang::Compiler
 

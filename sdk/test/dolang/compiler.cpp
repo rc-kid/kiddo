@@ -110,6 +110,79 @@ TEST(dolang, compiler_ifElse) {
     }));
 }
 
+TEST(dolang, compiler_while) {
+    auto program = compile("fun f(a : bool)\n  while a do\n    1\n");
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    EXPECT(sameFunction(program->function(0), vm::Function{
+        Instruction::BRIF(0, 2),    // after the loop
+        Instruction::LOADF(1, 1),
+        Instruction::BR(-3),        // back to the condition
+        Instruction::RET()
+    }));
+}
+
+TEST(dolang, compiler_while_conditionIsReevaluated) {
+    auto program = compile("fun f()\n  while true do\n    1\n");
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    EXPECT(sameFunction(program->function(0), vm::Function{
+        Instruction::LOADI(0, 1),
+        Instruction::BRIF(0, 2),    // after the loop
+        Instruction::LOADF(1, 1),
+        Instruction::BR(-4),        // back to the code calculating the condition, not just to the branch
+        Instruction::RET()
+    }));
+}
+
+TEST(dolang, compiler_while_breakContinue) {
+    auto program = compile("fun f(a : bool, b : bool)\n  while a do\n    if b then\n      break\n    else\n      continue\n    1\n");
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    EXPECT(sameFunction(program->function(0), vm::Function{
+        Instruction::BRIF(0, 6),    // after the loop
+        Instruction::BRIF(1, 2),    // to the else case
+        Instruction::BR(4),         // break, after the loop
+        Instruction::BR(1),         // after the else case
+        Instruction::BR(-5),        // continue, back to the condition
+        Instruction::LOADF(2, 1),
+        Instruction::BR(-7),        // back to the condition
+        Instruction::RET()
+    }));
+}
+
+TEST(dolang, compiler_while_nested) {
+    // break and continue always belong to the innermost loop, and to the outer one again after the inner loop ends
+    {
+        auto program = compile("fun f(a : bool, b : bool)\n  while a do\n    while b do\n      break\n    break\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::BRIF(0, 5),    // after the outer loop
+            Instruction::BRIF(1, 2),    // after the inner loop
+            Instruction::BR(1),         // inner break, after the inner loop
+            Instruction::BR(-3),        // back to the inner condition
+            Instruction::BR(1),         // outer break, after the outer loop
+            Instruction::BR(-6),        // back to the outer condition
+            Instruction::RET()
+        }));
+    }
+    {
+        auto program = compile("fun f(a : bool, b : bool)\n  while a do\n    while b do\n      continue\n    continue\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::BRIF(0, 5),    // after the outer loop
+            Instruction::BRIF(1, 2),    // after the inner loop
+            Instruction::BR(-2),        // inner continue, back to the inner condition
+            Instruction::BR(-3),        // back to the inner condition
+            Instruction::BR(-5),        // outer continue, back to the outer condition
+            Instruction::BR(-6),        // back to the outer condition
+            Instruction::RET()
+        }));
+    }
+}
+
 /*
 
 TEST(dolang, compiler_recursiveFunction) {

@@ -688,6 +688,10 @@ namespace kiddo::dolang::ast {
             variables_.push_back(variable);
         }
 
+        /** Returns the iterable list of variables declared in the function body.
+         */
+        std::vector<Node *> const & variables() const { return variables_; }
+
     protected:
 
         Function(Kind kind, Location loc, std::unique_ptr<Identifier> name): 

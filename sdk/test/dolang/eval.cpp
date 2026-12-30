@@ -34,3 +34,20 @@ TEST(dolang, if_stmt) {
     EXPECT(eval<float>("fun f() -> num\n  if true then\n    return 1\n  else\n    return 2\n"), 1.0f);
     EXPECT(eval<float>("fun f() -> num\n  if false then\n    return 1\n  else\n    return 2\n"), 2.0f);
 }
+
+TEST(dolang, while_stmt) {
+    // never entered
+    EXPECT(eval<float>("fun f() -> num\n  while false do\n    return 1\n  return 2\n"), 2.0f);
+    // return from inside the loop
+    EXPECT(eval<float>("fun f() -> num\n  while true do\n    return 1\n  return 2\n"), 1.0f);
+    // break, skips the rest of the body
+    EXPECT(eval<float>("fun f() -> num\n  while true do\n    break\n    return 1\n  return 2\n"), 2.0f);
+    EXPECT(eval<float>("fun f() -> num\n  while true do\n    if true then\n      break\n    return 1\n  return 2\n"), 2.0f);
+}
+
+TEST(dolang, while_stmt_nested) {
+    // inner break only leaves the inner loop
+    EXPECT(eval<float>("fun f() -> num\n  while true do\n    while true do\n      break\n    return 1\n  return 2\n"), 1.0f);
+    // and the break after it leaves the outer one
+    EXPECT(eval<float>("fun f() -> num\n  while true do\n    while true do\n      break\n    break\n  return 2\n"), 2.0f);
+}

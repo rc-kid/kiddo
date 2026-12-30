@@ -128,6 +128,29 @@ TEST(dolang, typechecker_break_inside_loop) {
     EXPECT(fType != nullptr);
 }
 
+TEST(dolang, typechecker_continue_outside_of_loop) {
+    ast::Program pgm = typecheck("fun f() -> num\n  continue\n  return 0\n", true);
+    EXPECT(pgm.hasError());
+    EXPECT(pgm.errorMessage() == "continue statement must be inside a loop");
+    EXPECT(pgm.errorLocation() == ast::Location{2, 3});
+}
+
+TEST(dolang, typechecker_continue_inside_loop) {
+    ast::Program pgm = typecheck("fun f() -> num\n  while true do\n    if true then\n      continue\n  return 0\n");
+    EXPECT(! pgm.hasError());
+}
+
+TEST(dolang, typechecker_break_after_loop) {
+    // still allowed after the inner loop ends
+    ast::Program pgm = typecheck("fun f()\n  while true do\n    while true do\n      break\n    break\n");
+    EXPECT(! pgm.hasError());
+    // but not after the outer one does
+    ast::Program pgm2 = typecheck("fun f()\n  while true do\n    break\n  break\n", true);
+    EXPECT(pgm2.hasError());
+    EXPECT(pgm2.errorMessage() == "break statement must be inside a loop");
+    EXPECT(pgm2.errorLocation() == ast::Location{4, 3});
+}
+
 TEST(dolang, typechecker_local_variable) {
     ast::Program pgm = typecheck("fun f() -> num\n  let x: num = 42\n  return x\n");
     EXPECT(! pgm.hasError());
