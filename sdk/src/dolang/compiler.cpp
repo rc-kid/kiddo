@@ -156,18 +156,18 @@ namespace kiddo::dolang {
     uint32_t Compiler::compileConstDecl(ast::ConstDecl const * n) {
         // this is always a local constant, top-level ones are compiled to the static initializer by compileProgram()
         uint32_t slot = f_->addVariable(n->name()->symbol(), n->type());
-        // TODO should be compileTo
-        auto value = compile(n->value());
-        *f_ << Instruction::MOV(slot, value);
+        // the typechecker does not allow implicit casts in declarations yet
+        ASSERT(n->type() == n->value()->type());
+        compileTo(n->value(), slot);
         return INVALID_SLOT;
     }
 
     uint32_t Compiler::compileLetDecl(ast::LetDecl const * n) {
         // add slot for the vartiable
         uint32_t slot = f_->addVariable(n->name()->symbol(), n->type());
-        // TODO should be compileTo
-        auto value = compile(n->value());
-        *f_ << Instruction::MOV(slot, value);
+        // the typechecker does not allow implicit casts in declarations yet
+        ASSERT(n->type() == n->value()->type());
+        compileTo(n->value(), slot);
         return INVALID_SLOT;
     }
 
@@ -233,13 +233,14 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileBinaryOp(ast::BinaryOp const * n) {
+        // the result slot must be requested before compiling the operands, otherwise the slot requested by compileTo() would be used by an operand, overwriting the target too early (x = 1 - x)
+        uint32_t result = f_->getTempSlot(n->type());
         uint32_t left = compile(n->left());
         uint32_t right = compile(n->right());
         // emit casts if necessary
         left = implicitCast(left, n->left()->type(), n->type());
         right = implicitCast(right, n->right()->type(), n->type());
 
-        uint32_t result = f_->getTempSlot(n->type());
         if (n->type() == pgm_.numType()) {
             // TODO this is a hack for now, we need to figure out how to handle the types properly
             switch (n->op()) {

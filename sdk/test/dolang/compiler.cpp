@@ -54,10 +54,10 @@ TEST(dolang, compiler_numFunction_noArgs) {
     CHECK(program != nullptr);
     CHECK(program->numFunctions() == 1u);
     EXPECT(sameFunction(program->function(0), vm::Function{
-        Instruction::LOADF(0, 42),
-        Instruction::LOADF(1, 23),
-        Instruction::ADDF(2, 0, 1),
-        Instruction::RETV(2)
+        Instruction::LOADF(1, 42),
+        Instruction::LOADF(2, 23),
+        Instruction::ADDF(0, 1, 2),
+        Instruction::RETV(0)
     }));
 }
 
@@ -76,9 +76,9 @@ TEST(dolang, compiler_emitImplicitReturn) {
     CHECK(program != nullptr);
     CHECK(program->numFunctions() == 1u);
     EXPECT(sameFunction(program->function(0), vm::Function{
-        Instruction::LOADF(0, 42),
-        Instruction::LOADF(1, 23),
-        Instruction::ADDF(2, 0, 1),
+        Instruction::LOADF(1, 42),
+        Instruction::LOADF(2, 23),
+        Instruction::ADDF(0, 1, 2),
         Instruction::RET()
     }));
 }
@@ -179,6 +179,156 @@ TEST(dolang, compiler_while_nested) {
             Instruction::BR(-5),        // outer continue, back to the outer condition
             Instruction::BR(-6),        // back to the outer condition
             Instruction::RET()
+        }));
+    }
+}
+
+TEST(dolang, compiler_let) {
+    {
+        // literals are loaded directly to the variable
+        auto program = compile("fun f() -> num\n  let x : num = 42\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOADF(0, 42),
+            Instruction::RETV(0)
+        }));
+    }
+    {
+        // other types than num
+        auto program = compile("fun f() -> bool\n  let x : bool = true\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOADI(0, 1),
+            Instruction::RETV(0)
+        }));
+    }
+    {
+        // copying another variable needs a move
+        auto program = compile("fun f(a : num) -> num\n  let x : num = a\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::MOV(1, 0),
+            Instruction::RETV(1)
+        }));
+    }
+    {
+        // globals are loaded directly to the variable
+        auto program = compile("global g : num = 5\nfun f() -> num\n  let x : num = g\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOAD_GLOBAL(0, 0),
+            Instruction::RETV(0)
+        }));
+    }
+    {
+        // only the result goes to the variable, operands use temporaries
+        auto program = compile("fun f(a : num) -> num\n  let x : num = 1 - a\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOADF(2, 1),
+            Instruction::SUBF(1, 2, 0),
+            Instruction::RETV(1)
+        }));
+    }
+    {
+        // same for nested expressions
+        auto program = compile("fun f(a : num) -> num\n  let x : num = (a + 1) * (a + 2)\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOADF(3, 1),
+            Instruction::ADDF(2, 0, 3),
+            Instruction::LOADF(5, 2),
+            Instruction::ADDF(4, 0, 5),
+            Instruction::MULF(1, 2, 4),
+            Instruction::RETV(1)
+        }));
+    }
+}
+
+TEST(dolang, compiler_const) {
+    {
+        // literals are loaded directly to the variable
+        auto program = compile("fun f() -> num\n  const x : num = 42\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOADF(0, 42),
+            Instruction::RETV(0)
+        }));
+    }
+    {
+        // other types than num
+        auto program = compile("fun f() -> bool\n  const x : bool = true\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOADI(0, 1),
+            Instruction::RETV(0)
+        }));
+    }
+    {
+        // copying another variable needs a move
+        auto program = compile("fun f(a : num) -> num\n  const x : num = a\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::MOV(1, 0),
+            Instruction::RETV(1)
+        }));
+    }
+    {
+        // globals are loaded directly to the variable
+        auto program = compile("global g : num = 5\nfun f() -> num\n  const x : num = g\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOAD_GLOBAL(0, 0),
+            Instruction::RETV(0)
+        }));
+    }
+    {
+        // only the result goes to the variable, operands use temporaries
+        auto program = compile("fun f(a : num) -> num\n  const x : num = 1 - a\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOADF(2, 1),
+            Instruction::SUBF(1, 2, 0),
+            Instruction::RETV(1)
+        }));
+    }
+    {
+        // same for nested expressions
+        auto program = compile("fun f(a : num) -> num\n  const x : num = (a + 1) * (a + 2)\n  return x\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOADF(3, 1),
+            Instruction::ADDF(2, 0, 3),
+            Instruction::LOADF(5, 2),
+            Instruction::ADDF(4, 0, 5),
+            Instruction::MULF(1, 2, 4),
+            Instruction::RETV(1)
+        }));
+    }
+}
+
+TEST(dolang, compiler_assign) {
+    {
+        // the target is read before it is overwritten, no extra move is needed
+        auto program = compile("fun f(a : num) -> num\n  a = 1 - a\n  return a\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOADF(1, 1),
+            Instruction::SUBF(0, 1, 0),
+            Instruction::RETV(0)
         }));
     }
 }
