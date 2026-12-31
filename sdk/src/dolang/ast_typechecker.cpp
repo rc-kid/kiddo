@@ -8,6 +8,34 @@
 
 namespace kiddo::dolang::ast {
 
+    void Typechecker::checkProgram() {
+        Context ctx{this};
+        for (Node * child : * pgm_.root()) {
+            if (pgm_.hasError())
+                return;
+            switch (child->kind()) {
+                case Kind::UseDecl: 
+                case Kind::GlobalDecl: 
+                case Kind::ConstDecl:
+                case Kind::Function: 
+                case Kind::Method: 
+                case Kind::TypeDecl: 
+                case Kind::EnumDecl:
+                    break;
+                // TODO enable when we have events
+               // case Kind::BinaryOp: 
+                    // only event assignments are allowed at the top level
+                //    UNIMPLEMENTED;
+                default:
+                    error(child->loc(), STR("Only global variable and function declarations are allowed at the top level, found " << child->kind()));
+                    return;
+            }
+            checkNode(child);
+        }
+        if (! pgm_.hasError())
+                pgm_.root()->type_ = pgm_.voidType();        
+    }
+
     // normal ast
 
     Type const * Typechecker::checkNode(Node * node) {

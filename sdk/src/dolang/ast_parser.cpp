@@ -15,6 +15,8 @@
 namespace kiddo::dolang::ast {
 
     void Parser::PROGRAM() {
+        // if the file starts with a comment, the initial newline belongs to the comment and there is one more before the first declaration
+        condPop(TokenKind::Newline);
         if (! eof()) {
             auto child = TOP_DECL();
             if (root_.hasError())

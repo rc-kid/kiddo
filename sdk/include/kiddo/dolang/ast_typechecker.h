@@ -16,7 +16,7 @@ namespace kiddo::dolang::ast {
         static void typecheck(Program & program) {
             Typechecker t{program};
             Context globals{& t};
-            t.checkNode(program.root());
+            t.checkProgram();
         }
 
     private:
@@ -135,6 +135,8 @@ namespace kiddo::dolang::ast {
         Typechecker(Program & program):
             pgm_{program} {
         }
+
+        void checkProgram();
 
         /** Normal program typechecks.
          */

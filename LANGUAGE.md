@@ -934,7 +934,7 @@ The right hand side of `=` (and other assignment operators) is always an `EXPR`,
 
 Program consists of `use` declarations, global or constant declarations, function, type and enum declarations and event assignments, all starting at column `0`. That the `use` declarations come before all others is a semantic check.
 
-Anything that does not start with a declaration keyword is parsed as `EXPR_STMT` (see Statements). Only assignments to events and function variables with `=`, or `+=`, such as `button.onPress += fun` followed by the handler, are valid at the top level, but that is a semantic check. The parser thus accepts any expression statement, including standalone expressions and other assignments, which are reported as errors by the type checker. The grammar stays LL(1), as the declaration keywords are checked first. A top level line starting with `fun` is always the `FUN_DECL`, never a function literal.
+Anything that does not start with a declaration keyword is parsed as `EXPR_STMT` (see Statements). Only assignments to events with `=`, or `+=`, such as `button.onPress += fun` followed by the handler, are valid at the top level, but that is a semantic check. The parser thus accepts any expression statement, including standalone expressions and other assignments, which are reported as errors by the type checker. The grammar stays LL(1), as the declaration keywords are checked first. A top level line starting with `fun` is always the `FUN_DECL`, never a function literal.
 
     USE_DECL := 'use' ident
 

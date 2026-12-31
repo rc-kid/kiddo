@@ -11,8 +11,11 @@ namespace kiddo::dolang::ast {
 
     class Lexer {
     public:
-        /** Creates lexer reading from given stream. Symbols and text literals of the tokens are interned in the given context, which must outlive the tokens. */
-        Lexer(ReadStream & from, Program & pgm): from_{from}, pgm_{pgm} {}
+        /** Creates lexer reading from given stream. Symbols and text literals of the tokens are interned in the given context, which must outlive the tokens. 
+         
+            If parseComments is false, comments are skipped, otherwise they are returned as tokens.
+         */
+        Lexer(ReadStream & from, Program & pgm, bool parseComments = true): from_{from}, pgm_{pgm}, parseComments_{parseComments} {}
 
         Token next() {
             // if we are at the beginning of the input, always parse newline telling the initial indent
@@ -328,7 +331,7 @@ namespace kiddo::dolang::ast {
         ast::Program & pgm_;
         Location loc_{0, 1};
         char last_ = '\0';
-        bool parseComments_ = true;
+        bool parseComments_;
 
         std::unordered_map<String, TokenKind> keywords_ = {
             {"and", TokenKind::kwAnd},

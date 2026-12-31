@@ -116,7 +116,7 @@ namespace kiddo::dolang::ast {
 
         /** TOP_DECL := USE_DECL | GLOBAL_DECL | CONST_DECL | FUN_DECL | TYPE_DECL | ENUM_DECL | EXPR_STMT
 
-            Anything that does not start with a declaration keyword is parsed as expression statement. Only event and function variable assignments are valid at the top level, but that is a semantic check.
+            Anything that does not start with a declaration keyword is parsed as expression statement. Only event assignments are valid at the top level, but that is a semantic check.
          */
         unique_ptr<Node> TOP_DECL();
 
@@ -410,7 +410,7 @@ namespace kiddo::dolang::ast {
         /** Creates the parser and reads the initial newline, whose indent is the indent of the top level.
          */
         Parser(ReadStream & from):
-            lexer_{from, root_}
+            lexer_{from, root_, /* parseComments */ false}
         {
             Token t = lexer_.next();
             if (t == TokenKind::Newline) {

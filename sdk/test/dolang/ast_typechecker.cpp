@@ -274,3 +274,31 @@ TEST(dolang, typechecker_compound_assign_invalid) {
         EXPECT(pgm.errorMessage() == t.error);
     }
 }
+
+TEST(dolang, typechecker_top_level_declarations) {
+    ast::Program pgm = typecheck("global x = 1\nconst y = 2\nfun f()\n  x = y\n  f()\nglobal z = 3\n");
+    EXPECT(! pgm.hasError());
+}
+
+TEST(dolang, typechecker_top_level_invalid) {
+    // the invalid statement is always on the last line. TODO event assignments will be valid once we have events
+    struct {
+        char const * source;
+        ast::Location loc;
+        char const * found;
+    } tests[] = {
+        {"fun f()\n  return\nf()\n", {3, 2}, "Call"},
+        {"global x = 1\nx\n", {2, 1}, "Identifier"},
+        {"global x = 1\nx + 1\n", {2, 3}, "BinaryOp"},
+        {"global x = 1\nx = 2\n", {2, 3}, "Assign"},
+        {"global x = 1\nx += 2\n", {2, 3}, "Assign"},
+        // not even function variables can be assigned
+        {"fun f()\n  return\nglobal g = f\ng = f\n", {4, 3}, "Assign"},
+    };
+    for (auto const & t : tests) {
+        ast::Program pgm = typecheck(t.source, true);
+        EXPECT(pgm.hasError());
+        EXPECT(pgm.errorMessage() == STR("Only global variable and function declarations are allowed at the top level, found " << t.found));
+        EXPECT(pgm.errorLocation() == t.loc);
+    }
+}

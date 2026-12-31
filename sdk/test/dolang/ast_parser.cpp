@@ -2650,3 +2650,23 @@ TEST(dolang, parser_errorIndentation) {
     EXPECT(failsWith("fun foo()\n    a\n  b", ast::Location{3, 3}, "Unexpected dedent"));
     EXPECT(failsWith("a = [\n    1\n  2\n]", ast::Location{3, 3}, "Unexpected dedent"));
 }
+
+TEST(dolang, parser_comments) {
+    for (char const * source : {
+        // before the first declaration
+        "# c\nglobal x = 1\nglobal y = 2\n",
+        "\n# c\n\n  # d\n# e\nglobal x = 1\nglobal y = 2\n",
+        // after code, on its own line and at the end
+        "global x = 1 # c\n# d\nglobal y = 2 # e\n# f",
+        // inside blocks, where the indentation of the comment is ignored
+        "fun f() # c\n# d\n  let x = 1 # e\n      # f\n  return # g\n # h\nglobal y = 2\n",
+    }) {
+        ast::Program pgm = ast::Parser::parse(source);
+        EXPECT(! pgm.hasError());
+        EXPECT(pgm.root()->numChildren() == 2u);
+    }
+    // only comments
+    ast::Program pgm = ast::Parser::parse("# c\n# d\n");
+    EXPECT(! pgm.hasError());
+    EXPECT(pgm.root()->numChildren() == 0u);
+}

@@ -1,9 +1,12 @@
+#include <cstring>
+#include <fstream>
 #include <iostream>
 
 #include <kiddo/kiddo.h>
 #include <kiddo/dolang/ast_parser.h>
 #include <kiddo/dolang/ast_typechecker.h>
 #include <kiddo/dolang/compiler.h>
+#include <kiddo/dolang/vm.h>
 
 namespace kiddo::hal::device {
     void initializeNoWindow();
@@ -24,9 +27,28 @@ unique_ptr<uint8_t> readFile(char const * path, size_t & size) {
     return data;
 }
 
+/** Finds top-level function of given name. Returns nullptr if there is none, otherwise also sets the index of the function in the compiled program.
+ 
+    The compiler assigns the indices to top level functions in the order of their declaration. 
+ */
+dolang::ast::Function const * findFunction(dolang::ast::Program const & ast, char const * name, uint32_t & index) {
+    index = 0;
+    for (dolang::ast::Node const * child : *ast.root()) {
+        if (child->kind() != dolang::ast::Kind::Function)
+            continue;
+        auto f = static_cast<dolang::ast::Function const *>(child);
+        if (std::strcmp(f->name()->symbol().c_str(), name) == 0)
+            return f;
+        ++index;
+    }
+    return nullptr;
+}
+
 /** doLang standalone compiler for language experiments & testing.
  
     Usage: dolangc <source file>
+
+    Compiles the program and prints its AST and bytecode. Then initializes the globals and if there is a function called main, runs it and prints its result. NOTE that the main function is only a convention of this tool, the language itself has none. 
  */
 int main(int argc, char * argv[]) {
     hal::device::initializeNoWindow();
@@ -62,6 +84,37 @@ int main(int argc, char * argv[]) {
 
     auto program = dolang::Compiler::compile(ast);
     std::cout << "Compiled " << program->numFunctions() << " functions" << std::endl;
+    std::cout << STR("static initializer, " << *program->staticInitializer()).c_str() << std::endl;
+    for (uint32_t i = 0; i < program->numFunctions(); ++i)
+        std::cout << STR("function " << i << ", " << *program->function(i)).c_str() << std::endl;
+
+    // run the program
+    dolang::vm::VM vm{*program};
+    vm.runStaticInitializer();
+    uint32_t mainIndex;
+    auto main = findFunction(ast, "main", mainIndex);
+    if (main == nullptr) {
+        std::cout << "No main function, nothing to run" << std::endl;
+        return 0;
+    }
+    if (main->numChildren() != 0) {
+        std::cerr << "Error: The main function must not have any arguments" << std::endl;
+        return 1;
+    }
+    auto returnType = main->type()->as<dolang::ast::Type::Function>()->returnType();
+    if (returnType == ast.voidType()) {
+        vm.run(mainIndex);
+        std::cout << "main finished" << std::endl;
+    } else if (returnType == ast.numType()) {
+        std::cout << "main returned " << vm.run<float>(mainIndex) << std::endl;
+    } else if (returnType == ast.intType()) {
+        std::cout << "main returned " << vm.run<int32_t>(mainIndex) << std::endl;
+    } else if (returnType == ast.boolType()) {
+        std::cout << "main returned " << (vm.run<int32_t>(mainIndex) != 0 ? "true" : "false") << std::endl;
+    } else {
+        std::cerr << STR("Error: Cannot print main result of type " << *returnType).c_str() << std::endl;
+        return 1;
+    }
 
     return 0;
 }    
