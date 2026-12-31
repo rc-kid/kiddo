@@ -15,7 +15,12 @@ INS(NOP, OpcodeOnly,
     CALL targetReg, funReg, argStartReg
  */
 INS(CALL, Reg_Reg_Reg, 
-    enterFunction(program_->function(r<uint32_t>(ins.source1())), bp_ + ins.source2(), bp_ + ins.target());
+    uint32_t fIndex = r<uint32_t>(ins.source1());
+    if (fIndex & 1) {
+        UNIMPLEMENTED; // TODO this is a function with capture, we need to load the closure and then call it
+    } else {
+        enterFunction(program_->function(fIndex >> 1), bp_ + ins.source2(), bp_ + ins.target());
+    }
 )
 
 /** Returns from a void function with no value returned.

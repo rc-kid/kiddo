@@ -203,3 +203,16 @@ TEST(dolang, typechecker_const_assign_invalid) {
     EXPECT(pgm.errorMessage() == "Cannot assign to constant x");
     EXPECT(pgm.errorLocation() == ast::Location{3, 3});
 }
+
+TEST(dolang, typechecker_function_call) {
+    ast::Program pgm = typecheck("fun f(x: num) -> num\n  return x\nfun g() -> num\n  return f(42)\n");
+    EXPECT(! pgm.hasError());
+    ast::Type const * fType = pgm.root()->child(0)->type();
+    ast::Type const * gType = pgm.root()->child(1)->type();
+    EXPECT(fType != nullptr);
+    EXPECT(gType != nullptr);
+    EXPECT(fType->is<ast::Type::Function>());
+    EXPECT(gType->is<ast::Type::Function>());
+    EXPECT(fType->as<ast::Type::Function>()->returnType() == pgm.numType());
+    EXPECT(gType->as<ast::Type::Function>()->returnType() == pgm.numType());
+}

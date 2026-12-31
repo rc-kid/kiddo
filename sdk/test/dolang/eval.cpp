@@ -92,8 +92,32 @@ TEST(dolang, eval_assignment_reads_target) {
     EXPECT(eval<float>("fun f() -> num\n  let x : num = 5\n  x = 1 - x\n  return x\n"), -4.0f);
 }
 
-/*
 TEST(dolang, eval_function_call) {
     EXPECT(eval<float>("fun f() -> num\n  return 42\nfun g() -> num\n  return f()\n"), 42.0f);
 }
-    */
+
+TEST(dolang, eval_function_call_not_first) {
+    // the called function must not be the first one, whose function value is 0 regardless of the encoding
+    EXPECT(eval<float>("fun a() -> num\n  return 1\nfun f() -> num\n  return 42\nfun g() -> num\n  return f()\n"), 42.0f);
+}
+
+TEST(dolang, eval_function_call_args) {
+    // subtraction, so that swapped arguments are detected
+    EXPECT(eval<float>("fun f(a : num, b : num) -> num\n  return a - b\nfun g() -> num\n  return f(50, 8)\n"), 42.0f);
+    // the target is also the argument
+    EXPECT(eval<float>("fun f(a : num) -> num\n  return a + 1\nfun g() -> num\n  let x : num = 5\n  x = f(x)\n  return x\n"), 6.0f);
+}
+
+TEST(dolang, eval_function_call_nested) {
+    EXPECT(eval<float>("fun f(a : num, b : num) -> num\n  return a - b\nfun g() -> num\n  return f(f(50, 1), f(10, 3))\n"), 42.0f);
+    // results of the previous calls must survive the next ones
+    EXPECT(eval<float>("fun f(a : num) -> num\n  return a + 1\nfun g() -> num\n  return f(1) + f(2) * f(3)\n"), 14.0f);
+}
+
+TEST(dolang, eval_function_call_void) {
+    EXPECT(eval<float>("global y : num = 1\nfun f()\n  y = 42\nfun g() -> num\n  f()\n  return y\n"), 42.0f);
+}
+
+TEST(dolang, eval_function_call_in_global_initializer) {
+    EXPECT(eval<float>("fun f() -> num\n  return 42\nglobal y : num = f()\nfun g() -> num\n  return y\n"), 42.0f);
+}

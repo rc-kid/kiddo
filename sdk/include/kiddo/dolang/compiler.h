@@ -64,11 +64,17 @@ namespace kiddo::dolang {
             }
 
             ~Context() {
-                // move the function proper into the program, if the function came from the user (static initializers do not)
-                if (ast_ != STATIC_INITIALIZER)
-                     c_->p_ << std::move(f_);
-                else 
+                // if we are staticinilizer, set the static initializer function of the program
+                if (ast_ == STATIC_INITIALIZER) {
                     c_->p_.setStaticInitializer(std::move(f_), c_->globalSlots_);
+                // if this is top level function declaration, set the function with corresponding index in the program to the compiled function
+                } else if (ast_->kind() == ast::Kind::Function) {
+                    c_->p_.setFunction(c_->functions_[ast_->name()->symbol()].index, std::move(f_));
+
+                // otherwise just add the function itself to the program
+                } else {
+                     c_->p_ << std::move(f_);
+                }
                 // restore the parent context
                 c_->f_ = parent_;
             }
@@ -116,6 +122,10 @@ namespace kiddo::dolang {
                 return result;
             }
 
+            /** Returns the number of temporary slots currently in use.
+             */
+            uint32_t numTempSlots() const { return tempSlots_; }
+
             /** Clears the teporary mapping, allowing slot reuse. 
              
                 This can safely be called after each statement as statements can only communicate with each other via local variables, which are not affected by this.
@@ -123,6 +133,24 @@ namespace kiddo::dolang {
             void resetTemporaries() {
                 temp_.clear();
                 tempSlots_ = 0;
+            }
+
+
+            /** Clears temporary slots up to a specified number
+             */
+            void resetTemporariesTo(uint32_t numSlots) {
+                ASSERT(numSlots <= tempSlots_);
+                uint32_t valuesToKeep = 0;
+                uint32_t usedSlots = 0;
+                for (ast::Type const * type : temp_) {
+                    if (usedSlots >= numSlots)
+                        break;
+                    usedSlots += type->numSlots();
+                    ++valuesToKeep;
+                }
+                ASSERT(usedSlots == numSlots);
+                temp_.resize(valuesToKeep);
+                tempSlots_ = numSlots;
             }
 
             /** Adds an instruction to the current function.
@@ -343,6 +371,9 @@ namespace kiddo::dolang {
          */
         std::unordered_map<ast::Symbol, SlotInfo> globals_;
         uint32_t globalSlots_ = 0;
+
+        /** Function indices of top level functions so that the functions can be added properly to their place in the program. */
+        std::unordered_map<ast::Symbol, SlotInfo> functions_;
 
         /** The context for the current function being compiled. 
          */

@@ -112,7 +112,7 @@ TEST(dolang, vm_subi) {
 TEST(dolang, vm_call) {
     Program p{};
     p << Function{
-        Instruction::LOADI(1, 1),
+        Instruction::LOADI(1, 1 << 1),
         Instruction::LOADI(2, 4),
         Instruction::LOADI(3, 3),
         Instruction::CALL(0, 1, 2),
@@ -234,7 +234,7 @@ TEST(dolang, vm_run_nested) {
     // function called from run() calls another dolang function
     Program p;
     p << Function{
-        Instruction::LOADI(3, 1),
+        Instruction::LOADI(3, 1 << 1),
         Instruction::CALL(2, 3, 0),
         Instruction::RETV(2)
     };
@@ -297,7 +297,7 @@ namespace {
             Instruction::LOADI(2, 0),
             Instruction::BRNE(1, 0, 2),          // if n != 0, skip the return
             Instruction::RETV(1),
-            Instruction::LOADI(3, 0),              // function index of itself
+            Instruction::LOADI(3, 0 << 1),         // function index of itself
             Instruction::LOADI(4, 1),
             Instruction::SUBI(a0, 0, 4),           // n - 1
             Instruction::ADDI(a1, 1, 0),           // acc + n
@@ -333,7 +333,7 @@ TEST(dolang, vm_registerFiles_boundaryLoop) {
         Instruction::LOADI(0, 0),
         Instruction::LOADI(1, 100),
         Instruction::LOADI(2, 1),
-        Instruction::LOADI(3, 1),                  // function index of add
+        Instruction::LOADI(3, 1 << 1),             // function index of add
         Instruction::LOADI(6, 0),
         Instruction::ADDI(4, 0, 6),                // arguments: r0, 1
         Instruction::ADDI(5, 2, 6),
@@ -460,7 +460,7 @@ TEST(dolang, vm_registerFiles_reentrantNestedCrossing) {
     };
     // f1(x) = f2(x + x)
     p << Function{
-        Instruction::LOADI(1, 2),
+        Instruction::LOADI(1, 2 << 1),
         Instruction::ADDI(3, 0, 0),
         Instruction::CALL(2, 1, 3),
         Instruction::RETV(2)
@@ -485,7 +485,7 @@ TEST(dolang, vm_registerFiles_nativeCallbackFromSecondFile) {
     // main calls f1 whose frame fills a whole register file, so it runs in a second one, f1 calls a native function that calls back into the VM with f2, for which there is no space left after f1, so it gets a third register file
     Program p;
     p << Function{
-        Instruction::LOADI(1, 1),
+        Instruction::LOADI(1, 1 << 1),
         Instruction::LOADI(2, 7),
         Instruction::CALL(0, 1, 2),
         Instruction::RETV(0)

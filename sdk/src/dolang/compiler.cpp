@@ -65,9 +65,26 @@ namespace kiddo::dolang {
    }
 
     void Compiler::compileProgram() {
-        // first make sure we have all top-level declarations processed so that we can resolve the symbols and types properly
+        // check all using directives and resolve their symbols and types, pulling up their definitions into the current program
+        // TODO maybe this should happen already at the parser/typechecker stage - most likely like c includes
+        // then process top level declarations and definitions
         { 
             Context staticInitializer{this, nullptr};
+            // go over all top level functions and reserve their slots in the program, initializing their global variables to the fuinction indices
+            for (ast::Node * child : *pgm_.root()) {
+                switch (child->kind()) {
+                    case ast::Kind::Function: {
+                        ast::Function const * fun = static_cast<ast::Function const *>(child);
+                        // add the placeholder function
+                        uint32_t functionIndex = p_.addFunction(vm::Function{});
+                        functions_[fun->name()->symbol()] = SlotInfo(functionIndex, fun->type());
+                        break;
+                    }
+                    default:
+                        break;
+                }
+            }
+            // first make sure we have all top-level declarations processed so that we can resolve the symbols and types properly
             for (ast::Node * child : *pgm_.root()) {
                 switch (child->kind()) {
                     case ast::Kind::GlobalDecl:
@@ -119,6 +136,13 @@ namespace kiddo::dolang {
                 result = f_->getTempSlot(n->type());
                 *f_ << Instruction::LOAD_GLOBAL(result, globalSlot);
             }
+        }
+        if (result == INVALID_SLOT) {
+            auto i = functions_.find(n->symbol());
+            ASSERT(i != functions_.end()); // we have typechecked, so there must be something under the symbol
+            result = f_->getTempSlot(i->second.type);
+            // we need to shift by 1 bit to denote this is function without capture 
+            *f_ << Instruction::LOADI(result, (i->second.index << 1));
         }
         ASSERT(result != INVALID_SLOT);
         return result;
@@ -266,7 +290,28 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileCall(ast::Call const * n) {
-        UNIMPLEMENTED;
+        // reserve slot for the result of the call
+        uint32_t result = n->type() == pgm_.voidType() ? INVALID_SLOT : f_->getTempSlot(n->type());
+        uint32_t tempsAfterCall = f_->numTempSlots();
+        // then get the callee
+        uint32_t callee = f_->getTempSlot(n->callee()->type());
+        uint32_t x = f_->numTempSlots();
+        compileTo(n->callee(), callee);
+        f_->resetTemporariesTo(x);
+        // get the arguments, make sure that the argument slots are consecutive and allocated after the caller
+        uint32_t argStart = callee + n->callee()->type()->numSlots();
+        for (ast::CallArg * arg : *n) {
+            // TODO deal with casts - although this should probably be done by the typechecker 
+            uint32_t argSlot = f_->getTempSlot(arg->value()->type());
+            x = f_->numTempSlots();
+            compileTo(arg->value(), argSlot);
+            f_->resetTemporariesTo(x);
+        }
+        // we can now emit the call instruction, which will consume the argument slots and the callee slot, and produce the result slot - if the function returns void, we are passing callee as the result slot which is safer than 255 to which the result slot would be truncated. And technically it does not matter as the result is not used anyway
+        *f_ << Instruction::CALL(result == INVALID_SLOT ? callee : result, callee, argStart);
+        // clear temporaries we used for the call - we do not need them anymore and calls may grow quickly
+        f_->resetTemporariesTo(tempsAfterCall);
+        return result;
     }
 
     // LValue compilation

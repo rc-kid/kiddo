@@ -203,11 +203,23 @@ namespace kiddo::dolang::vm {
             return numGlobalSlots_;
         }
 
+        void setFunction(uint32_t index, Function function) {
+            ASSERT(index < functions_.size());
+            functions_[index] = std::move(function);
+        }
+
+        uint32_t addFunction(Function function) {
+            functions_.emplace_back(std::move(function));
+            return functions_.size() - 1;
+        }
+
+        // TODO delete this - use addFunction above
         Program & operator << (Function function) {
             functions_.emplace_back(std::move(function));
             return *this;
         }
 
+        // TODO delete this, use addNativeCall instead
         Program & operator << (NativeFunction nativeFunction) {
             nativeFunctions_.emplace_back(std::move(nativeFunction));
             return *this;
