@@ -275,6 +275,36 @@ TEST(dolang, typechecker_compound_assign_invalid) {
     }
 }
 
+TEST(dolang, typechecker_unary_minus) {
+    for (char const * source : {
+        "fun f() -> num\n  return -42\n",
+        "fun f(x : num) -> num\n  return -x\n",
+        "fun f(x : num) -> num\n  return - -x\n",
+        // the type of the operand is preserved
+        "fun f(x : int) -> int\n  return -x\n",
+    }) {
+        ast::Program pgm = typecheck(source);
+        EXPECT(! pgm.hasError());
+    }
+}
+
+TEST(dolang, typechecker_unary_minus_invalid) {
+    struct {
+        char const * source;
+        char const * error;
+    } tests[] = {
+        {"fun f(x : bool)\n  -x\n", "Cannot get negative value of type bool"},
+        {"fun f(x : text)\n  -x\n", "Cannot get negative value of type text"},
+        // errors in the operand are propagated
+        {"fun f()\n  -y\n", "Unknown variable y"},
+    };
+    for (auto const & t : tests) {
+        ast::Program pgm = typecheck(t.source, true);
+        EXPECT(pgm.hasError());
+        EXPECT(pgm.errorMessage() == t.error);
+    }
+}
+
 TEST(dolang, typechecker_top_level_declarations) {
     ast::Program pgm = typecheck("global x = 1\nconst y = 2\nfun f()\n  x = y\n  f()\nglobal z = 3\n");
     EXPECT(! pgm.hasError());

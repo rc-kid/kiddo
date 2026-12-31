@@ -360,6 +360,39 @@ TEST(dolang, compiler_compound_assign) {
     }
 }
 
+TEST(dolang, compiler_unary_minus) {
+    {
+        // the operand is a local variable, so the result must go to a temporary
+        auto program = compile("fun f(a : num) -> num\n  return -a\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::NEGF(1, 0),
+            Instruction::RETV(1)
+        }));
+    }
+    {
+        // integers use integer instructions
+        auto program = compile("fun f(a : int) -> int\n  return -a\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::NEGI(1, 0),
+            Instruction::RETV(1)
+        }));
+    }
+    {
+        // assigning back to the operand is done in place
+        auto program = compile("fun f(a : num) -> num\n  a = -a\n  return a\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::NEGF(0, 0),
+            Instruction::RETV(0)
+        }));
+    }
+}
+
 /*
 
 TEST(dolang, compiler_recursiveFunction) {

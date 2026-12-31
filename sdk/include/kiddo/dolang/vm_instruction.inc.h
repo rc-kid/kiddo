@@ -348,6 +348,15 @@ INS(MULI, Reg_Reg_Reg,
     r<int32_t>(ins.target()) = r<int32_t>(ins.source1()) * r<int32_t>(ins.source2());
 )
 
+/** Integer negation. 
+ 
+    INT32_MIN overflows and wraps around to itself, as all other integer arithmetic does.
+ */
+INS(NEGI, Reg_Reg, 
+    // negating INT32_MIN is undefined behavior in C++, so negate as unsigned to wrap around 
+    r<int32_t>(ins.target()) = static_cast<int32_t>(0u - r<uint32_t>(ins.source1()));
+)
+
 /** Integer division and remainder.
  
     Unlike C++, the division rounds down (towards negative infinity) and the remainder has the sign of the divisor, so that a == (a div b) * b + (a mod b) holds and mod can be used for wrapping around, i.e. -7 div 2 == -4 and -7 mod 2 == 1. 
@@ -399,6 +408,14 @@ INS(SUBF, Reg_Reg_Reg,
 )
 INS(MULF, Reg_Reg_Reg, 
     r<float>(ins.target()) = r<float>(ins.source1()) * r<float>(ins.source2());
+)
+
+/** Float negation.
+ 
+    Only flips the sign, so unlike 0 - x, negating 0 gives -0.
+ */
+INS(NEGF, Reg_Reg, 
+    r<float>(ins.target()) = - r<float>(ins.source1());
 )
 
 /** Float division, i.e. the `/` operator.

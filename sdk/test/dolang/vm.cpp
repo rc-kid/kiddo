@@ -109,6 +109,15 @@ TEST(dolang, vm_subi) {
     EXPECT(run<int32_t>(p), -1);
 }
 
+TEST(dolang, vm_negi) {
+    EXPECT(unary<int32_t>(Instruction::NEGI(1, 0), int32_t{5}), -5);
+    EXPECT(unary<int32_t>(Instruction::NEGI(1, 0), int32_t{-5}), 5);
+    EXPECT(unary<int32_t>(Instruction::NEGI(1, 0), int32_t{0}), 0);
+    EXPECT(unary<int32_t>(Instruction::NEGI(1, 0), INT32_MAX), -INT32_MAX);
+    // wraps around
+    EXPECT(unary<int32_t>(Instruction::NEGI(1, 0), INT32_MIN), INT32_MIN);
+}
+
 TEST(dolang, vm_call) {
     Program p{};
     p << Function{
@@ -535,6 +544,13 @@ TEST(dolang, vm_floatArithmetic) {
     EXPECT(binary<float>(Instruction::DIVF(2, 0, 1), 7.0f, 2.0f) == 3.5f);
     EXPECT(binary<float>(Instruction::DIVF(2, 0, 1), 2.0f, 3.0f) == 2.0f / 3.0f);
     EXPECT(binary<float>(Instruction::DIVF(2, 0, 1), -2.0f, 3.0f) == -2.0f / 3.0f);
+}
+
+TEST(dolang, vm_negf) {
+    EXPECT(unary<float>(Instruction::NEGF(1, 0), 1.5f) == -1.5f);
+    EXPECT(unary<float>(Instruction::NEGF(1, 0), -1.5f) == 1.5f);
+    EXPECT(isNegativeZero(unary<float>(Instruction::NEGF(1, 0), 0.0f)));
+    EXPECT(! isNegativeZero(unary<float>(Instruction::NEGF(1, 0), -0.0f)));
 }
 
 TEST(dolang, vm_ftoi) {

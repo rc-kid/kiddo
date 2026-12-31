@@ -171,3 +171,33 @@ TEST(dolang, eval_compound_assignment_loop) {
     // sum of 1..10
     EXPECT(eval<float>("fun f() -> num\n  let n = 10\n  let sum = 0\n  while true do\n    if n == 0 then\n      break\n    sum += n\n    n -= 1\n  return sum\n"), 55.0f);
 }
+
+TEST(dolang, eval_unary_minus) {
+    EXPECT(eval<float>("fun f() -> num\n  return -42\n"), -42.0f);
+    EXPECT(eval<float>("fun f() -> num\n  return - -42\n"), 42.0f);
+    EXPECT(eval<float>("fun f() -> num\n  return -(2 - 10)\n"), 8.0f);
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  return -x\n"), -5.0f);
+    EXPECT(eval<float>("global x = 5\nfun f() -> num\n  return -x\n"), -5.0f);
+    EXPECT(eval<float>("global x = -5\nfun f() -> num\n  return x\n"), -5.0f);
+}
+
+TEST(dolang, eval_unary_minus_in_expression) {
+    // binds tighter than the binary operators
+    EXPECT(eval<float>("fun f() -> num\n  return -2 + 10\n"), 8.0f);
+    EXPECT(eval<float>("fun f() -> num\n  return 10 - -2\n"), 12.0f);
+    EXPECT(eval<float>("fun f() -> num\n  return 3 * -2\n"), -6.0f);
+    // but not than a call
+    EXPECT(eval<float>("fun f(a : num) -> num\n  return a + 1\nfun g() -> num\n  return -f(5)\n"), -6.0f);
+    EXPECT(eval<float>("fun f(a : num) -> num\n  return a + 1\nfun g() -> num\n  return f(-5)\n"), -4.0f);
+}
+
+TEST(dolang, eval_unary_minus_keeps_operand) {
+    // negating a variable must not change the variable itself
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  let y = -x\n  return x\n"), 5.0f);
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  let y = -x\n  return y\n"), -5.0f);
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  let y = 0\n  y = -x\n  return x * 100 + y\n"), 495.0f);
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  return x - -x\n"), 10.0f);
+    EXPECT(eval<float>("global x = 5\nfun f() -> num\n  let y = -x\n  return x\n"), 5.0f);
+    // unless it is assigned back
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  x = -x\n  return x\n"), -5.0f);
+}

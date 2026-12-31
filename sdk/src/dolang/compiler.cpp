@@ -42,7 +42,7 @@ namespace kiddo::dolang {
             // CASE(Test)
             // CASE(Write)
             CASE(BinaryOp)
-            // CASE(UnaryOp)
+            CASE(UnaryOp)
             // CASE(Is)
             // CASE(As)
             // CASE(Member)
@@ -311,6 +311,24 @@ namespace kiddo::dolang {
             default:
                 UNIMPLEMENTED;
         }
+    }
+
+    uint32_t Compiler::compileUnaryOp(ast::UnaryOp const * n) {
+        // the result slot must be requested before compiling the operand, see compileBinaryOpArithmetic()
+        uint32_t result = f_->getTempSlot(n->type());
+        uint32_t operand = compile(n->operand());
+        switch (n->op()) {
+            case ast::TokenKind::opSub:
+                if (n->type() == pgm_.numType())
+                    *f_ << Instruction::NEGF(result, operand);
+                else
+                    ASSERT(n->type() == pgm_.intType());
+                    *f_ << Instruction::NEGI(result, operand);
+                break;
+            default:
+                UNIMPLEMENTED;
+        }
+        return result;
     }
 
     uint32_t Compiler::compileCall(ast::Call const * n) {

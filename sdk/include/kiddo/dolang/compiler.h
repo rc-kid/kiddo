@@ -385,6 +385,7 @@ namespace kiddo::dolang {
         uint32_t compileBinaryOpArithmetic(ast::BinaryOp const * n);
         uint32_t compileBinaryOpEquals(ast::BinaryOp const * n);
         uint32_t compileBinaryOp(ast::BinaryOp const * n);
+        uint32_t compileUnaryOp(ast::UnaryOp const * n);
         uint32_t compileCall(ast::Call const * n);
 
         /** Compiles given node as an lvalue. 

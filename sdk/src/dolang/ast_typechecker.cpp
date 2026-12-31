@@ -77,7 +77,7 @@ namespace kiddo::dolang::ast {
             CASE(Test)
             // CASE(Write)
             CASE(BinaryOp)
-            // CASE(UnaryOp)
+            CASE(UnaryOp)
             // CASE(Is)
             // CASE(As)
             // CASE(Member)
@@ -316,6 +316,19 @@ namespace kiddo::dolang::ast {
                 if (isAssignable(lhs, rhs) || isAssignable(rhs, lhs))
                     return pgm_.boolType();
                 return error(node->loc(), STR("Cannot compare values of type " << (*lhs) << " and " << (*rhs)));
+            default:
+                UNIMPLEMENTED;
+        }
+        UNREACHABLE;
+    }
+
+    Type const * Typechecker::checkUnaryOp(UnaryOp * node) {
+        auto valType = TRY(checkNode(node->operand()));
+        switch (node->op()) {
+            case TokenKind::opSub:
+                if (valType == pgm_.numType() || valType == pgm_.intType())
+                    return valType;
+                return error(node->loc(), STR("Cannot get negative value of type " << (*valType)));
             default:
                 UNIMPLEMENTED;
         }

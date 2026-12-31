@@ -192,14 +192,14 @@ namespace kiddo::dolang::ast {
         Type const * checkAssign(Assign * node);
         Type const * checkTest(Test * node);
         Type const * checkBinaryOp(BinaryOp * node);
+        Type const * checkUnaryOp(UnaryOp * node);
         Type const * checkCall(Call * node);
+
         /** Type definition typechecks
          */
-
         Type const * checkType(Node * node);
         Type const * checkTypeIdentifier(Identifier * node);
         Type const * checkTypeArrayType(ArrayType * node);
-
 
         /** Pattern typechecks
          */
