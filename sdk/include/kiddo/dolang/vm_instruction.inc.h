@@ -277,6 +277,15 @@ INS(ROUND, Reg_Reg,
     r<float>(ins.target()) = std::round(r<float>(ins.source1()));
 )
 
+/** Equality operators */
+INS(CMPEQI, Reg_Reg_Reg, 
+    r<int32_t>(ins.target()) = (r<uint32_t>(ins.source1()) == r<uint32_t>(ins.source2()));
+)
+
+INS(CMPEQF, Reg_Reg_Reg, 
+    r<int32_t>(ins.target()) = (r<float>(ins.source1()) == r<float>(ins.source2()));
+)
+
 /** Comparsion Operators or Integers
  */
 INS(LTI, Reg_Reg_Reg, 

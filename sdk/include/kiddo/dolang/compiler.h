@@ -339,6 +339,8 @@ namespace kiddo::dolang {
         uint32_t compileIf(ast::If const * n);
         uint32_t compileAssign(ast::Assign const * n);
         uint32_t compileWhile(ast::While const * n);
+        uint32_t compileBinaryOpArithmetic(ast::BinaryOp const * n);
+        uint32_t compileBinaryOpEquals(ast::BinaryOp const * n);
         uint32_t compileBinaryOp(ast::BinaryOp const * n);
         uint32_t compileCall(ast::Call const * n);
 

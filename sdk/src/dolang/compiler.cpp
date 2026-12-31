@@ -259,7 +259,7 @@ namespace kiddo::dolang {
         return INVALID_SLOT;
     }
 
-    uint32_t Compiler::compileBinaryOp(ast::BinaryOp const * n) {
+    uint32_t Compiler::compileBinaryOpArithmetic(ast::BinaryOp const * n) {
         // the result slot must be requested before compiling the operands, otherwise the slot requested by compileTo() would be used by an operand, overwriting the target too early (x = 1 - x)
         uint32_t result = f_->getTempSlot(n->type());
         uint32_t left = compile(n->left());
@@ -290,6 +290,36 @@ namespace kiddo::dolang {
             UNIMPLEMENTED;
         }
         return result;
+    }
+
+    uint32_t Compiler::compileBinaryOpEquals(ast::BinaryOp const * n) {
+        // TODO compiling multiple equalities after one another
+        uint32_t result = f_->getTempSlot(n->type());
+        uint32_t left = compile(n->left());
+        uint32_t right = compile(n->right());
+        // emit casts if necessary
+        ASSERT(n->left()->type() == n->right()->type()); // unimplemented for now
+        if (n->left()->type() == pgm_.numType())
+            *f_ << Instruction::CMPEQF(result, left, right);
+        else if (n->left()->type()->numSlots() == 1)
+            *f_ << Instruction::CMPEQI(result, left, right);
+        else
+            UNIMPLEMENTED;
+        return result;
+    }
+
+    uint32_t Compiler::compileBinaryOp(ast::BinaryOp const * n) {
+        switch (n->op()) {
+            case ast::TokenKind::opAdd:
+            case ast::TokenKind::opSub:
+            case ast::TokenKind::opMul:
+            case ast::TokenKind::opDiv:
+                return compileBinaryOpArithmetic(n);
+            case ast::TokenKind::opEquals:
+                return compileBinaryOpEquals(n);
+            default:
+                UNIMPLEMENTED;
+        }
     }
 
     uint32_t Compiler::compileCall(ast::Call const * n) {
