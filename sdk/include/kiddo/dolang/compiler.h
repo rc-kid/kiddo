@@ -12,6 +12,9 @@ namespace kiddo::dolang {
 
     /** Takes typechecked AST and compiles it down to a bytecode.
 
+        A rather simple compiler that takes the typechecked AST and compiles it down to a bytecode representation of the program. The compiler is not very smart and does very little optimizations. This should not hurt as much because the whole VM is fairly inefficient and most of performant code should be done with native functions anyway.
+
+        NOTE should this ever become a problem, we can add optimizers which take vm::Function and convert it to an optimizer version. 
      */
     class Compiler {
     public:
@@ -31,6 +34,10 @@ namespace kiddo::dolang {
         class Label;
         class LoopGuard;
 
+        /** Slot metadata information consisting of the slot index and the type of the variable stored in that slot. 
+
+            This is used to keep track of local variables and their slots in the function's local variable map. The type is necessary to determine the slot size (number of consecutive slots) as well as the type of the variable stored in there for a potential GC stack map.
+         */
         class SlotInfo {
         public:
             uint32_t index;
@@ -43,6 +50,9 @@ namespace kiddo::dolang {
 
         /** Compiler context
          
+            Keeps track of the function being compiled, the local variables and their slots and the temporary slots used by the function. Also keeps track of the break and continue labels for the current loop or match context, if any.
+            
+            Local variables are added every time a new const or let declaration is found, as well as for all arguments of the function at the beginning. Temporary slots are allocated *after* local variables and are cleared after every statement. This means that we can add local variables as we go as long as we do it before any temporaries are allocated for the statement, which is straightforward to enforce.  
          */
         class Context {
         public:
@@ -79,10 +89,16 @@ namespace kiddo::dolang {
                 c_->f_ = parent_;
             }
 
+            /** Returns the current bytecode function into which new instructions are being added.
+             */
             vm::Function & f() { return f_; }
 
+            /** Returns the break label for the current context.
+             */
             Label * breakLabel() const { return breakLabel_; }
 
+            /** Returns the continue label for the current context.
+             */
             Label * continueLabel() const { return continueLabel_; }
 
             /** Returns slot corresponding to the given local variable. 
@@ -184,8 +200,14 @@ namespace kiddo::dolang {
             uint32_t tempSlots_ = 0;
         }; // compiler::Context
 
+        /** A label in the generated code.
+         
+            The label keeps track of its relocations via the use() method, which returns the label's offset if known, or a placeholder offset and a stores a relocation if not known yet. When the label is destroyed, its relocations are applied. 
+         */
         class Label {
         public:
+
+            static constexpr uint32_t INVALID_ADDRESS = static_cast<uint32_t>(-1);
 
             Label(Context * f):
                 f_{f->f()} {
@@ -195,15 +217,25 @@ namespace kiddo::dolang {
                 applyRelocations();
             }
 
+            /** Returns true of the label is valid, i.e. has known address. 
+             */
             bool valid() const { return address_ != INVALID_ADDRESS; }
 
+            /** Returns the address of the label. Will return INVALID_ADDRESS if the label has not been set yet.
+             */
             uint32_t address() const { return address_; }
 
+            /** Sets the address of the label. 
+             
+                Each label can only be set once and must be set before it is destroyed, otherwise the relocations will not be applied and the generated code will be invalid.
+             */
             void setAddress(uint32_t address) {
                 ASSERT(address_ == INVALID_ADDRESS);
                 address_ = address;
             }
 
+            /** Sets the label to the current position in the function.
+             */
             void set() {
                 address_ = f_.numInstructions();
             }
@@ -217,16 +249,17 @@ namespace kiddo::dolang {
                 return 0;
             }
 
+            /** Applies the label's relocations. Can only be called on valid labels. 
+             */
             void applyRelocations() {
                 ASSERT(valid());
                 // the offsets are relative to the instruction after the jump, as the VM increments pc before executing the instruction
                 for (uint32_t insIndex : relocations_)
                     f_.at(insIndex).relocate(static_cast<int32_t>(address_) - static_cast<int32_t>(insIndex + 1));
+                relocations_.clear();
             }
 
         private:
-
-            static constexpr uint32_t INVALID_ADDRESS = static_cast<uint32_t>(-1);
 
             vm::Function & f_;
 
@@ -310,15 +343,25 @@ namespace kiddo::dolang {
 
         uint32_t compile(ast::Node const * node);
 
+        /** Compiles the given node and stores the result in the specified slot. 
+         
+            This is used to avoid unnecessary MOV instructions when the result of the compilation can be stored directly in the desired slot. The type of the node must match the type of the slot, otherwise an assertion will fail.
+
+            It's accomplished either by the compileToSlot hint, or if the hint fails, for whatever reason, will emit the MOV instruction as a fallback. 
+         */
         uint32_t compileTo(ast::Node const * node, uint32_t slot) {
             ASSERT(compileToType_ == nullptr);
             compileToType_ = node->type();
             compileToSlot_ = slot;
             uint32_t result = compile(node);
             if (result != slot) {
-                // if the result is not in the requested slot, we need to move it there
-                *f_ << vm::Instruction::MOV(slot, result);
-                result = slot;
+                if (node->type()->numSlots() == 1) {
+                    // if the result is not in the requested slot, we need to move it there
+                    *f_ << vm::Instruction::MOV(slot, result);
+                    result = slot;
+                } else {
+                    UNIMPLEMENTED;
+                }
             }
             compileToType_ = nullptr;
             return result;
@@ -344,11 +387,13 @@ namespace kiddo::dolang {
         uint32_t compileBinaryOp(ast::BinaryOp const * n);
         uint32_t compileCall(ast::Call const * n);
 
+        /** Compiles given node as an lvalue. 
+         
+            Note that this must be possible (lvalue compatibility has already been checked by the typechecker). The lvalue can then be used to store values as it contains the place where the value exists, as well as the kind of the place, which is necessary to determine the insructions to use for storing the value and/or the GC stack map for the value. 
 
+            To load the value stored in the lvalue, use the load() method. 
+         */
         LValue compileLValue(ast::Node const * node);
-
-
-
 
         /** Loads the value of already compiled l-value and returns the slot it is in.
 
@@ -402,7 +447,10 @@ namespace kiddo::dolang {
          */
         Context * f_ = nullptr;
 
-
+        /** Slot hint for cases when we want to store the result of a compilatin directly into a specific slot. 
+         
+            This works by the next free slot request checking if the requested type is identical and if yes, using this value instead of reserving new slot. 
+         */
         ast::Type const * compileToType_ = nullptr;
         uint32_t compileToSlot_ = INVALID_SLOT;
 

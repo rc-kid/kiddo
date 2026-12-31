@@ -30,6 +30,10 @@ namespace kiddo::dolang::ast {
         class Context {
         public:
 
+            /** Creates new context on top of the existing one. 
+             
+                This constructor is used for block, non-function scopes. The new context inherits the current function and the break/continue availability from the parent context.
+             */
             Context(Typechecker * tc):
                 tc_{tc},
                 parent_{tc->ctx_} 
@@ -42,6 +46,10 @@ namespace kiddo::dolang::ast {
                 tc_->ctx_ = this;
             }
 
+            /** Creates new context for given function. 
+             
+                This constructor is used for function scopes. The new context is initialized with the given function and has no parent context.
+             */
             Context(Typechecker * tc,Function * f):
                 tc_{tc},
                 parent_{tc->ctx_},
@@ -50,25 +58,39 @@ namespace kiddo::dolang::ast {
                 tc_->ctx_ = this;
             }
 
+            /** Destroys the context and restores the parent context.
+             */
             ~Context() {
                 tc_->ctx_ = parent_;
             }
 
-            bool isGlobal() const { return parent_ == nullptr; }
-
+            /** Returns true if break statements are allowed in the current context (i.e. we are inside match or loop body. 
+             */
             bool allowBreak() const { return allowBreak_; }
 
+            /** Returns true if continue statements are allowed in the current context (i.e. we are inside a loop body).
+             */
             bool allowContinue() const { return allowContinue_; }
 
+            /** Returns the parent context, or nullptr if we are at the global scope.
+             */
             Context * parent() const { return parent_; }
 
+            /** Returns the current function, or nullptr if at the global scope. 
+             
+                Note the function may come from a parent context transitively if we in a block context instead.
+             */
             Function * function() const { return function_; }
             
+            /** Returns the type of the variable with the given name, or nullptr if not found.
+             */
             Type const * getVariable(Symbol name) const {
                 auto decl = getDeclaration(name);
                 return decl == nullptr ? nullptr :decl->type();
             }
 
+            /** Returns the declaration ast of the variable with the given name, or nullptr if not found.
+             */
             Node const * getDeclaration(Symbol name) const {
                 Context const * ctx = this;
                 while (ctx != nullptr) {
@@ -80,6 +102,10 @@ namespace kiddo::dolang::ast {
                 return nullptr;
             }
 
+            /** Adds a new variable to the context.
+             
+                Returns the type of the variable if successful. Takes the name of the variable, the declaring node and the type of the variable as arguments. 
+             */
             Type const * addVariable(Symbol name, Node * node, Type const * type) {
                 if (declarations_.find(name) != declarations_.end())
                     return tc_->error(node->loc(), STR("Variable " << name << " already defined in this scope"));
@@ -130,12 +156,16 @@ namespace kiddo::dolang::ast {
             Context * ctx_;
             bool oldAllowBreak_;
             bool oldAllowContinue_;
-        };
+        }; // Typechecker::LoopGuard
 
         Typechecker(Program & program):
             pgm_{program} {
         }
 
+        /** Checks the whole program. 
+         
+            Very similar to a block, but also checks that all top-level definitions are valid.
+         */
         void checkProgram();
 
         /** Normal program typechecks.
