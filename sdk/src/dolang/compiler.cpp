@@ -208,12 +208,15 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileReturn(ast::Return const * n) {
-        if (n->type() == pgm_.voidType()) {
-            *f_ << Instruction::RET();
-        } else {
-            uint32_t slot = compile(n->value());
-            *f_ << Instruction::RETV(slot);
+        uint32_t slot = INVALID_SLOT;
+        if (n->value() != nullptr) {
+            slot = compile(n->value());
+            if (n->value()->type() != pgm_.voidType()) {
+                *f_ << Instruction::RETV(slot);
+                return INVALID_SLOT;
+            }
         }
+        *f_ << Instruction::RET();
         return INVALID_SLOT;
     }
 

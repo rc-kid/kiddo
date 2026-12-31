@@ -161,6 +161,8 @@ namespace kiddo::dolang::ast {
             declaredType = valueType;
         if (declaredType == nullptr)
             return error(node->loc(), "Variable declaration must have either a type or a value");
+        if (declaredType == pgm_.voidType())
+            return error(node->loc(), "Variable declaration cannot have type void");
         // if both are present, verify that the value type is assignable to the declared type
         if (! isAssignable(declaredType, valueType))
             return error(node->loc(), STR("Declared type " << (*declaredType) << " is not assignable from value of type " << (*valueType)));
@@ -353,8 +355,18 @@ namespace kiddo::dolang::ast {
             case Kind::Identifier: {
                 auto decl = ctx_->getDeclaration(static_cast<Identifier *>(node)->symbol());
                 ASSERT(decl != nullptr);
-                if (decl->kind() == Kind::ConstDecl)
-                    return error(node->loc(), STR("Cannot assign to constant " << static_cast<Identifier *>(node)->symbol()));
+                switch (decl->kind()) {
+                    case Kind::LetDecl:
+                    case Kind::GlobalDecl:
+                    case Kind::Arg:
+                        break;
+                    case Kind::ConstDecl:
+                        return error(node->loc(), STR("Cannot assign to constant " << static_cast<Identifier *>(node)->symbol()));
+                    case Kind::Function:
+                        return error(node->loc(), STR("Cannot assign to function " << static_cast<Identifier *>(node)->symbol()));
+                    default:
+                        UNREACHABLE;
+                }
                 break;
             }
             // valid member of valid object is always an l-value

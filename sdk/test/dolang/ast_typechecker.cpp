@@ -216,3 +216,29 @@ TEST(dolang, typechecker_function_call) {
     EXPECT(fType->as<ast::Type::Function>()->returnType() == pgm.numType());
     EXPECT(gType->as<ast::Type::Function>()->returnType() == pgm.numType());
 }
+
+TEST(dolang, typechecker_void_variable_invalid) {
+    for (char const * source : {
+        "fun s()\n  return\nfun g()\n  let x = s()\n",
+        "fun s()\n  return\nfun g()\n  const x = s()\n",
+        "fun s()\n  return\nglobal x = s()\n",
+        "fun s()\n  return\nconst x = s()\n",
+    }) {
+        ast::Program pgm = typecheck(source, true);
+        EXPECT(pgm.hasError());
+        EXPECT(pgm.errorMessage() == "Variable declaration cannot have type void");
+    }
+}
+
+TEST(dolang, typechecker_function_assign_invalid) {
+    ast::Program pgm = typecheck("fun f() -> num\n  return 42\nfun g()\n  f = f\n", true);
+    EXPECT(pgm.hasError());
+    EXPECT(pgm.errorMessage() == "Cannot assign to function f");
+    EXPECT(pgm.errorLocation() == ast::Location{4, 3});
+}
+
+TEST(dolang, typechecker_function_variable_assign) {
+    // unlike functions themselves, variables holding functions can be assigned
+    ast::Program pgm = typecheck("fun f() -> num\n  return 42\nfun g()\n  let h = f\n  h = f\n");
+    EXPECT(! pgm.hasError());
+}

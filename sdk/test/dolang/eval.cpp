@@ -121,3 +121,16 @@ TEST(dolang, eval_function_call_void) {
 TEST(dolang, eval_function_call_in_global_initializer) {
     EXPECT(eval<float>("fun f() -> num\n  return 42\nglobal y : num = f()\nfun g() -> num\n  return y\n"), 42.0f);
 }
+
+TEST(dolang, eval_return_void) {
+    // the returned void expression must still be evaluated
+    EXPECT(eval<float>("global y : num = 1\nfun s()\n  y = 42\nfun f()\n  return s()\nfun g() -> num\n  f()\n  return y\n"), 42.0f);
+    // return without value leaves the function early
+    EXPECT(eval<float>("global y : num = 42\nfun f()\n  if true then\n    return\n  y = 1\nfun g() -> num\n  f()\n  return y\n"), 42.0f);
+}
+
+/*
+TEST(dolang, eval_recursive_function) {
+    EXPECT(eval<float>("fun f(x: num) -> num\n  if x == 0 then\n    return 1\n  else\n    return x * f(x - 1)\nfun g() -> num\n  return f(5)\n"), 120.0f);
+}
+*/
