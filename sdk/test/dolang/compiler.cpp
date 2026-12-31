@@ -333,6 +333,33 @@ TEST(dolang, compiler_assign) {
     }
 }
 
+TEST(dolang, compiler_compound_assign) {
+    {
+        // locals are updated in place
+        auto program = compile("fun f(a : num) -> num\n  a -= 1\n  return a\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOADF(1, 1),
+            Instruction::SUBF(0, 0, 1),
+            Instruction::RETV(0)
+        }));
+    }
+    {
+        // globals are loaded, updated and stored back
+        auto program = compile("global x = 5\nfun f()\n  x -= 1\n");
+        CHECK(program != nullptr);
+        CHECK(program->numFunctions() == 1u);
+        EXPECT(sameFunction(program->function(0), vm::Function{
+            Instruction::LOAD_GLOBAL(0, 0),
+            Instruction::LOADF(1, 1),
+            Instruction::SUBF(2, 0, 1),
+            Instruction::STORE_GLOBAL(2, 0),
+            Instruction::RET()
+        }));
+    }
+}
+
 /*
 
 TEST(dolang, compiler_recursiveFunction) {

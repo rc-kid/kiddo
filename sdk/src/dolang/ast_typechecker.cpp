@@ -241,6 +241,26 @@ namespace kiddo::dolang::ast {
         if (! isAssignable(destType, srcType))
             return error(node->loc(), STR("Cannot assign value of type " << (*srcType) << " to variable of type " << (*destType)));
         TRY(checkLValue(node->dest()));
+        switch (node->op()) {
+            // valid for all
+            case TokenKind::opAssign:
+                break;
+            // valid for numbers (int, num and text) and for events
+            case TokenKind::opAddAssign:
+                // TODO events
+                if (destType != pgm_.numType() && destType != pgm_.textType() && destType != pgm_.intType())
+                    return error(node->loc(), STR("Cannot perform addition assignment on variable of type " << (*destType)));
+                break;
+            // valid for int and num only
+            case TokenKind::opSubAssign:
+            case TokenKind::opMulAssign:
+            case TokenKind::opDivAssign:
+                if (destType != pgm_.numType() && destType != pgm_.intType())
+                    return error(node->loc(), STR("Cannot perform arithmetic assignment on variable of type " << (*destType)));
+                break;
+            default:
+                UNREACHABLE;
+        }
         return pgm_.voidType();
     }
 

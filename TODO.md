@@ -2,11 +2,9 @@
 - when function returns something that is by reference, should it be assignable? 
 - functions should have local slots map for GC (maybe temps too, or maybe use explicit safepoints)
 
-- function call in eval tests
-- recursive function in compiler tests
 - ensure that function declaration order does not matter in typechecker
 - how to deal with use directives? (and modules for that) - there is a todo in compiler.cpp, but I am inclined to say this should happen in parser like includes in C++ do
-
+- += for events
 
 # Checklist
 

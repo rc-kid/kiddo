@@ -240,7 +240,18 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileAssign(ast::Assign const * n) {
-        store(n->dest(), n->src());
+        if (n->op() == ast::TokenKind::opAssign) {
+            store(n->dest(), n->src());
+        } else {
+            // the target must be compiled only once, so that any side effects in it are not repeated, i.e. a[next()] += 1
+            auto target = compileLValue(n->dest());
+            auto read = load(target, n->dest()->type());
+            auto value = compile(n->src());
+            // locals can be updated in place, anything else needs a temporary for the result
+            uint32_t result = target.kind() == LValue::Kind::Local ? target.slot() : f_->getTempSlot(n->dest()->type());
+            emitArithmetic(n->op(), n->dest()->type(), result, read, value);
+            store(target, n->dest()->type(), result);
+        }
         return INVALID_SLOT;
     }
 
@@ -268,27 +279,7 @@ namespace kiddo::dolang {
         left = implicitCast(left, n->left()->type(), n->type());
         right = implicitCast(right, n->right()->type(), n->type());
 
-        if (n->type() == pgm_.numType()) {
-            // TODO this is a hack for now, we need to figure out how to handle the types properly
-            switch (n->op()) {
-                case ast::TokenKind::opAdd:
-                    *f_ << Instruction::ADDF(result, left, right);
-                    break;
-                case ast::TokenKind::opSub:
-                    *f_ << Instruction::SUBF(result, left, right);
-                    break;
-                case ast::TokenKind::opMul:
-                    *f_ << Instruction::MULF(result, left, right);
-                    break;
-                case ast::TokenKind::opDiv:
-                    *f_ << Instruction::DIVF(result, left, right);
-                    break;
-                default:
-                    UNIMPLEMENTED;
-            }
-        } else {
-            UNIMPLEMENTED;
-        }
+        emitArithmetic(n->op(), n->type(), result, left, right);
         return result;
     }
 
@@ -369,6 +360,28 @@ namespace kiddo::dolang {
         }
     }
 
+    uint32_t Compiler::load(LValue const & from, ast::Type const * type) {
+        switch (from.kind()) {
+            case LValue::Kind::Local:
+                return from.slot();
+            case LValue::Kind::Global: {
+                uint32_t result = f_->getTempSlot(type);
+                switch (type->numSlots()) {
+                    case 1:
+                        *f_ << Instruction::LOAD_GLOBAL(result, from.slot());
+                        break;
+                    default:
+                        UNIMPLEMENTED;
+                }
+                return result;
+            }
+            case LValue::Kind::Pointer:
+                UNIMPLEMENTED;
+        }
+        UNREACHABLE;
+        return INVALID_SLOT;
+    }
+
     void Compiler::store(ast::Node * dest, ast::Node * src) {
         auto target = compileLValue(dest);
         if (dest->type() == src->type() && target.kind() == LValue::Kind::Local) {
@@ -379,9 +392,16 @@ namespace kiddo::dolang {
         auto value = compile(src);
         // emit casts if necessary
         value = implicitCast(value, src->type(), dest->type());
+        store(target, dest->type(), value);
+    }
+
+    void Compiler::store(LValue const & target, ast::Type const * type, uint32_t value) {
         switch (target.kind()) {
             case LValue::Kind::Local:
-                switch (dest->type()->numSlots()) {
+                // nothing to do if the value is already in place
+                if (target.slot() == value)
+                    break;
+                switch (type->numSlots()) {
                     case 1:
                         *f_ << Instruction::MOV(target.slot(), value);
                         break;
@@ -389,8 +409,8 @@ namespace kiddo::dolang {
                         UNIMPLEMENTED;
                 }
                 break;
-            case LValue::Kind::Global: {
-                switch (dest->type()->numSlots()) {
+            case LValue::Kind::Global:
+                switch (type->numSlots()) {
                     case 1:
                         *f_ << Instruction::STORE_GLOBAL(value, target.slot());
                         break;
@@ -398,9 +418,57 @@ namespace kiddo::dolang {
                         UNIMPLEMENTED;
                 }
                 break;
-            }
             case LValue::Kind::Pointer:
                 UNIMPLEMENTED;
+        }
+    }
+
+    void Compiler::emitArithmetic(ast::TokenKind op, ast::Type const * type, uint32_t dest, uint32_t left, uint32_t right) {
+        if (type == pgm_.numType()) {
+            switch (op) {
+                case ast::TokenKind::opAdd:
+                case ast::TokenKind::opAddAssign:
+                    *f_ << Instruction::ADDF(dest, left, right);
+                    break;
+                case ast::TokenKind::opSub:
+                case ast::TokenKind::opSubAssign:
+                    *f_ << Instruction::SUBF(dest, left, right);
+                    break;
+                case ast::TokenKind::opMul:
+                case ast::TokenKind::opMulAssign:
+                    *f_ << Instruction::MULF(dest, left, right);
+                    break;
+                case ast::TokenKind::opDiv:
+                case ast::TokenKind::opDivAssign:
+                    *f_ << Instruction::DIVF(dest, left, right);
+                    break;
+                default:
+                    UNIMPLEMENTED;
+            }
+        } else if (type == pgm_.intType()) {
+            switch (op) {
+                case ast::TokenKind::opAdd:
+                case ast::TokenKind::opAddAssign:
+                    *f_ << Instruction::ADDI(dest, left, right);
+                    break;
+                case ast::TokenKind::opSub:
+                case ast::TokenKind::opSubAssign:
+                    *f_ << Instruction::SUBI(dest, left, right);
+                    break;
+                case ast::TokenKind::opMul:
+                case ast::TokenKind::opMulAssign:
+                    *f_ << Instruction::MULI(dest, left, right);
+                    break;
+                case ast::TokenKind::opDiv:
+                case ast::TokenKind::opDivAssign:
+                    // TODO the result of / is always num, so the operands must be converted first. DIVI cannot be used as it is the integer division (div)
+                    UNIMPLEMENTED;
+                    break;
+                default:
+                    UNIMPLEMENTED;
+            }
+        } else {
+            UNIMPLEMENTED;
         }
     }
 

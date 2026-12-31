@@ -350,7 +350,28 @@ namespace kiddo::dolang {
 
 
 
+        /** Loads the value of already compiled l-value and returns the slot it is in.
+
+            Local variables are not copied, their own slot is returned instead.
+         */
+        uint32_t load(LValue const & from, ast::Type const * type);
+
+        /** Stores the value in given slot to already compiled l-value.
+
+            The value must already be of the given type, i.e. the type of the l-value. Does nothing if the value already is in the local variable's slot.
+         */
+        void store(LValue const & target, ast::Type const * type, uint32_t value);
+
+        /** Compiles the assignment dest = src, including any implicit casts.
+         */
         void store(ast::Node * dest, ast::Node * src);
+
+        /** Emits the instruction for given arithmetic operator, or its compound assignment version (i.e. both + and +=).
+
+            Both operands must already be of the given type.
+            TODO how to deal with implicit casts etc? 
+         */
+        void emitArithmetic(ast::TokenKind op, ast::Type const * type, uint32_t dest, uint32_t left, uint32_t right);
 
         uint32_t implicitCast(uint32_t slot, ast::Type const * from, ast::Type const * to);
 

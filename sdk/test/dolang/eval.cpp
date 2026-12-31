@@ -132,3 +132,42 @@ TEST(dolang, eval_return_void) {
 TEST(dolang, eval_recursive_function) {
     EXPECT(eval<float>("fun f(x: num) -> num\n  if x == 0 then\n    return 1\n  else\n    return x * f(x - 1)\nfun g() -> num\n  return f(5)\n"), 120.0f);
 }
+
+TEST(dolang, eval_compound_assignment) {
+    // values are chosen so that each operator gives a different result and swapped operands are detected
+    EXPECT(eval<float>("fun f() -> num\n  let x = 12\n  x += 4\n  return x\n"), 16.0f);
+    EXPECT(eval<float>("fun f() -> num\n  let x = 12\n  x -= 4\n  return x\n"), 8.0f);
+    EXPECT(eval<float>("fun f() -> num\n  let x = 12\n  x *= 4\n  return x\n"), 48.0f);
+    EXPECT(eval<float>("fun f() -> num\n  let x = 12\n  x /= 4\n  return x\n"), 3.0f);
+    // division of nums is never integer division
+    EXPECT(eval<float>("fun f() -> num\n  let x = 7\n  x /= 2\n  return x\n"), 3.5f);
+}
+
+TEST(dolang, eval_compound_assignment_global) {
+    EXPECT(eval<float>("global x = 12\nfun f() -> num\n  x += 4\n  return x\n"), 16.0f);
+    EXPECT(eval<float>("global x = 12\nfun f() -> num\n  x -= 4\n  return x\n"), 8.0f);
+    EXPECT(eval<float>("global x = 12\nfun f() -> num\n  x *= 4\n  return x\n"), 48.0f);
+    EXPECT(eval<float>("global x = 12\nfun f() -> num\n  x /= 4\n  return x\n"), 3.0f);
+}
+
+TEST(dolang, eval_compound_assignment_arg) {
+    // the argument is a copy, so the caller's variable must not change (5 * 100 + 6)
+    EXPECT(eval<float>("fun f(a : num) -> num\n  a += 1\n  return a\nfun g() -> num\n  let x = 5\n  let y = f(x)\n  return x * 100 + y\n"), 506.0f);
+}
+
+TEST(dolang, eval_compound_assignment_reads_target) {
+    // the whole right hand side is a single operand, i.e. x - (x - 1) and not x - x - 1
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  x -= x - 1\n  return x\n"), 1.0f);
+    EXPECT(eval<float>("global x = 5\nfun f() -> num\n  x -= x - 1\n  return x\n"), 1.0f);
+    // both operands are the target
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  x *= x\n  return x\n"), 25.0f);
+    // the target must survive a call on the right hand side
+    EXPECT(eval<float>("fun f(a : num) -> num\n  return a + 1\nfun g() -> num\n  let x = 5\n  x *= f(x)\n  return x\n"), 30.0f);
+    // same as x = x + f(), the target is read before the right hand side changes it
+    EXPECT(eval<float>("global x = 1\nfun f() -> num\n  x = 10\n  return 5\nfun g() -> num\n  x += f()\n  return x\n"), 6.0f);
+}
+
+TEST(dolang, eval_compound_assignment_loop) {
+    // sum of 1..10
+    EXPECT(eval<float>("fun f() -> num\n  let n = 10\n  let sum = 0\n  while true do\n    if n == 0 then\n      break\n    sum += n\n    n -= 1\n  return sum\n"), 55.0f);
+}

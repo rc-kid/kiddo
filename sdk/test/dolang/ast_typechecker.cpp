@@ -242,3 +242,35 @@ TEST(dolang, typechecker_function_variable_assign) {
     ast::Program pgm = typecheck("fun f() -> num\n  return 42\nfun g()\n  let h = f\n  h = f\n");
     EXPECT(! pgm.hasError());
 }
+
+TEST(dolang, typechecker_compound_assign) {
+    for (char const * source : {
+        "fun f(x : num)\n  x += 1\n",
+        "fun f(x : num)\n  x -= 1\n",
+        "fun f(x : num)\n  x *= 2\n",
+        "fun f(x : num)\n  x /= 2\n",
+        // text only supports addition
+        "fun f(x : text)\n  x += \"a\"\n",
+    }) {
+        ast::Program pgm = typecheck(source);
+        EXPECT(! pgm.hasError());
+    }
+}
+
+TEST(dolang, typechecker_compound_assign_invalid) {
+    struct {
+        char const * source;
+        char const * error;
+    } tests[] = {
+        {"fun f(x : bool)\n  x += true\n", "Cannot perform addition assignment on variable of type bool"},
+        {"fun f(x : bool)\n  x *= true\n", "Cannot perform arithmetic assignment on variable of type bool"},
+        {"fun f(x : text)\n  x -= \"a\"\n", "Cannot perform arithmetic assignment on variable of type text"},
+        {"fun f(x : num)\n  x += true\n", "Cannot assign value of type bool to variable of type num"},
+        {"const x = 1\nfun f()\n  x += 1\n", "Cannot assign to constant x"},
+    };
+    for (auto const & t : tests) {
+        ast::Program pgm = typecheck(t.source, true);
+        EXPECT(pgm.hasError());
+        EXPECT(pgm.errorMessage() == t.error);
+    }
+}
