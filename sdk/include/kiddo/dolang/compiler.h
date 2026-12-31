@@ -33,6 +33,7 @@ namespace kiddo::dolang {
 
         class Label;
         class LoopGuard;
+        class TemporarySlotsGuard;
 
         /** Slot metadata information consisting of the slot index and the type of the variable stored in that slot. 
 
@@ -142,17 +143,21 @@ namespace kiddo::dolang {
              */
             uint32_t numTempSlots() const { return tempSlots_; }
 
-            /** Clears the teporary mapping, allowing slot reuse. 
-             
-                This can safely be called after each statement as statements can only communicate with each other via local variables, which are not affected by this.
+            /** Adds an instruction to the current function.
              */
-            void resetTemporaries() {
-                temp_.clear();
-                tempSlots_ = 0;
+            Context & operator << (vm::Instruction const & ins) {
+                f_.addInstruction(ins);
+                return *this;
             }
 
+        private:
 
-            /** Clears temporary slots up to a specified number
+            friend class LoopGuard;
+            friend class TemporarySlotsGuard;
+
+            /** Clears temporary slots up to a specified number, allowing their reuse.
+             
+                Only to be used by the TemporarySlotsGuard, which makes sure that the temporaries are always released in the opposite order to their allocation. 
              */
             void resetTemporariesTo(uint32_t numSlots) {
                 ASSERT(numSlots <= tempSlots_);
@@ -168,17 +173,6 @@ namespace kiddo::dolang {
                 temp_.resize(valuesToKeep);
                 tempSlots_ = numSlots;
             }
-
-            /** Adds an instruction to the current function.
-             */
-            Context & operator << (vm::Instruction const & ins) {
-                f_.addInstruction(ins);
-                return *this;
-            }
-
-        private:
-
-            friend class LoopGuard;
 
             Compiler * c_;
             ast::Function const * ast_;
@@ -268,6 +262,29 @@ namespace kiddo::dolang {
             std::vector<uint32_t> relocations_;
             
         };   
+
+        /** RAII guard for temporary slots.
+         
+            Takes reading of current number of temporary slots and restores it when destroyed. This is the only way to release temporary slots. Slots that must outlive the guard, such as the result of an expression, have to be reserved before the guard is created.
+         */
+        class TemporarySlotsGuard {
+        public:
+            TemporarySlotsGuard(Context * ctx):
+                ctx_{ctx},
+                saved_{ctx->numTempSlots()} {
+            }
+
+            TemporarySlotsGuard(TemporarySlotsGuard const &) = delete;
+            TemporarySlotsGuard & operator = (TemporarySlotsGuard const &) = delete;
+
+            ~TemporarySlotsGuard() {
+                ctx_->resetTemporariesTo(saved_);
+            }
+
+        private:
+            Context * ctx_;
+            uint32_t saved_;
+        }; // Compiler::TemporarySlotsGuard
         
         /** RAII guard for loop context information.
          

@@ -89,6 +89,7 @@ namespace kiddo::dolang {
                 switch (child->kind()) {
                     case ast::Kind::GlobalDecl:
                     case ast::Kind::ConstDecl: {
+                        TemporarySlotsGuard g{f_};
                         ast::VarDecl const * decl = static_cast<ast::VarDecl const *>(child);
                         uint32_t globalSlot = globalSlots_;
                         globals_[decl->name()->symbol()] = SlotInfo(globalSlot, decl->type());
@@ -96,7 +97,6 @@ namespace kiddo::dolang {
                         // also ensure that we run the initializer expression, i.e. we need to compile it to the static init function
                         uint32_t slot = compile(decl->value());
                         *f_ << Instruction::STORE_GLOBAL(slot, globalSlot);
-                        f_->resetTemporaries();
                         break;
                     }
                     default:
@@ -119,11 +119,11 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileBlock(ast::Block const * n) {
-        // the block may be entered with temporaries that are no longer needed (e.g. the condition of if and while), release them so that the first statement can declare local variables
-        f_->resetTemporaries();
+        // there must be no temporaries when entering the block so that its statements can declare local variables
+        ASSERT(f_->numTempSlots() == 0);
         for (ast::Node * child : *n) {
+            TemporarySlotsGuard g{f_};
             compile(child);
-            f_->resetTemporaries();
         }
         return INVALID_SLOT;
     }
@@ -221,11 +221,15 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileIf(ast::If const * n) {
-        auto condSlot = compile(n->condition());
         Label afterIf{f_};
         Label elseCase{f_};
-        // branch if false to the else case
-        *f_ << Instruction::BRIF(condSlot, elseCase.use());
+        {
+            // the condition's temporaries must be released before the cases are compiled
+            TemporarySlotsGuard g{f_};
+            auto condSlot = compile(n->condition());
+            // branch if false to the else case
+            *f_ << Instruction::BRIF(condSlot, elseCase.use());
+        }
         // emit true case
         compile(n->thenCase());
         // emit jump to after else case
@@ -260,9 +264,13 @@ namespace kiddo::dolang {
         Label lContinue{f_};
         LoopGuard guard{this, lBreak, lContinue};
         lContinue.set();
-        auto condSlot = compile(n->condition());
-        // branch if false to the break label
-        *f_ << Instruction::BRIF(condSlot, lBreak.use());
+        {
+            // the condition's temporaries must be released before the body is compiled
+            TemporarySlotsGuard g{f_};
+            auto condSlot = compile(n->condition());
+            // branch if false to the break label
+            *f_ << Instruction::BRIF(condSlot, lBreak.use());
+        }
         compile(n->body());
         // jump back to the continue label to evaluate the condition again
         *f_ << Instruction::BR(lContinue.use());
@@ -273,6 +281,8 @@ namespace kiddo::dolang {
     uint32_t Compiler::compileBinaryOpArithmetic(ast::BinaryOp const * n) {
         // the result slot must be requested before compiling the operands, otherwise the slot requested by compileTo() would be used by an operand, overwriting the target too early (x = 1 - x)
         uint32_t result = f_->getTempSlot(n->type());
+        // the operands are not needed once we have the result
+        TemporarySlotsGuard g{f_};
         uint32_t left = compile(n->left());
         uint32_t right = compile(n->right());
         // emit casts if necessary
@@ -286,6 +296,8 @@ namespace kiddo::dolang {
     uint32_t Compiler::compileBinaryOpEquals(ast::BinaryOp const * n) {
         // TODO compiling multiple equalities after one another
         uint32_t result = f_->getTempSlot(n->type());
+        // the operands are not needed once we have the result
+        TemporarySlotsGuard g{f_};
         uint32_t left = compile(n->left());
         uint32_t right = compile(n->right());
         // emit casts if necessary
@@ -316,14 +328,17 @@ namespace kiddo::dolang {
     uint32_t Compiler::compileUnaryOp(ast::UnaryOp const * n) {
         // the result slot must be requested before compiling the operand, see compileBinaryOpArithmetic()
         uint32_t result = f_->getTempSlot(n->type());
+        // the operands are not needed once we have the result
+        TemporarySlotsGuard g{f_};
         uint32_t operand = compile(n->operand());
         switch (n->op()) {
             case ast::TokenKind::opSub:
-                if (n->type() == pgm_.numType())
+                if (n->type() == pgm_.numType()) {
                     *f_ << Instruction::NEGF(result, operand);
-                else
+                } else {
                     ASSERT(n->type() == pgm_.intType());
                     *f_ << Instruction::NEGI(result, operand);
+                }
                 break;
             default:
                 UNIMPLEMENTED;
@@ -334,25 +349,25 @@ namespace kiddo::dolang {
     uint32_t Compiler::compileCall(ast::Call const * n) {
         // reserve slot for the result of the call
         uint32_t result = n->type() == pgm_.voidType() ? INVALID_SLOT : f_->getTempSlot(n->type());
-        uint32_t tempsAfterCall = f_->numTempSlots();
+        // everything else we reserve is only needed for the call itself, release it afterwards as calls may grow quickly
+        TemporarySlotsGuard callGuard{f_};
         // then get the callee
         uint32_t callee = f_->getTempSlot(n->callee()->type());
-        uint32_t x = f_->numTempSlots();
-        compileTo(n->callee(), callee);
-        f_->resetTemporariesTo(x);
+        {
+            TemporarySlotsGuard g{f_};
+            compileTo(n->callee(), callee);
+        }
         // get the arguments, make sure that the argument slots are consecutive and allocated after the caller
         uint32_t argStart = callee + n->callee()->type()->numSlots();
         for (ast::CallArg * arg : *n) {
             // TODO deal with casts - although this should probably be done by the typechecker 
             uint32_t argSlot = f_->getTempSlot(arg->value()->type());
-            x = f_->numTempSlots();
+            // keep the argument slot, but release any temporaries used to calculate its value
+            TemporarySlotsGuard g{f_};
             compileTo(arg->value(), argSlot);
-            f_->resetTemporariesTo(x);
         }
         // we can now emit the call instruction, which will consume the argument slots and the callee slot, and produce the result slot - if the function returns void, we are passing callee as the result slot which is safer than 255 to which the result slot would be truncated. And technically it does not matter as the result is not used anyway
         *f_ << Instruction::CALL(result == INVALID_SLOT ? callee : result, callee, argStart);
-        // clear temporaries we used for the call - we do not need them anymore and calls may grow quickly
-        f_->resetTemporariesTo(tempsAfterCall);
         return result;
     }
 

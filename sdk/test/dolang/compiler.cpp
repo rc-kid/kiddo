@@ -243,9 +243,9 @@ TEST(dolang, compiler_let) {
         EXPECT(sameFunction(program->function(0), vm::Function{
             Instruction::LOADF(3, 1),
             Instruction::ADDF(2, 0, 3),
-            Instruction::LOADF(5, 2),
-            Instruction::ADDF(4, 0, 5),
-            Instruction::MULF(1, 2, 4),
+            Instruction::LOADF(4, 2),
+            Instruction::ADDF(3, 0, 4),
+            Instruction::MULF(1, 2, 3),
             Instruction::RETV(1)
         }));
     }
@@ -311,9 +311,9 @@ TEST(dolang, compiler_const) {
         EXPECT(sameFunction(program->function(0), vm::Function{
             Instruction::LOADF(3, 1),
             Instruction::ADDF(2, 0, 3),
-            Instruction::LOADF(5, 2),
-            Instruction::ADDF(4, 0, 5),
-            Instruction::MULF(1, 2, 4),
+            Instruction::LOADF(4, 2),
+            Instruction::ADDF(3, 0, 4),
+            Instruction::MULF(1, 2, 3),
             Instruction::RETV(1)
         }));
     }
