@@ -173,11 +173,6 @@ namespace kiddo::dolang::ast {
             return result;
         }
 
-        bool multiline() const {
-            // TODO we can figure this out from the location information in the children, useful only for printing really
-            UNIMPLEMENTED;
-        }
-
     protected:
 
         List(Kind kind, Location loc): Node{kind, loc} { }

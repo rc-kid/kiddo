@@ -49,7 +49,10 @@ namespace kiddo::dolang::vm {
 
         Function(Function && other):
             instructions_{std::move(other.instructions_)},
-            numRegisters_{other.numRegisters_} {
+            numRegisters_{other.numRegisters_} 
+        {
+            // shrink the instructions to fit to conserve memory footprint
+            instructions_.shrink_to_fit();
         }
 
         Function & operator = (Function && other) {
@@ -178,7 +181,11 @@ namespace kiddo::dolang::vm {
             functions_{std::move(other.functions_)},
             nativeFunctions_{std::move(other.nativeFunctions_)},
             staticInitializer_{std::move(other.staticInitializer_)},
-            numGlobalSlots_{other.numGlobalSlots_} {
+            numGlobalSlots_{other.numGlobalSlots_} 
+        {
+            // shrink the vectors to fit to conserve memory footprint
+            functions_.shrink_to_fit();
+            nativeFunctions_.shrink_to_fit();
         }
 
         Function const * function(uint32_t index) const {

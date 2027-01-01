@@ -97,6 +97,7 @@ namespace kiddo::dolang::ast {
                 }
             }
         }
+        
         template<typename T>
         List<T> * LIST(List<T> * list, TokenKind close, std::function<unique_ptr<T>()> parseChild) {
             return LIST<T>(list, [close](TokenKind k) { return k == close; }, parseChild);
