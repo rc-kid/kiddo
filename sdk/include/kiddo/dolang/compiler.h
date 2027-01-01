@@ -64,9 +64,9 @@ namespace kiddo::dolang {
             {
                 c_->f_ = this;
                 if (ast != STATIC_INITIALIZER) {
-                    // add local arguments to the locals map
+                    // add arguments to the local variables
                     for (auto * arg : *ast) {
-                        locals_[arg->name()->symbol()] = SlotInfo(localSlots_, arg->type());
+                        locals_.push_back(Local{arg->name()->symbol(), SlotInfo{localSlots_, arg->type()}});
                         localSlots_ += arg->type()->numSlots();
                     }
                 }
@@ -105,19 +105,20 @@ namespace kiddo::dolang {
             /** Returns slot corresponding to the given local variable. 
              */
             uint32_t getVariableSlot(ast::Symbol name) {
-                auto it = locals_.find(name);
-                if (it == locals_.end())
-                    return INVALID_SLOT;
-                return it->second.index;
+                // search from the most recently added variable
+                for (auto it = locals_.rbegin(); it != locals_.rend(); ++it)
+                    if (it->name == name)
+                        return it->slot.index;
+                return INVALID_SLOT;
             }
 
             /** Adds variable to the function's local variables and returns the reserved slot.
              */
             uint32_t addVariable(ast::Symbol name, ast::Type const * type) {
                 ASSERT(tempSlots_ == 0); // we do not support adding local variables after temporaries have been allocated
-                ASSERT(locals_.find(name) == locals_.end());
+                ASSERT(getVariableSlot(name) == INVALID_SLOT);
                 uint32_t slot = localSlots_;
-                locals_[name] = SlotInfo(slot, type);
+                locals_.push_back(Local{name, SlotInfo{slot, type}});
                 localSlots_ += type->numSlots();
                 f_.updateNumRegisters(localSlots_);
                 return slot;
@@ -183,8 +184,15 @@ namespace kiddo::dolang {
             Label * breakLabel_ = nullptr;
             Label * continueLabel_ = nullptr;
 
-            // local variables and their slots
-            std::unordered_map<ast::Symbol, SlotInfo> locals_;
+            /** Local variable, i.e. its name and the slot(s) it occupies. 
+             */
+            struct Local {
+                ast::Symbol name;
+                SlotInfo slot;
+            };
+
+            // local variables and their slots in the order of their declaration (and therefore also in the order of their slots). There are at most 256 registers so linear search is fine
+            std::vector<Local> locals_;
             // number of local slots (after this is where we take temporary registers from)
             uint32_t localSlots_ = 0;
 

@@ -9,7 +9,7 @@
 namespace kiddo::dolang::ast {
 
     void Typechecker::checkProgram() {
-        Context ctx{this};
+        Context staticInitializer{this, STATIC_INITIALIZER};
         for (Node * child : * pgm_.root()) {
             if (pgm_.hasError())
                 return;
@@ -101,8 +101,8 @@ namespace kiddo::dolang::ast {
     }
 
     Type const * Typechecker::checkBlock(Block * node) {
-        // open new context for variables within the block
-        Context ctx{this};
+        // open new scope for variables within the block
+        ScopeGuard _{ctx_};
         for (Node * child : * node)
             TRY(checkNode(child));
         return pgm_.voidType();
@@ -157,10 +157,8 @@ namespace kiddo::dolang::ast {
             TRY(ctx.addVariable(arg->name()->symbol(), arg, arg->type()));
         }
         Type::Function const * fType = pgm_.functionType(returnType, std::move(args));
-        // now that we have the function type, add it to the global context as a variable 
-        Context * global = ctx.parent();
-        ASSERT(global != nullptr);
-        TRY(global->addVariable(node->name()->symbol(), node, fType));
+        // now that we have the function type, add it to the globals 
+        TRY(addGlobal(node->name()->symbol(), node, fType));
         // tentatively set the return type of the function so that it can be accessed from the body - if there is failure, the returned nullptr will override this value to propagate the error
         node->type_ = fType;
         // typecheck the body
@@ -195,7 +193,11 @@ namespace kiddo::dolang::ast {
         if (! isAssignable(declaredType, valueType))
             return error(node->loc(), STR("Declared type " << (*declaredType) << " is not assignable from value of type " << (*valueType)));
         // always use the declared type now
-        TRY(ctx_->addVariable(node->name()->symbol(), node, declaredType));
+        // declarations outside of functions are globals
+        if (ctx_->function() == STATIC_INITIALIZER)
+            TRY(addGlobal(node->name()->symbol(), node, declaredType));
+        else
+            TRY(ctx_->addVariable(node->name()->symbol(), node, declaredType));
         return declaredType;
     }
 
@@ -414,7 +416,7 @@ namespace kiddo::dolang::ast {
         switch (node->kind()) {
             // local or global variable, already checked to exist, we must only check that its not a constant
             case Kind::Identifier: {
-                auto decl = ctx_->getDeclaration(static_cast<Identifier *>(node)->symbol());
+                auto decl = getDeclaration(static_cast<Identifier *>(node)->symbol());
                 ASSERT(decl != nullptr);
                 switch (decl->kind()) {
                     case Kind::LetDecl:
@@ -454,8 +456,8 @@ namespace kiddo::dolang::ast {
     }
 
     Type const * Typechecker::lookupVariable(Symbol name, Node * node) {
-        ASSERT(ctx_ != nullptr);
-        auto type = ctx_->getVariable(name);
+        auto decl = getDeclaration(name);
+        auto type = decl == nullptr ? nullptr : decl->type();
         if (type == nullptr)
             return error(node->loc(), STR("Unknown variable " << name));
         return type;

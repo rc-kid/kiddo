@@ -1,5 +1,8 @@
 #pragma once
 
+#include <unordered_map>
+#include <vector>
+
 #include <kiddo/dolang/ast.h>
 #include <kiddo/dolang/ast_program.h>
 #include <kiddo/dolang/ast_type.h>
@@ -15,42 +18,28 @@ namespace kiddo::dolang::ast {
 
         static void typecheck(Program & program) {
             Typechecker t{program};
-            Context globals{& t};
             t.checkProgram();
         }
 
     private:
 
+        static constexpr Function * STATIC_INITIALIZER = nullptr;
+
         class LoopGuard;
+        class ScopeGuard;
 
         /** Typechecker context. 
          
-            Provides information about local variables (and their liveness & types), current function and the availability of break and continue statements. Contexts are nested per function and per block scope so that variables are only visible in the scope they are defined in. Contexts are created and destroyed in RAII fashion as the typechecker traverses the AST, hence all contexts live on stack, and the typechecker has pointer to the current context at all times. 
+            Provides information about the function being checked, its local variables and the availability of break and continue statements. There is one context per function, plus one for the static initializer, i.e. the initializers of top level declarations, which has no function associated with it. Lexical scopes within the function are handled by the ScopeGuard and global variables and functions are kept in the typechecker itself.
+            
+            Contexts are created and destroyed in RAII fashion as the typechecker traverses the AST, hence all contexts live on stack, and the typechecker has pointer to the current context at all times. 
          */
         class Context {
         public:
 
-            /** Creates new context on top of the existing one. 
-             
-                This constructor is used for block, non-function scopes. The new context inherits the current function and the break/continue availability from the parent context.
+            /** Creates new context for given function, or for the static initializer, if the function is STATIC_INITIALIZER. 
              */
-            Context(Typechecker * tc):
-                tc_{tc},
-                parent_{tc->ctx_} 
-            {
-                if (parent_ != nullptr) {
-                    function_ = parent_->function_;
-                    allowBreak_ = parent_->allowBreak_;
-                    allowContinue_ = parent_->allowContinue_;
-                }
-                tc_->ctx_ = this;
-            }
-
-            /** Creates new context for given function. 
-             
-                This constructor is used for function scopes. The new context is initialized with the given function and has no parent context.
-             */
-            Context(Typechecker * tc,Function * f):
+            Context(Typechecker * tc, Function * f):
                 tc_{tc},
                 parent_{tc->ctx_},
                 function_{f} 
@@ -72,50 +61,54 @@ namespace kiddo::dolang::ast {
              */
             bool allowContinue() const { return allowContinue_; }
 
-            /** Returns the parent context, or nullptr if we are at the global scope.
+            /** Returns the parent context, or nullptr if this is the static initializer.
              */
             Context * parent() const { return parent_; }
 
-            /** Returns the current function, or nullptr if at the global scope. 
-             
-                Note the function may come from a parent context transitively if we in a block context instead.
+            /** Returns the current function, or nullptr if in the static initializer. 
              */
             Function * function() const { return function_; }
-            
-            /** Returns the type of the variable with the given name, or nullptr if not found.
-             */
-            Type const * getVariable(Symbol name) const {
-                auto decl = getDeclaration(name);
-                return decl == nullptr ? nullptr :decl->type();
-            }
 
-            /** Returns the declaration ast of the variable with the given name, or nullptr if not found.
+            /** Returns the declaration of the local variable with the given name visible in the current scope, or nullptr if not found. 
+             
+                Only searches the current function, see Typechecker::getDeclaration() for the full lookup.
              */
-            Node const * getDeclaration(Symbol name) const {
-                Context const * ctx = this;
-                while (ctx != nullptr) {
-                    auto i = ctx->declarations_.find(name);
-                    if (i != ctx->declarations_.end())
-                        return i->second;
-                    ctx = ctx->parent_;
-                }
+            Node const * getLocalDeclaration(Symbol name) const {
+                // search from the most recently added variable so that inner scopes shadow the outer ones
+                for (auto it = locals_.rbegin(); it != locals_.rend(); ++it)
+                    if (it->name == name)
+                        return it->decl;
                 return nullptr;
             }
 
-            /** Adds a new variable to the context.
+            /** Adds a new local variable to the current scope.
              
-                Returns the type of the variable if successful. Takes the name of the variable, the declaring node and the type of the variable as arguments. 
+                Returns the type of the variable if successful. Takes the name of the variable, the declaring node and the type of the variable as arguments. Variables from outer scopes can be shadowed, but function arguments cannot.
              */
-            Type const * addVariable(Symbol name, Node * node, Type const * type) {
-                if (declarations_.find(name) != declarations_.end())
-                    return tc_->error(node->loc(), STR("Variable " << name << " already defined in this scope"));
-                declarations_[name] = node;
+            Type const * addVariable(Symbol name, Node const * node, Type const * type) {
+                for (size_t i = 0; i < locals_.size(); ++i) {
+                    if (locals_[i].name != name)
+                        continue;
+                    if (i >= scopeStart_)
+                        return tc_->error(node->loc(), STR("Variable " << name << " already defined in this scope"));
+                    if (locals_[i].decl->kind() == Kind::Arg)
+                        return tc_->error(node->loc(), STR("Variable " << name << " shadows function argument"));
+                }
+                locals_.push_back(Local{name, node});
                 return type;
             }
 
         private:
 
             friend class LoopGuard;
+            friend class ScopeGuard;
+
+            /** Local variable, i.e. its name and declaration. 
+             */
+            struct Local {
+                Symbol name;
+                Node const * decl;
+            };
 
             Typechecker * tc_ = nullptr;
             Context * parent_ = nullptr;
@@ -124,8 +117,10 @@ namespace kiddo::dolang::ast {
             bool allowBreak_ = false;
             bool allowContinue_ = false;
 
-            // we store the declaration so that we can get to the AST information, particularly useful for function calls
-            std::unordered_map<Symbol, Node const *> declarations_;
+            // function arguments and currently visible local variables in the order of their declaration
+            std::vector<Local> locals_;
+            // index of the first local variable that belongs to the current scope
+            size_t scopeStart_ = 0;
 
         }; // Typechecker::Context
 
@@ -157,6 +152,34 @@ namespace kiddo::dolang::ast {
             bool oldAllowBreak_;
             bool oldAllowContinue_;
         }; // Typechecker::LoopGuard
+
+        /** RAII guard for lexical scopes.
+         
+            Starts new scope in the given context when created. When destroyed, removes all local variables declared in the scope and returns to the previous one.
+         */
+        class ScopeGuard {
+        public:
+
+            ScopeGuard(Context * ctx):
+                ctx_{ctx},
+                oldScopeStart_{ctx->scopeStart_} {
+                ctx_->scopeStart_ = ctx_->locals_.size();
+            }
+
+            ScopeGuard(ScopeGuard const &) = delete;
+            ScopeGuard & operator = (ScopeGuard const &) = delete;
+
+            ~ScopeGuard() {
+                ASSERT(ctx_->scopeStart_ <= ctx_->locals_.size());
+                ctx_->locals_.erase(ctx_->locals_.begin() + ctx_->scopeStart_, ctx_->locals_.end());
+                ctx_->scopeStart_ = oldScopeStart_;
+            }
+
+        private:
+
+            Context * ctx_;
+            size_t oldScopeStart_;
+        }; // Typechecker::ScopeGuard
 
         Typechecker(Program & program):
             pgm_{program} {
@@ -220,6 +243,30 @@ namespace kiddo::dolang::ast {
 
         Type const * lookupVariable(Symbol name, Node * node);
 
+        /** Returns the declaration of the variable or function with the given name, or nullptr if not found.
+         
+            Searches the local variables of the current function first, then those of the enclosing functions and finally the globals.
+         */
+        Node const * getDeclaration(Symbol name) const {
+            for (Context const * ctx = ctx_; ctx != nullptr; ctx = ctx->parent()) {
+                Node const * decl = ctx->getLocalDeclaration(name);
+                if (decl != nullptr)
+                    return decl;
+            }
+            auto it = globals_.find(name);
+            return it == globals_.end() ? nullptr : it->second;
+        }
+
+        /** Adds new global variable, constant or function. 
+         
+            Returns the type of the global if successful.
+         */
+        Type const * addGlobal(Symbol name, Node const * node, Type const * type) {
+            if (! globals_.emplace(name, node).second)
+                return error(node->loc(), STR("Variable " << name << " already defined in this scope"));
+            return type;
+        }
+
         /** Returns true if the given node always returns from a function, i.e. if all paths on it are terminated with return statements. 
          */
         bool alwaysReturns(Node * node); 
@@ -230,6 +277,15 @@ namespace kiddo::dolang::ast {
         }
 
         Program & pgm_;
+
+        /** Declarations of global variables, constants and functions. 
+         
+            We store the declaration so that we can get to the AST information, particularly useful for function calls.
+         */
+        std::unordered_map<Symbol, Node const *> globals_;
+
+        /** The context for the current function being checked. 
+         */
         Context * ctx_ = nullptr;
 
     }; // ast::Typechecker

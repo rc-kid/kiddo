@@ -176,6 +176,48 @@ TEST(dolang, typechecker_nested_scopes_invalid) {
     EXPECT(pgm.errorLocation() == ast::Location{7, 12});
 }
 
+TEST(dolang, typechecker_shadowing) {
+    char const * tests[] = {
+        // local in outer scope, the initializer still sees the outer variable
+        "fun f()\n  let x = 1\n  if true then\n    let x = x == 1\n    x = false\n  x = 2\n",
+        // sibling scopes
+        "fun f()\n  if true then\n    let x = 1\n  else\n    let x = true\n  let x = 2\n",
+        // globals and functions, by both locals and arguments
+        "global x = 1\nfun f()\n  let x = true\n  let f = 1\n",
+        "global x = 1\nfun f(x: bool)\n  x = true\n",
+        // arguments of other functions
+        "fun f(x: num)\n  return\nfun g()\n  let x = true\n",
+    };
+    for (char const * source : tests) {
+        ast::Program pgm = typecheck(source);
+        EXPECT(! pgm.hasError());
+    }
+}
+
+TEST(dolang, typechecker_shadowing_invalid) {
+    struct {
+        char const * source;
+        ast::Location loc;
+        char const * message;
+    } tests[] = {
+        {"fun f()\n  let x = 1\n  let x = 2\n", {3, 7}, "Variable x already defined in this scope"},
+        {"fun f()\n  if true then\n    let x = 1\n    let x = 2\n", {4, 9}, "Variable x already defined in this scope"},
+        // leaving the inner scope restores the outer one
+        {"fun f()\n  let x = 1\n  if true then\n    let x = 2\n  let x = 3\n", {5, 7}, "Variable x already defined in this scope"},
+        {"global x = 1\nconst x = 2\n", {2, 7}, "Variable x already defined in this scope"},
+        {"global f = 1\nfun f()\n  return\n", {2, 1}, "Variable f already defined in this scope"},
+        // arguments cannot be shadowed by locals, no matter how deep
+        {"fun f(x: num)\n  let x = 1\n", {2, 7}, "Variable x shadows function argument"},
+        {"fun f(x: num)\n  while true do\n    const x = 1\n", {3, 11}, "Variable x shadows function argument"},
+    };
+    for (auto const & t : tests) {
+        ast::Program pgm = typecheck(t.source, true);
+        EXPECT(pgm.hasError());
+        EXPECT(pgm.errorMessage() == t.message);
+        EXPECT(pgm.errorLocation() == t.loc);
+    }
+}
+
 TEST(dolang, typechecker_array_literal) {
     {
         ast::Program pgm = typecheck("fun f() -> [num]\n  return [1, 2, 3]\n");
