@@ -41,7 +41,9 @@ namespace kiddo::dolang::ast {
             bool_{other.bool_},
             text_{other.text_},
             named_{std::move(other.named_)},
-            functions_{std::move(other.functions_)} {
+            arrays_{std::move(other.arrays_)},
+            functions_{std::move(other.functions_)},
+            globals_{std::move(other.globals_)} {
             other.root_ = nullptr;
         }
 

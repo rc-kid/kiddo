@@ -240,6 +240,19 @@ TEST(dolang, typechecker_array_literal) {
     }
 }
 
+TEST(dolang, typechecker_program_move) {
+    // types created by the typechecker must survive moving the program and the destruction of the original
+    auto original = std::make_unique<ast::Program>(typecheck("fun f() -> [num]\n  return [1, 2, 3]\n"));
+    EXPECT(! original->hasError());
+    ast::Program pgm{std::move(*original)};
+    original.reset();
+    ast::Type const * arrayType = pgm.root()->child(0)->type()->as<ast::Type::Function>()->returnType();
+    EXPECT(arrayType->is<ast::Type::Array>());
+    EXPECT(arrayType->as<ast::Type::Array>()->elementType() == pgm.numType());
+    // and the moved program must know about them
+    EXPECT(pgm.getOrCreateArrayType(pgm.numType()) == arrayType);
+}
+
 TEST(dolang, typechecker_local_assign) {
     ast::Program pgm = typecheck("fun f() -> num\n  let x: num = 42\n  x = 43\n  return x\n");
     EXPECT(! pgm.hasError());

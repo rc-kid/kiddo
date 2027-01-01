@@ -37,7 +37,7 @@ namespace kiddo::dolang {
             // CASE(MatchCase)
             // CASE(Match)
             CASE(While)
-            // CASE(For)
+            CASE(For)
             CASE(Assign)
             // CASE(Test)
             // CASE(Write)
@@ -284,6 +284,10 @@ namespace kiddo::dolang {
         *f_ << Instruction::BR(lContinue.use());
         lBreak.set();
         return INVALID_SLOT;
+    }
+
+    uint32_t Compiler::compileFor(ast::For const * n) {
+        UNIMPLEMENTED;
     }
 
     uint32_t Compiler::compileBinaryOpArithmetic(ast::BinaryOp const * n) {
