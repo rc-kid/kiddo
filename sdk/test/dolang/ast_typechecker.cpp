@@ -397,3 +397,51 @@ TEST(dolang, typechecker_top_level_invalid) {
         EXPECT(pgm.errorLocation() == t.loc);
     }
 }
+
+TEST(dolang, typechecker_arrays) {
+    {
+        ast::Program pgm = typecheck("fun f() -> [num]\n  return [1, 2, 3]\n");
+        EXPECT(! pgm.hasError());
+    }
+    {
+        ast::Program pgm = typecheck("fun f() -> [num]\n  let x: [num] = [1, 2, 3]\n  return x\n");
+        EXPECT(! pgm.hasError());
+    }
+    {
+        ast::Program pgm = typecheck("fun f() -> [num]\n  let x: [num] = [1, true, 3]\n  return x\n", true);
+        EXPECT(pgm.hasError());
+        EXPECT(pgm.errorMessage() == "Incompatible element types in array literal");
+    }
+    { 
+        ast::Program pgm = typecheck("fun f(x : [num]) -> [num]\n  return x\n");
+        EXPECT(! pgm.hasError());
+    }
+    {
+        ast::Program pgm = typecheck("fun f(x : [num]) -> num\n  return x[0]\n");
+        EXPECT(! pgm.hasError());
+    }
+    {
+        ast::Program pgm = typecheck("fun f(x : [num]) -> [num]\n  let y: [bool] = x\n  return y\n", true);
+        EXPECT(pgm.hasError());
+        EXPECT(pgm.errorMessage() == "Declared type [bool] is not assignable from value of type [num]");
+    }
+    {
+        ast::Program pgm = typecheck("fun f(x : [[num]]) -> num\n  return x[2][3]\n");
+        EXPECT(!pgm.hasError());
+    }
+    {
+        ast::Program pgm = typecheck("fun f(x : [num]) -> num\n  x[3] = 67\n  return x[0]\n");
+        EXPECT(!pgm.hasError());
+    }
+    {
+        ast::Program pgm = typecheck("fun f(x : [num]) -> num\n  x[3] = [67]\n  return x[0]\n");
+        EXPECT(pgm.hasError());
+        EXPECT(pgm.errorMessage() == "Cannot assign value of type [num] to variable of type num");
+    }
+    /*
+    {
+        ast::Program pgm = typecheck("fun f() -> [num]\n  let x: [num] = []\n  return x\n");
+        EXPECT(! pgm.hasError());
+    }
+        */
+}

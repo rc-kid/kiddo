@@ -327,6 +327,14 @@ namespace kiddo::dolang::ast {
                 if (isAssignable(lhs, rhs) || isAssignable(rhs, lhs))
                     return pgm_.boolType();
                 return error(node->loc(), STR("Cannot compare values of type " << (*lhs) << " and " << (*rhs)));
+            // subscript
+            case TokenKind::opSquareOpen:
+                if (lhs->is<Type::Array>()) {
+                    if (rhs != pgm_.intType() && rhs != pgm_.numType())
+                        return error(node->right()->loc(), STR("Array index must be number, but got " << (*rhs)));
+                    return lhs->as<Type::Array>()->elementType();
+                }
+                return error(node->loc(), STR("Cannot index value of type " << (*lhs)));
             default:
                 UNIMPLEMENTED;
         }
@@ -444,8 +452,16 @@ namespace kiddo::dolang::ast {
             // valid member of valid object is always an l-value
             case Kind::Member:
                 break;;
+            case Kind::BinaryOp:
+                switch (static_cast<BinaryOp *>(node)->op()) {
+                    case TokenKind::opSquareOpen:
+                        break;
+                    default:
+                        return error(node->loc(), STR("Not assignable value of type " << (*node->type())));
+                }                
+                break;
             default:
-                // TODO binary operators, maybe calls, etc etc. etc. 
+                // TODO, maybe calls, etc etc. etc. 
                 UNIMPLEMENTED;
                 return error(node->loc(), STR("Not assignable value of type " << (*node->type())));
         }
