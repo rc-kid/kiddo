@@ -121,6 +121,8 @@ namespace kiddo::dolang {
     uint32_t Compiler::compileBlock(ast::Block const * n) {
         // there must be no temporaries when entering the block so that its statements can declare local variables
         ASSERT(f_->numTempSlots() == 0);
+        // variables declared in the block are only visible inside it
+        LocalsGuard scope{f_};
         for (ast::Node * child : *n) {
             TemporarySlotsGuard g{f_};
             compile(child);
@@ -177,22 +179,24 @@ namespace kiddo::dolang {
         return INVALID_SLOT;
     }
 
-    uint32_t Compiler::compileConstDecl(ast::ConstDecl const * n) {
-        // this is always a local constant, top-level ones are compiled to the static initializer by compileProgram()
-        uint32_t slot = f_->addVariable(n->name()->symbol(), n->type());
+    uint32_t Compiler::compileLocalDecl(ast::VarDecl const * n) {
+        // reserve the slot first so that any temporaries used by the initializer are allocated after it
+        uint32_t slot = f_->reserveVariableSlot(n->type());
         // the typechecker does not allow implicit casts in declarations yet
         ASSERT(n->type() == n->value()->type());
         compileTo(n->value(), slot);
+        // only make the variable visible after its initializer, which may refer to a variable of the same name from an outer scope
+        f_->addVariable(n->name()->symbol(), slot, n->type());
         return INVALID_SLOT;
     }
 
+    uint32_t Compiler::compileConstDecl(ast::ConstDecl const * n) {
+        // this is always a local constant, top-level ones are compiled to the static initializer by compileProgram()
+        return compileLocalDecl(n);
+    }
+
     uint32_t Compiler::compileLetDecl(ast::LetDecl const * n) {
-        // add slot for the vartiable
-        uint32_t slot = f_->addVariable(n->name()->symbol(), n->type());
-        // the typechecker does not allow implicit casts in declarations yet
-        ASSERT(n->type() == n->value()->type());
-        compileTo(n->value(), slot);
-        return INVALID_SLOT;
+        return compileLocalDecl(n);
     }
 
     uint32_t Compiler::compileBreak(ast::Break const * n) {

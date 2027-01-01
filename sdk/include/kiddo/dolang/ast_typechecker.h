@@ -26,11 +26,11 @@ namespace kiddo::dolang::ast {
         static constexpr Function * STATIC_INITIALIZER = nullptr;
 
         class LoopGuard;
-        class ScopeGuard;
+        class LocalsGuard;
 
         /** Typechecker context. 
          
-            Provides information about the function being checked, its local variables and the availability of break and continue statements. There is one context per function, plus one for the static initializer, i.e. the initializers of top level declarations, which has no function associated with it. Lexical scopes within the function are handled by the ScopeGuard and global variables and functions are kept in the typechecker itself.
+            Provides information about the function being checked, its local variables and the availability of break and continue statements. There is one context per function, plus one for the static initializer, i.e. the initializers of top level declarations, which has no function associated with it. Lexical scopes within the function are handled by the LocalsGuard and global variables and functions are kept in the typechecker itself.
             
             Contexts are created and destroyed in RAII fashion as the typechecker traverses the AST, hence all contexts live on stack, and the typechecker has pointer to the current context at all times. 
          */
@@ -101,7 +101,7 @@ namespace kiddo::dolang::ast {
         private:
 
             friend class LoopGuard;
-            friend class ScopeGuard;
+            friend class LocalsGuard;
 
             /** Local variable, i.e. its name and declaration. 
              */
@@ -157,19 +157,19 @@ namespace kiddo::dolang::ast {
          
             Starts new scope in the given context when created. When destroyed, removes all local variables declared in the scope and returns to the previous one.
          */
-        class ScopeGuard {
+        class LocalsGuard {
         public:
 
-            ScopeGuard(Context * ctx):
+            LocalsGuard(Context * ctx):
                 ctx_{ctx},
                 oldScopeStart_{ctx->scopeStart_} {
                 ctx_->scopeStart_ = ctx_->locals_.size();
             }
 
-            ScopeGuard(ScopeGuard const &) = delete;
-            ScopeGuard & operator = (ScopeGuard const &) = delete;
+            LocalsGuard(LocalsGuard const &) = delete;
+            LocalsGuard & operator = (LocalsGuard const &) = delete;
 
-            ~ScopeGuard() {
+            ~LocalsGuard() {
                 ASSERT(ctx_->scopeStart_ <= ctx_->locals_.size());
                 ctx_->locals_.erase(ctx_->locals_.begin() + ctx_->scopeStart_, ctx_->locals_.end());
                 ctx_->scopeStart_ = oldScopeStart_;
@@ -179,7 +179,7 @@ namespace kiddo::dolang::ast {
 
             Context * ctx_;
             size_t oldScopeStart_;
-        }; // Typechecker::ScopeGuard
+        }; // Typechecker::LocalsGuard
 
         Typechecker(Program & program):
             pgm_{program} {

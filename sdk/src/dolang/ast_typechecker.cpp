@@ -102,7 +102,7 @@ namespace kiddo::dolang::ast {
 
     Type const * Typechecker::checkBlock(Block * node) {
         // open new scope for variables within the block
-        ScopeGuard _{ctx_};
+        LocalsGuard _{ctx_};
         for (Node * child : * node)
             TRY(checkNode(child));
         return pgm_.voidType();

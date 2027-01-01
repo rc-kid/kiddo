@@ -86,6 +86,28 @@ TEST(dolang, eval_declaration_first_in_block) {
     EXPECT(eval<float>("fun f() -> num\n  if true then\n    const x : num = 1\n    return x\n  return 2\n"), 1.0f);
 }
 
+TEST(dolang, eval_shadowing) {
+    // the outer variable is not affected by the inner one
+    EXPECT(eval<float>("fun f() -> num\n  let x = 1\n  if true then\n    let x = 2\n    x = 3\n  return x\n"), 1.0f);
+    // the inner one is used in its scope
+    EXPECT(eval<float>("fun f() -> num\n  let x = 1\n  if true then\n    let x = 2\n    return x\n  return x\n"), 2.0f);
+    // the initializer still sees the outer variable
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  if true then\n    let x = x + 1\n    return x\n  return x\n"), 6.0f);
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  if true then\n    const x = (x + 1) * (x - 1)\n    return x\n  return x\n"), 24.0f);
+    EXPECT(eval<float>("fun f() -> num\n  let x = 5\n  if true then\n    let x = x\n    x = 6\n  return x\n"), 5.0f);
+    // globals, including in the initializer
+    EXPECT(eval<float>("global x = 5\nfun f() -> num\n  let x = x + 1\n  return x\n"), 6.0f);
+}
+
+TEST(dolang, eval_sibling_scopes) {
+    // same name in both cases and after them
+    EXPECT(eval<float>("fun f() -> num\n  let r = 0\n  if false then\n    let x = 1\n    r = x\n  else\n    let x = 2\n    r = x\n  let x = 10\n  return r + x\n"), 12.0f);
+    // variables declared after the scope reuse its slots, but not those of the outer variables
+    EXPECT(eval<float>("fun f(a : num) -> num\n  let x = 1\n  if true then\n    let y = 2\n    let z = 3\n  let w = 4\n  return x * 10 + w\nfun g() -> num\n  return f(0)\n"), 14.0f);
+    // the variable is initialized in every iteration
+    EXPECT(eval<float>("fun f() -> num\n  let i = 0\n  let r = 0\n  while true do\n    let x = 1\n    x = x + i\n    r = r + x\n    i = i + 1\n    if i == 3 then\n      break\n  return r\n"), 6.0f);
+}
+
 TEST(dolang, eval_assignment_reads_target) {
     // the assigned variable must not be overwritten before the whole right hand side is evaluated
     EXPECT(eval<float>("fun f() -> num\n  let x : num = 5\n  x = x - 1\n  return x\n"), 4.0f);

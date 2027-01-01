@@ -33,6 +33,7 @@ namespace kiddo::dolang {
 
         class Label;
         class LoopGuard;
+        class LocalsGuard;
         class TemporarySlotsGuard;
 
         /** Slot metadata information consisting of the slot index and the type of the variable stored in that slot. 
@@ -54,6 +55,8 @@ namespace kiddo::dolang {
             Keeps track of the function being compiled, the local variables and their slots and the temporary slots used by the function. Also keeps track of the break and continue labels for the current loop or match context, if any.
             
             Local variables are added every time a new const or let declaration is found, as well as for all arguments of the function at the beginning. Temporary slots are allocated *after* local variables and are cleared after every statement. This means that we can add local variables as we go as long as we do it before any temporaries are allocated for the statement, which is straightforward to enforce.  
+
+            Lexical scopes within the function are handled by the LocalsGuard, which removes the variables declared in the scope and frees their slots for reuse. This means that a single slot can hold values of different types in different parts of the function.
          */
         class Context {
         public:
@@ -105,23 +108,32 @@ namespace kiddo::dolang {
             /** Returns slot corresponding to the given local variable. 
              */
             uint32_t getVariableSlot(ast::Symbol name) {
-                // search from the most recently added variable
+                // search from the most recently added variable so that inner scopes shadow the outer ones
                 for (auto it = locals_.rbegin(); it != locals_.rend(); ++it)
                     if (it->name == name)
                         return it->slot.index;
                 return INVALID_SLOT;
             }
 
-            /** Adds variable to the function's local variables and returns the reserved slot.
+            /** Reserves slot(s) for a new local variable of given type and returns the first one.
+             
+                The variable is not visible until it is added via addVariable(). This allows compiling its initializer directly to the slot while the variable's name still refers to the variable it shadows, if any. 
              */
-            uint32_t addVariable(ast::Symbol name, ast::Type const * type) {
+            uint32_t reserveVariableSlot(ast::Type const * type) {
                 ASSERT(tempSlots_ == 0); // we do not support adding local variables after temporaries have been allocated
-                ASSERT(getVariableSlot(name) == INVALID_SLOT);
                 uint32_t slot = localSlots_;
-                locals_.push_back(Local{name, SlotInfo{slot, type}});
                 localSlots_ += type->numSlots();
                 f_.updateNumRegisters(localSlots_);
                 return slot;
+            }
+
+            /** Adds variable stored in already reserved slot to the current scope. 
+             
+                The typechecker has already verified that the name is unique in the scope.
+             */
+            void addVariable(ast::Symbol name, uint32_t slot, ast::Type const * type) {
+                ASSERT(slot + type->numSlots() <= localSlots_);
+                locals_.push_back(Local{name, SlotInfo{slot, type}});
             }
 
             /** Reserves temporary slot(s) for the given type. 
@@ -154,6 +166,7 @@ namespace kiddo::dolang {
         private:
 
             friend class LoopGuard;
+            friend class LocalsGuard;
             friend class TemporarySlotsGuard;
 
             /** Clears temporary slots up to a specified number, allowing their reuse.
@@ -191,7 +204,7 @@ namespace kiddo::dolang {
                 SlotInfo slot;
             };
 
-            // local variables and their slots in the order of their declaration (and therefore also in the order of their slots). There are at most 256 registers so linear search is fine
+            // currently visible local variables and their slots in the order of their declaration (and therefore also in the order of their slots). There are at most 256 registers so linear search is fine
             std::vector<Local> locals_;
             // number of local slots (after this is where we take temporary registers from)
             uint32_t localSlots_ = 0;
@@ -294,6 +307,34 @@ namespace kiddo::dolang {
             uint32_t saved_;
         }; // Compiler::TemporarySlotsGuard
         
+        /** RAII guard for lexical scopes.
+         
+            When destroyed, removes all local variables declared since its creation and releases their slots. There must be no temporaries in use at that point as they are allocated after the local variables.
+         */
+        class LocalsGuard {
+        public:
+            LocalsGuard(Context * ctx):
+                ctx_{ctx},
+                oldNumLocals_{ctx->locals_.size()},
+                oldLocalSlots_{ctx->localSlots_} {
+            }
+
+            LocalsGuard(LocalsGuard const &) = delete;
+            LocalsGuard & operator = (LocalsGuard const &) = delete;
+
+            ~LocalsGuard() {
+                ASSERT(ctx_->tempSlots_ == 0);
+                ASSERT(oldNumLocals_ <= ctx_->locals_.size());
+                ctx_->locals_.erase(ctx_->locals_.begin() + oldNumLocals_, ctx_->locals_.end());
+                ctx_->localSlots_ = oldLocalSlots_;
+            }
+
+        private:
+            Context * ctx_;
+            size_t oldNumLocals_;
+            uint32_t oldLocalSlots_;
+        }; // Compiler::LocalsGuard
+
         /** RAII guard for loop context information.
          
             Enables loop context when created and restores previous values when destroyed. This is used to allow break and continue statements inside loops, but not outside.
@@ -399,6 +440,7 @@ namespace kiddo::dolang {
         uint32_t compileNumber(ast::Number const * n);
         uint32_t compileFunction(ast::Function const * n);
         uint32_t compileGlobalDecl(ast::GlobalDecl const * n);
+        uint32_t compileLocalDecl(ast::VarDecl const * n);
         uint32_t compileConstDecl(ast::ConstDecl const * n);
         uint32_t compileLetDecl(ast::LetDecl const * n);
         uint32_t compileBreak(ast::Break const * n);

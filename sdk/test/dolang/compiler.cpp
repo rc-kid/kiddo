@@ -183,6 +183,20 @@ TEST(dolang, compiler_while_nested) {
     }
 }
 
+TEST(dolang, compiler_scopes_reuse_slots) {
+    auto program = compile("fun f(a : bool) -> num\n  if a then\n    let x = 1\n  else\n    let y = 2\n  let z = 3\n  return z\n");
+    CHECK(program != nullptr);
+    CHECK(program->numFunctions() == 1u);
+    EXPECT(sameFunction(program->function(0), vm::Function{
+        Instruction::BRIF(0, 2),    // to the else case
+        Instruction::LOADF(1, 1),
+        Instruction::BR(1),         // after the else case
+        Instruction::LOADF(1, 2),
+        Instruction::LOADF(1, 3),
+        Instruction::RETV(1)
+    }));
+}
+
 TEST(dolang, compiler_let) {
     {
         // literals are loaded directly to the variable
