@@ -33,7 +33,7 @@
 #include <kiddo/apps/games/sliding_puzzle.h>
 #include <kiddo/apps/games/space_attack.h>
 
-#include <kiddo/apps/benchmarks/dolang/num.h>
+#include <kiddo/apps/benchmarks/dolang/benchmark.h>
 
 
 #include <kiddo/apps/audio/recorder.h>
@@ -52,7 +52,10 @@ namespace kiddo {
             auto result = std::make_unique<LauncherMenu>();
             (*result)
                 << ui::MenuItem{"dolang-num", assets::icons_64::calculator, []() {
-                    App::run<DoLangNumBenchmark>();
+                    App::run<DoLangBenchmark<float>>();
+                }}
+                << ui::MenuItem{"dolang-int", assets::icons_64::calculator, []() {
+                    App::run<DoLangBenchmark<int32_t>>();
                 }}
                 << ui::MenuItem::Generator("Games", assets::icons_64::game_controller, [extend = options.gamesExtender]() {
                     auto gamesMenu = gamesMenuGenerator();

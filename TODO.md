@@ -6,6 +6,10 @@
 - how to deal with use directives? (and modules for that) - there is a todo in compiler.cpp, but I am inclined to say this should happen in parser like includes in C++ do
 - += for events
 
+
+
+- figure out ways how to minimize the memory footprint of asts (arena, per function incremental), and the vm itself (shrink to fit on vectors).
+
 # Checklist
 
 - front panel - make round inned edges in the dpad

@@ -189,6 +189,12 @@ namespace kiddo::dolang::ast {
             return error(node->loc(), "Variable declaration must have either a type or a value");
         if (declaredType == pgm_.voidType())
             return error(node->loc(), "Variable declaration cannot have type void");
+        // whole number literals can be used to initialize int variables directly 
+        // TODO this is just a special case of the implicit num to int cast, which we do not have yet
+        if (declaredType == pgm_.intType() && node->value()->kind() == Kind::Number && static_cast<Number *>(node->value())->isInteger()) {
+            node->value()->type_ = pgm_.intType();
+            valueType = pgm_.intType();
+        }
         // if both are present, verify that the value type is assignable to the declared type
         if (! isAssignable(declaredType, valueType))
             return error(node->loc(), STR("Declared type " << (*declaredType) << " is not assignable from value of type " << (*valueType)));
@@ -311,6 +317,9 @@ namespace kiddo::dolang::ast {
             case TokenKind::opDiv:
                 if (lhs == pgm_.numType() && rhs == pgm_.numType())
                     return pgm_.numType();
+                // TODO the result of / is always num, which needs the implicit casts
+                if (lhs == pgm_.intType() && rhs == pgm_.intType() && node->op() != TokenKind::opDiv)
+                    return pgm_.intType();
                 UNIMPLEMENTED;
                 break;
             case TokenKind::opEquals:

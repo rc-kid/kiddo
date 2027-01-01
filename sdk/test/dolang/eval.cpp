@@ -86,6 +86,13 @@ TEST(dolang, eval_declaration_first_in_block) {
     EXPECT(eval<float>("fun f() -> num\n  if true then\n    const x : num = 1\n    return x\n  return 2\n"), 1.0f);
 }
 
+TEST(dolang, eval_int) {
+    EXPECT(eval<int32_t>("fun f() -> int\n  let x : int = 42\n  return x\n"), 42);
+    EXPECT(eval<int32_t>("global x : int = 42\nfun f() -> int\n  const y : int = 2\n  return x * y - y + x\n"), 124);
+    EXPECT(eval<int32_t>("fun f() -> int\n  let x : int = 3\n  x += x\n  x *= x\n  return -x\n"), -36);
+    EXPECT(eval<int32_t>("fun f() -> bool\n  let x : int = 3\n  let y : int = 3\n  return x == y\n"), 1);
+}
+
 TEST(dolang, eval_shadowing) {
     // the outer variable is not affected by the inner one
     EXPECT(eval<float>("fun f() -> num\n  let x = 1\n  if true then\n    let x = 2\n    x = 3\n  return x\n"), 1.0f);

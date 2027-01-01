@@ -151,9 +151,13 @@ namespace kiddo::dolang {
     }
 
     uint32_t Compiler::compileNumber(ast::Number const * n) {
-        uint32_t slot = f_->getTempSlot(pgm_.numType());
+        // the literal is num, unless the typechecker determined it is used as int
+        uint32_t slot = f_->getTempSlot(n->type());
         if (n->isInt16()) {
-            *f_ << Instruction::LOADF(slot, static_cast<int16_t>(n->num()));
+            if (n->type() == pgm_.intType())
+                *f_ << Instruction::LOADI(slot, static_cast<int16_t>(n->num()));
+            else
+                *f_ << Instruction::LOADF(slot, static_cast<int16_t>(n->num()));
         } else {
             UNIMPLEMENTED;
         }

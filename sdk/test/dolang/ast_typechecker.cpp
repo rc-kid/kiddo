@@ -218,6 +218,16 @@ TEST(dolang, typechecker_shadowing_invalid) {
     }
 }
 
+TEST(dolang, typechecker_int_literal) {
+    ast::Program pgm = typecheck("fun f() -> int\n  let x : int = 1\n  return x + x\n");
+    EXPECT(! pgm.hasError());
+    // not whole, and no conversion from other num values yet
+    ast::Program pgm2 = typecheck("fun f()\n  let x : int = 1.5\n", true);
+    EXPECT(pgm2.hasError());
+    ast::Program pgm3 = typecheck("fun f()\n  let y = 1\n  let x : int = y\n", true);
+    EXPECT(pgm3.hasError());
+}
+
 TEST(dolang, typechecker_array_literal) {
     {
         ast::Program pgm = typecheck("fun f() -> [num]\n  return [1, 2, 3]\n");
